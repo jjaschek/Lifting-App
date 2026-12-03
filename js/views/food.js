@@ -51,7 +51,7 @@ export function view() {
     ${MEALS.map(([m, name]) => {
       const list = es.filter(e => e.meal === m), k = list.reduce((a, e) => a + e.n.kcal, 0);
       return `<div class="card meal"><div class="mhd"><div><b>${name}</b><span>${fk(Math.round(k), 0)} kcal</span></div><button class="addbtn" data-act="foodAdd" data-m="${m}" aria-label="${name} hinzufügen">${icon('plus')}</button></div>
-        ${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.portions ? fk(e.portions, 2) + ' × Portion · ' : ''}${fk(e.g, 0)} g${e.brand ? ' · ' + esc(e.brand) : ''} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>` : ''}
+        ${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.portions > 1 ? fk(e.portions) + ' Portionen · ' : ''}${fk(e.g, 0)} g${e.brand ? ' · ' + esc(e.brand) : ''} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>` : ''}
       </div>`;
     }).join('')}
     ${es.length ? '' : `<button class="btn ghost" data-act="copyDay">Mahlzeiten vom Vortag übernehmen</button>`}
@@ -133,13 +133,12 @@ A.foodSearch = async () => {
 A.foodPick = d => openAmount(found[d.key] || S.food.foods[d.key]);
 
 // ---------- Menge wählen ----------
-let cur = null, grams = 100, editEntry = null, unit = 'g';
-const portions = () => cur && cur.serving ? Math.round(grams / cur.serving * 100) / 100 : 1;
+let cur = null, grams = 100, editEntry = null, pc = 0;   // pc = Anzahl Portionen über den Portion-Button (0 = freie Grammzahl)
 function openAmount(prod, entry) {
   if (!prod) return;
   cur = prod; editEntry = entry || null;
   grams = entry ? entry.g : (prod.serving || 100);
-  unit = prod.serving && (!entry || entry.portions) ? 'portion' : 'g';
+  pc = entry ? (entry.portions || 0) : (prod.serving ? 1 : 0);
   if (entry) meal = entry.meal;
   openSheet(() => {
     if (cur.n.kcal == null) return `${sheetHead('Menge')}<div style="font-size:18px;font-weight:750">${esc(cur.name)}</div><div class="mute small">${esc(cur.brand || '')}</div>
@@ -148,16 +147,9 @@ function openAmount(prod, entry) {
     const chips = [...new Set([cur.serving, 50, 100, 150, 200, 250].filter(Boolean))];
     return `${sheetHead(editEntry ? 'Eintrag bearbeiten' : 'Menge', `<button class="ic" data-act="favToggle" aria-label="Favorit" style="color:${fav ? 'var(--carb)' : ''}">${icon('star', fav)}</button>`)}
       <div style="font-size:18px;font-weight:750">${esc(cur.name)}</div><div class="mute small">${esc(cur.brand || '')}${cur.code ? ' · ' + esc(cur.code) : ''}</div>
-      ${cur.serving ? `<div class="seg mt" style="margin-bottom:0">${[['portion', 'Portionen'], ['g', 'Gramm']].map(([k, l]) => `<button class="${unit === k ? 'on' : ''}" data-act="unitSet" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
-      ${unit === 'portion' && cur.serving ? `
-      <div class="row" style="gap:10px;margin:12px 0 10px">
-        <button class="ic" style="width:56px;height:72px;font-size:26px;font-weight:700;color:var(--text)" data-act="portStep" data-v="-0.5" aria-label="Halbe Portion weniger">−</button>
-        <button class="bigamt grow" style="margin:0" data-act="portPad">${fk(portions(), 2)} <small>× ${fk(cur.serving)} g</small><div class="mute small" style="font-size:14px;font-weight:650;letter-spacing:0">= ${fk(grams, 1)} g${cur.servingLabel && cur.servingLabel !== fk(cur.serving) + 'g' ? ' · Portion: ' + esc(cur.servingLabel) : ''}</div></button>
-        <button class="ic" style="width:56px;height:72px;font-size:26px;font-weight:700;color:var(--text)" data-act="portStep" data-v="0.5" aria-label="Halbe Portion mehr">+</button>
-      </div>
-      <div class="chips">${[0.5, 1, 1.5, 2, 3].map(v => `<button class="chip ${Math.abs(portions() - v) < 0.001 ? 'on' : ''}" data-act="portSet" data-v="${v}">${fk(v)} ×</button>`).join('')}</div>`
-      : `<button class="bigamt" data-act="gramsPad">${fk(grams, 1)} <small>g</small></button>
-      <div class="chips">${chips.map(v => `<button class="chip ${v === grams ? 'on' : ''}" data-act="gramsSet" data-v="${v}">${v === cur.serving ? 'Portion · ' : ''}${fk(v)} g</button>`).join('')}</div>`}
+      <button class="bigamt" data-act="gramsPad">${fk(grams, 1)} <small>g</small></button>
+      <div class="chips">${cur.serving ? `<button class="chip ${pc ? 'on' : ''}" data-act="portionAdd">${pc > 1 ? fk(pc) + ' × ' : ''}Portion · ${fk(cur.serving)} g${pc ? ' <b>+</b>' : ''}</button>` : ''}${chips.filter(v => v !== cur.serving).map(v => `<button class="chip ${!pc && v === grams ? 'on' : ''}" data-act="gramsSet" data-v="${v}">${fk(v)} g</button>`).join('')}</div>
+      ${cur.serving ? `<div class="mute tiny" style="margin-top:6px">Jeder Tipp auf „Portion“ fügt eine weitere Portion hinzu.</div>` : ''}
       <div class="nutgrid"><div><b>${fk(Math.round(n.kcal), 0)}</b><span>kcal</span></div><div><b style="color:var(--prot)">${fk(n.p, 1)}</b><span>Protein</span></div><div><b style="color:var(--carb)">${fk(n.c, 1)}</b><span>Kohlenh.</span></div><div><b style="color:var(--fat)">${fk(n.f, 1)}</b><span>Fett</span></div></div>
       <div class="card list" style="padding:2px 14px">
         ${[['davon Zucker', 'sug'], ['Ungesättigte Fette', 'good'], ['Gesättigte Fette', 'bad'], ['Ballaststoffe', 'fib']].map(([l, k]) => `<div class="li"><div class="t"><b style="font-weight:500">${l}</b></div><span class="v">${cur.n[k] == null ? '<span class="mute">k. A.</span>' : fk(n[k], 1) + ' g'}</span></div>`).join('')}
@@ -178,13 +170,9 @@ function openAmount(prod, entry) {
   }
 }
 A.ownFromCur = () => { const code = cur.code; closeSheet(); openOwn(code); };
-A.gramsPad = () => numpad({ title: 'Menge in Gramm', value: grams, unit: 'g', steps: [-10, 10], onOk: v => { if (v > 0) grams = v; refreshSheet(); } });
-A.gramsSet = d => { grams = +d.v; refreshSheet(); };
-A.unitSet = d => { unit = d.v; refreshSheet(); };
-const setPortions = x => { if (x > 0 && cur.serving) grams = Math.round(x * cur.serving * 10) / 10; refreshSheet(); };
-A.portSet = d => setPortions(+d.v);
-A.portStep = d => setPortions(Math.max(0.5, Math.round((portions() + +d.v) * 2) / 2));
-A.portPad = () => numpad({ title: `Anzahl Portionen (je ${fk(cur.serving)} g)`, value: portions(), unit: '×', steps: [-1, -0.5, 0.5, 1], onOk: v => { if (v > 0) setPortions(v); } });
+A.gramsPad = () => numpad({ title: 'Menge in Gramm', value: grams, unit: 'g', steps: [-10, 10], onOk: v => { if (v > 0) { grams = v; pc = 0; } refreshSheet(); } });
+A.gramsSet = d => { grams = +d.v; pc = 0; refreshSheet(); };
+A.portionAdd = () => { pc = pc + 1; grams = Math.round(pc * cur.serving * 10) / 10; refreshSheet(); };
 A.mealSet = d => { meal = d.v; refreshSheet(); };
 A.favToggle = () => {
   const k = cur.key; S.food.foods[k] = cur;
@@ -195,9 +183,8 @@ A.amountSave = () => {
   const k = cur.key; S.food.foods[k] = cur;
   S.food.recent = [k, ...S.food.recent.filter(x => x !== k)].slice(0, 40);
   const n = scaleN(cur.n, grams);
-  const por = unit === 'portion' && cur.serving ? portions() : null;
-  if (editEntry) { Object.assign(editEntry, { g: grams, meal, n }); if (por) editEntry.portions = por; else delete editEntry.portions; }
-  else (S.food.log[day] = S.food.log[day] || []).push({ id: uid(), meal, key: k, name: cur.name, brand: cur.brand, g: grams, n, ...(por ? { portions: por } : {}) });
+  if (editEntry) { Object.assign(editEntry, { g: grams, meal, n }); if (pc) editEntry.portions = pc; else delete editEntry.portions; }
+  else (S.food.log[day] = S.food.log[day] || []).push({ id: uid(), meal, key: k, name: cur.name, brand: cur.brand, g: grams, n, ...(pc ? { portions: pc } : {}) });
   save(); closeAllSheets(); render();
   toast(editEntry ? 'Gespeichert' : `${cur.name} hinzugefügt`);
 };
