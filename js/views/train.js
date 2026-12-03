@@ -100,7 +100,7 @@ function activeView() {
 }
 function liveKcal() {
   const ents = S.active.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(x => x.done).map(x => ({ kg: num(x.kg), reps: parseInt(x.reps, 10) })) }));
-  return strengthCalc(ents, bwOn(dk()));
+  return strengthCalc(ents, bwOn(dk()), (Date.now() - S.active.start) / 60000);
 }
 function exCard(en, i) {
   const e = exById(en.exId) || { name: 'Gelöschte Übung', group: '', cfg: { sets: 0, repMin: 0, repMax: 0 } }, c = e.cfg;
@@ -162,7 +162,7 @@ A.finish = async () => {
   if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;
-  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries, kcal: strengthCalc(entries, bwOn(dk())) });
+  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries });
   S.active = null; stopRest(); save(); render(); window.scrollTo(0, 0);
   toast('Training gespeichert 💪');
 };

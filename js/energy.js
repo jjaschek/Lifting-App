@@ -7,13 +7,15 @@
 //   Davon wird der Grundumsatz abgezogen: Mifflin-St Jeor (Gewicht, Größe, Alter, Geschlecht),
 //   ohne vollständige Körperdaten der Standardwert 3,5 ml/kg/min.
 //
-// Krafttraining: mechanische Arbeit aus Gewicht × Wiederholungen × Bewegungsweg,
-//   bei ca. 10 % Wirkungsgrad der Muskulatur, plus Grundaufwand je Wiederholung (Körper stabilisieren/bewegen).
-//   Das ist eine grobe Schätzung – echte Werte schwanken stark je nach Pausen, Tempo und Übung.
+// Krafttraining: MET-Werte aus dem 2024 Adult Compendium of Physical Activities –
+//   3,5 MET (mehrere Übungen, 8–15 Wdh., Code 02054) bis 5,8 MET (sehr dichtes Training, Code 02055).
+//   Die Intensität innerhalb dieser Spanne ergibt sich aus Gewicht × Wiederholungen pro Minute
+//   im Verhältnis zum Körpergewicht. Die Dauer ist die echte Trainingszeit; ist sie unplausibel
+//   (z. B. nachträglich eingetragen), wird sie aus Sätzen, Wiederholungen und Pausen geschätzt.
+//   Aktivkalorien = MET-Verbrauch minus Grundumsatz. Grobe Schätzung – Pausen und Tempo beeinflussen den echten Wert stark.
 
 import { S, exById, work } from './store.js';
 import { dk } from './util.js';
-import { animFor } from './anim.js';
 
 export const DEFAULT_KG = 75;
 
@@ -45,26 +47,31 @@ export function cardioCalc(s, kg) {
   return { kcal: Math.round(active), gross: Math.round(grossMin * min), km: Math.round((s.kmh || 0) * min / 60 * 100) / 100 };
 }
 
-// Bewegungsweg der Last pro Wiederholung in Metern (grob, je Bewegungsmuster)
-const ROM = { bayesian: .45, preacher: .4, hammercable: .4, tricepsoverhead: .45, pushdown: .35, lateraldb: .55, lateralcable: .55, shoulderpress: .5, widerow: .45, pullover: .6, shrugs: .1, pulldown: .55, inclinepress: .45, cablefly: .6, chestpress: .45, legext: .4, legcurl: .4, abductor: .25, adductor: .25, legpress: .35, calfpress: .08 };
-const EFF = 0.10;
+const TUT = 4;                 // Sekunden pro Wiederholung
+const MET_LOW = 3.5, MET_HIGH = 5.8, DENS_HIGH = 6; // DENS = kg bewegte Last pro Minute je kg Körpergewicht
 
-/** Krafttraining: Sätze mit {kg, reps} (Aufwärmsätze zählen mit) → kcal */
-export function strengthCalc(entries, bodyKg) {
-  bodyKg = bodyKg || DEFAULT_KG;
-  let kcal = 0;
+/** Geschätzte Dauer aus Sätzen: Wiederholungen × 4 s + Pause (Aufwärmsätze 45 s) */
+export function setBasedMin(entries) {
+  let sec = 0;
   for (const e of entries) {
-    const ex = exById(e.exId), rom = ROM[animFor(ex)] ?? .45;
-    for (const s of e.sets) {
-      const kg = +s.kg || 0, reps = +s.reps || 0;
-      kcal += kg * reps * 9.81 * rom / EFF / 4184;   // Arbeit der Last
-      kcal += reps * 0.1 * bodyKg / 70;              // Grundaufwand je Wiederholung
-    }
+    const rest = exById(e.exId)?.cfg?.rest || S.settings.rest || 90;
+    for (const s of e.sets) sec += (+s.reps || 0) * TUT + (s.w ? 45 : rest);
   }
-  return Math.round(kcal);
+  return sec / 60;
 }
-/** Gespeichertes Training → kcal (bei älteren Trainings nachträglich berechnet) */
-export const workoutKcal = w => w.kcal ?? strengthCalc(w.entries, bwOn(dk(new Date(w.start))));
+/** Krafttraining → Aktivkalorien. entries: [{exId, sets:[{kg, reps, w?}]}], actualMin: echte Dauer */
+export function strengthCalc(entries, bodyKg, actualMin) {
+  bodyKg = bodyKg || DEFAULT_KG;
+  const vol = entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + (+s.kg || 0) * (+s.reps || 0), 0), 0);
+  const est = setBasedMin(entries);
+  if (!est) return 0;
+  const min = actualMin && actualMin >= est * 0.5 && actualMin <= est * 2.5 ? actualMin : est;
+  const met = MET_LOW + (MET_HIGH - MET_LOW) * Math.min(1, vol / min / bodyKg / DENS_HIGH);
+  const gross = met * 3.5 * bodyKg / 200 * min;            // kcal = MET × 3,5 × kg / 200 × min
+  return Math.max(0, Math.round(gross - restPerMin(bodyKg) * min));
+}
+/** Gespeichertes Training → kcal (immer mit der aktuellen Formel berechnet) */
+export const workoutKcal = w => strengthCalc(w.entries, bwOn(dk(new Date(w.start))), (w.end - w.start) / 60000);
 
 /** Aktivkalorien eines Tages: Kraft + Cardio */
 export function burnedOn(key) {
