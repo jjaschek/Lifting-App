@@ -61,7 +61,7 @@ A.copyDay = () => {
 // ---------- Hinzufügen: Suche, Zuletzt, Favoriten ----------
 let meal = 'b', q = '', results = null, loading = false, err = '', tab = 'recent';
 const mealOfNow = () => { const h = new Date().getHours(); return h < 10 ? 'b' : h < 15 ? 'l' : h < 21 ? 'd' : 's'; };
-const foodItem = p => `<button class="li" data-act="foodPick" data-key="${esc(p.key)}"><div class="t"><b>${esc(p.name)}</b><span>${p.brand ? esc(p.brand) + ' · ' : ''}${fk(Math.round(p.n.kcal || 0), 0)} kcal · P ${fk(p.n.p ?? 0, 1)} · K ${fk(p.n.c ?? 0, 1)} · F ${fk(p.n.f ?? 0, 1)} je 100 g</span></div>${icon('chevR')}</button>`;
+const foodItem = p => `<button class="li" data-act="foodPick" data-key="${esc(p.key)}"><div class="t"><b>${esc(p.name)}</b><span>${p.brand ? esc(p.brand) + ' · ' : ''}${p.n.kcal == null ? 'Nährwerte beim Antippen laden' : `${fk(Math.round(p.n.kcal), 0)} kcal · P ${fk(p.n.p ?? 0, 1)} · K ${fk(p.n.c ?? 0, 1)} · F ${fk(p.n.f ?? 0, 1)} je 100 g`}</span></div>${icon('chevR')}</button>`;
 const found = {};
 A.foodAdd = d => {
   meal = d.m || mealOfNow(); q = ''; results = null; err = ''; loading = false;
@@ -105,6 +105,8 @@ function openAmount(prod, entry) {
   grams = entry ? entry.g : (prod.serving || 100);
   if (entry) meal = entry.meal;
   openSheet(() => {
+    if (cur.n.kcal == null) return `${sheetHead('Menge')}<div style="font-size:18px;font-weight:750">${esc(cur.name)}</div><div class="mute small">${esc(cur.brand || '')}</div>
+      ${cur.loadFailed ? `<div class="card empty mt">Für dieses Produkt sind keine Nährwerte hinterlegt.</div><button class="btn primary" data-act="ownFromCur">Nährwerte selbst eintragen</button>` : '<div class="spin"></div><div class="mute small" style="text-align:center">Lade Nährwerte …</div>'}`;
     const n = scaleN(cur.n, grams), fav = S.food.fav.includes(cur.key);
     const chips = [...new Set([cur.serving, 50, 100, 150, 200, 250].filter(Boolean))];
     return `${sheetHead(editEntry ? 'Eintrag bearbeiten' : 'Menge', `<button class="ic" data-act="favToggle" aria-label="Favorit" style="color:${fav ? 'var(--carb)' : ''}">${icon('star', fav)}</button>`)}
@@ -125,10 +127,12 @@ function openAmount(prod, entry) {
       if (!full || cur !== prod) return;
       for (const k in full.n) if (full.n[k] != null) prod.n[k] = full.n[k];
       prod.serving = prod.serving || full.serving; prod.full = true;
+      if (!entry && grams === 100 && full.serving) grams = full.serving;
       if (topSheet() && cur === prod) refreshSheet();
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { if (prod.n.kcal == null) { prod.loadFailed = true; if (cur === prod) refreshSheet(); } });
   }
 }
+A.ownFromCur = () => { const code = cur.code; closeSheet(); openOwn(code); };
 A.gramsPad = () => numpad({ title: 'Menge in Gramm', value: grams, unit: 'g', steps: [-10, 10], onOk: v => { if (v > 0) grams = v; refreshSheet(); } });
 A.gramsSet = d => { grams = +d.v; refreshSheet(); };
 A.mealSet = d => { meal = d.v; refreshSheet(); };

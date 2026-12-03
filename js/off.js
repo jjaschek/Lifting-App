@@ -14,7 +14,7 @@ export function parseOFF(p) {
   const bad = (sat == null && trans == null) ? null : (sat || 0) + (trans || 0);
   // „Gesund“ = ungesättigte Fette. Wenn nicht angegeben: Gesamtfett minus gesättigte/Trans-Fette.
   const good = (mono != null || poly != null) ? (mono || 0) + (poly || 0) : (f != null && bad != null ? Math.max(0, f - bad) : null);
-  const brand = Array.isArray(p.brands) ? p.brands[0] : String(p.brands || '').split(',')[0];
+  const brand = (Array.isArray(p.brands) ? p.brands[0] || '' : String(p.brands || '').split(',')[0]).replace(/^[a-z]{2}:/, '');
   const name = (p.product_name_de || p.product_name || '').trim() || 'Unbenanntes Produkt';
   return {
     key: 'off:' + p.code, code: String(p.code || ''), name, brand: (brand || '').trim(),
@@ -23,19 +23,25 @@ export function parseOFF(p) {
   };
 }
 
+const CGI = 'https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=30&sort_by=unique_scans_n';
+async function cgi(q, germany) {
+  const r = await fetch(`${CGI}&search_terms=${encodeURIComponent(q)}${germany ? '&tagtype_0=countries&tag_contains_0=contains&tag_0=germany' : ''}&fields=${FIELDS}`);
+  if (!r.ok) throw new Error('Suche nicht erreichbar (' + r.status + ')');
+  return ((await r.json()).products || []).map(p => ({ ...parseOFF(p), full: true })).filter(p => p.n.kcal != null);
+}
+/** Suche: zuerst klassische Suche (mit Nährwerten, nach Beliebtheit, Produkte aus Deutschland),
+ *  ersatzweise Search-a-licious (liefert oft nur Namen – Nährwerte werden beim Antippen geladen). */
 export async function searchFoods(q) {
   q = q.trim(); if (!q) return [];
-  let list = null;
   try {
+    let list = await cgi(q, true);
+    if (list.length < 3) list = list.concat((await cgi(q, false)).filter(p => !list.some(x => x.code === p.code)));
+    return list;
+  } catch (e) {
     const r = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&langs=de&page_size=30&fields=${FIELDS}`);
-    if (r.ok) { const j = await r.json(); list = (j.hits || []).map(parseOFF); }
-  } catch (e) {}
-  if (!list) {   // Ersatzweg über die klassische Suche
-    const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=30&lc=de&cc=de&fields=${FIELDS}`);
     if (!r.ok) throw new Error('Suche nicht erreichbar (' + r.status + ')');
-    const j = await r.json(); list = (j.products || []).map(parseOFF);
+    return ((await r.json()).hits || []).map(parseOFF);
   }
-  return list.filter(p => p.n.kcal != null);
 }
 
 export async function productByCode(code) {
