@@ -2,8 +2,10 @@
 import { fk, dk, icon, mmss, fromKey } from '../util.js';
 import { S, save, replaceAll } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
+import { getKey, setKey } from '../websearch.js';
+import { openKeySetup } from './food.js';
 
-export const VERSION = '2.3';
+export const VERSION = '2.4';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -32,6 +34,12 @@ export function view() {
     <div class="card" style="padding:2px 16px">${GOALS.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="goalPad" data-k="${k}">${fk(g[k], 0)} ${u}</button></div>`).join('')}</div>
     <div class="mute tiny" style="padding:0 4px">Aus deinen Makros ergeben sich ${fk(kFromMacros, 0)} kcal${Math.abs(kFromMacros - g.kcal) > 100 ? ' – das weicht von deinem Kalorienziel ab.' : '.'}</div>
 
+    <div class="sec">Internetsuche für Lebensmittel</div>
+    <div class="card"><div class="row between"><div><b>Tavily</b><div class="mute small">${getKey() ? 'Eingerichtet · Schlüssel nur auf diesem Gerät' : 'Nicht eingerichtet'}</div></div>
+      <button class="btn sm" style="width:auto" data-act="keyOpen">${getKey() ? 'Ändern' : 'Einrichten'}</button></div>
+      ${getKey() ? '<button class="btn danger sm mt" data-act="keyDel">Schlüssel entfernen</button>' : ''}
+      <div class="mute tiny mt">Sucht Nährwerte im Internet, wenn ein Produkt nicht in der Datenbank ist. Kostenlos bis 1.000 Suchen im Monat.</div></div>
+
     <div class="sec">Standard-Pause</div>
     <div class="chips">${[60, 90, 120, 150, 180, 240].map(s => `<button class="chip ${S.settings.rest === s ? 'on' : ''}" data-act="restDef" data-v="${s}">${mmss(s)} min</button>`).join('')}</div>
     <div class="mute tiny" style="padding:6px 4px 0">Pro Übung lässt sich die Pause im Plan-Tab einzeln festlegen.</div>
@@ -44,6 +52,8 @@ export function view() {
     <div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL) · Barcode: ZXing (Apache 2.0)</div>`;
 }
 A.bwOpen = () => openBw();
+A.keyOpen = () => openKeySetup();
+A.keyDel = async () => { if (await ask('Schlüssel für die Internetsuche entfernen?', 'Entfernen', true)) { setKey(''); render(); } };
 A.goalPad = d => {
   const [k, l, u, st] = GOALS.find(x => x[0] === d.k);
   numpad({ title: 'Tagesziel ' + l, value: S.goals[k], unit: u, dec: false, steps: [-st, st], onOk: v => { if (v > 0) { S.goals[k] = v; save(); render(); } } });

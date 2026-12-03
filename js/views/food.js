@@ -4,6 +4,7 @@ import { S, save, dayEntries, sumN, scaleN } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
+import { webNutrition, getKey, setKey } from '../websearch.js';
 
 export const MEALS = [['b', 'Frühstück'], ['l', 'Mittagessen'], ['d', 'Abendessen'], ['s', 'Snacks']];
 let day = dk();
@@ -86,16 +87,16 @@ A.foodAdd = d => {
       <div class="mute tiny mt">Nährwerte aus <b>Open Food Facts</b> (freie Datenbank, ODbL). Angaben können unvollständig sein.</div>`;
   });
 };
-/** Internetsuche nach Nährwerten (öffnet sich im Browser) + eigenen Eintrag mit dem Suchbegriff anlegen */
+/** Internetsuche nach Nährwerten: die App sucht selbst (Tavily) und schlägt einen Eintrag vor */
 const webUrl = term => 'https://www.google.com/search?q=' + encodeURIComponent(term + ' Nährwerte pro 100 g');
 function webCard(empty) {
   const term = (q || '').trim();
   if (!term) return '';
   return `<div class="card" style="${empty ? '' : 'margin-top:12px'}">
     <div style="font-weight:700;margin-bottom:4px">${empty ? 'Nicht in der Datenbank gefunden' : 'Nicht das Richtige dabei?'}</div>
-    <div class="mute small mb">${empty ? `Für „${esc(term)}“ gibt es bei Open Food Facts keinen Eintrag. ` : ''}Such die Nährwerte im Internet (z. B. auf der Herstellerseite oder der Verpackung) und trag sie anschließend selbst ein.</div>
-    <a class="btn" href="${webUrl(term)}" target="_blank" rel="noopener" style="text-decoration:none">${icon('search')} Im Internet suchen</a>
-    <button class="btn primary" style="margin:0" data-act="ownFromQuery">${icon('plus')} „${esc(term)}“ selbst anlegen</button>
+    <div class="mute small mb">${empty ? `Für „${esc(term)}“ gibt es bei Open Food Facts keinen Eintrag. ` : ''}Lift kann die Nährwerte im Internet suchen und dir einen fertigen Eintrag zum Prüfen vorschlagen.</div>
+    <button class="btn primary" data-act="webSearch" data-term="${esc(term)}">${icon('search')} Im Internet suchen</button>
+    <div class="grid2"><button class="btn sm" data-act="ownFromQuery">${icon('plus')} Selbst anlegen</button><a class="btn sm" href="${webUrl(term)}" target="_blank" rel="noopener" style="text-decoration:none">In Google öffnen</a></div>
   </div>`;
 }
 A.ownFromQuery = () => openOwn('', (q || '').trim());
@@ -178,26 +179,44 @@ A.entryDel = async () => {
 // ---------- Eigenes Lebensmittel ----------
 let own = null;
 const OWN = [['kcal', 'Kalorien', 'kcal'], ['p', 'Protein', 'g'], ['c', 'Kohlenhydrate', 'g'], ['sug', 'davon Zucker', 'g'], ['f', 'Fett', 'g'], ['bad', 'davon gesättigte Fette', 'g'], ['fib', 'Ballaststoffe', 'g']];
-export function openOwn(code = '', name = '') {
-  own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null } };
-  openSheet(() => `${sheetHead('Eigenes Lebensmittel')}
+export function openOwn(code = '', name = '', web = null) {
+  own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null }, good: null, web };
+  if (web) applyCand(web.cands[web.i]);
+  openSheet(() => {
+    const w = own.web, c = w && w.cands[w.i];
+    return `${sheetHead(w ? 'Aus dem Internet – bitte prüfen' : 'Eigenes Lebensmittel')}
+    ${w ? `<div class="card" style="border-color:rgba(163,230,53,.35)">
+        <div class="mute tiny" style="font-weight:700">QUELLE</div>
+        <div style="font-weight:700;margin:2px 0">${esc(c.host)}</div>
+        <div class="mute small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.title)}</div>
+        <a class="pill mt" style="text-decoration:none" href="${esc(c.url)}" target="_blank" rel="noopener">Quelle öffnen ↗</a>
+        ${w.cands.length > 1 ? `<div class="mute tiny mt" style="font-weight:700">ANDERE QUELLEN</div><div class="chips mt" style="margin-top:6px">${w.cands.map((x, i) => `<button class="chip ${i === w.i ? 'on' : ''}" data-act="webCand" data-i="${i}">${esc(x.host)} · ${fk(x.n.kcal, 0)} kcal</button>`).join('')}</div>` : ''}
+      </div>
+      <div class="mute small mb">Die Werte wurden automatisch von der Seite gelesen. Prüfe sie und korrigiere sie bei Bedarf durch Antippen.</div>` : ''}
     <input class="field mb" data-in="ownName" placeholder="Name, z. B. Haferflocken" value="${esc(own.name)}" autocomplete="off">
     <input class="field mb" data-in="ownBrand" placeholder="Marke (optional)" value="${esc(own.brand)}" autocomplete="off">
     <div class="mute small" style="font-weight:700;margin:4px 4px 6px">Nährwerte je 100 g</div>
     <div class="card" style="padding:2px 16px">${OWN.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="ownPad" data-k="${k}">${own.n[k] == null ? '–' : fk(own.n[k], 1) + ' ' + u}</button></div>`).join('')}
       <div class="cfgrow"><span>Portionsgröße<small>optional</small></span><button class="valbtn" data-act="ownPad" data-k="serving">${own.serving ? fk(own.serving) + ' g' : '–'}</button></div></div>
-    <button class="btn primary" data-act="ownSave">Speichern & Menge wählen</button>`);
+    <button class="btn primary" data-act="ownSave">${w ? icon('check') + ' Werte stimmen – speichern' : 'Speichern & Menge wählen'}</button>
+    ${w ? '<button class="btn danger" data-act="closeSheet">Verwerfen</button>' : ''}`;
+  });
 }
+function applyCand(c) {
+  for (const k of Object.keys(own.n)) own.n[k] = c.n[k] ?? null;
+  own.good = c.n.good ?? null;
+}
+A.webCand = d => { own.web.i = +d.i; applyCand(own.web.cands[own.web.i]); refreshSheet(); };
 A.ownFood = () => openOwn();
 A.ownName = v => { own.name = v; };
 A.ownBrand = v => { own.brand = v; };
 A.ownPad = d => {
   const def = d.k === 'serving' ? ['Portionsgröße', 'g'] : OWN.find(o => o[0] === d.k).slice(1);
-  numpad({ title: def[0] + (d.k === 'serving' ? '' : ' je 100 g'), value: d.k === 'serving' ? own.serving : own.n[d.k], unit: def[1], onOk: v => { if (d.k === 'serving') own.serving = v; else own.n[d.k] = v; refreshSheet(); } });
+  numpad({ title: def[0] + (d.k === 'serving' ? '' : ' je 100 g'), value: d.k === 'serving' ? own.serving : own.n[d.k], unit: def[1], onOk: v => { if (d.k === 'serving') own.serving = v; else { own.n[d.k] = v; if (d.k === 'f' || d.k === 'bad') own.good = null; } refreshSheet(); } });
 };
 A.ownSave = () => {
   if (!own.name.trim() || own.n.kcal == null) { toast('Bitte mindestens Name und Kalorien angeben'); return; }
-  const n = { ...own.n }; n.good = n.f != null && n.bad != null ? Math.max(0, n.f - n.bad) : null;
+  const n = { ...own.n }; n.good = own.good != null && own.web ? Math.min(own.good, n.f ?? own.good) : (n.f != null && n.bad != null ? Math.max(0, n.f - n.bad) : null);
   const prod = { key: own.code ? 'off:' + own.code : 'own:' + uid(), code: own.code, name: own.name.trim(), brand: own.brand.trim(), n, serving: own.serving, full: true };
   S.food.foods[prod.key] = prod; save(); closeSheet(); openAmount(prod);
 };
@@ -259,11 +278,61 @@ async function lookup(code) {
     const p = await productByCode(code);
     if (p && p.n.kcal != null) { p.full = true; found[p.key] = p; openAmount(p); return; }
     q = p ? p.name : code;
+    const term = p ? (p.name + ' ' + (p.brand || '')).trim() : code;
     openSheet(() => `${sheetHead(p ? 'Keine Nährwerte hinterlegt' : 'Produkt nicht gefunden')}
-      <div class="mute small mb">${p ? `„${esc(p.name)}“ ist bei Open Food Facts ohne Nährwerte eingetragen.` : `Der Barcode ${esc(code)} ist bei Open Food Facts nicht bekannt.`} Such das Produkt im Internet und trag die Werte selbst ein – beim nächsten Scan erkennt die App es dann sofort.</div>
-      <a class="btn" href="${webUrl(p ? p.name + ' ' + (p.brand || '') : code)}" target="_blank" rel="noopener" style="text-decoration:none">${icon('search')} Im Internet suchen</a>
-      <button class="btn primary" data-act="ownFromScan" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('plus')} Selbst anlegen</button>`);
+      <div class="mute small mb">${p ? `„${esc(p.name)}“ ist bei Open Food Facts ohne Nährwerte eingetragen.` : `Der Barcode ${esc(code)} ist bei Open Food Facts nicht bekannt.`} Lift kann im Internet danach suchen – beim nächsten Scan wird das Produkt dann sofort erkannt.</div>
+      <button class="btn primary" data-act="webSearch" data-term="${esc(term)}" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('search')} Im Internet suchen</button>
+      <div class="grid2"><button class="btn sm" data-act="ownFromScan" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('plus')} Selbst anlegen</button><a class="btn sm" href="${webUrl(term)}" target="_blank" rel="noopener" style="text-decoration:none">In Google öffnen</a></div>`);
   } catch (e) { toast('Datenbank nicht erreichbar – bitte später erneut versuchen'); }
 }
 A.ownFromScan = d => { closeSheet(); openOwn(d.code, d.name); };
 A.scanManual = () => { stopScan(); closeSheet(); numpad({ title: 'Barcode-Nummer (EAN)', value: '', dec: false, max: 14, raw: true, onOk: v => { if (v && v.length >= 6) lookup(v); } }); };
+
+// ---------- Internetsuche (Tavily) ----------
+let webBusy = false, pendingWeb = null, keyDraft = '';
+A.webSearch = d => runWeb(d.term, d.code || '', d.name || '');
+async function runWeb(term, code, name) {
+  term = (term || '').trim(); if (!term || webBusy) return;
+  if (!getKey()) { pendingWeb = { term, code, name }; openKeySetup(); return; }
+  webBusy = true;
+  let state = { loading: true, err: '' };
+  openSheet(() => `${sheetHead('Internetsuche')}
+    ${state.loading ? `<div class="spin"></div><div class="mute small" style="text-align:center">Suche Nährwerte für „${esc(term)}“ …</div>`
+      : `<div class="card empty">${esc(state.err)}</div>
+         <button class="btn primary" data-act="ownFromWebFail">${icon('plus')} Selbst anlegen</button>
+         <a class="btn" href="${webUrl(term)}" target="_blank" rel="noopener" style="text-decoration:none">In Google öffnen</a>`}`,
+    { webTerm: term });
+  try {
+    const cands = await webNutrition(term);
+    webBusy = false;
+    if (!cands.length) { state = { loading: false, err: 'Im Internet wurde keine Nährwerttabelle gefunden, die sich auslesen lässt.' }; refreshSheet(); return; }
+    closeSheet();
+    openOwn(code, name || term, { cands, i: 0 });
+  } catch (e) {
+    webBusy = false;
+    if (e.code === 'key') { closeSheet(); setKey(''); pendingWeb = { term, code, name }; openKeySetup('Der gespeicherte Schlüssel wurde abgelehnt. Bitte prüfe ihn.'); return; }
+    state = { loading: false, err: e.code === 'limit' ? 'Das kostenlose Monatskontingent der Internetsuche ist aufgebraucht.' : e.code === 'net' ? 'Keine Verbindung – die Internetsuche braucht Internet.' : 'Die Internetsuche hat gerade nicht funktioniert. Bitte später erneut versuchen.' };
+    refreshSheet();
+  }
+}
+A.ownFromWebFail = () => { const t = topSheet().webTerm; closeSheet(); openOwn('', t); };
+
+export function openKeySetup(msg = '') {
+  keyDraft = '';
+  openSheet(() => `${sheetHead('Internetsuche einrichten')}
+    ${msg ? `<div class="pill mb" style="background:rgba(248,113,113,.15);color:var(--warn)">${esc(msg)}</div>` : ''}
+    <div class="mute small mb">Für die automatische Suche nutzt Lift den Suchdienst <b>Tavily</b>. Er ist kostenlos (1.000 Suchen pro Monat, keine Kreditkarte). Einmalig einrichten:</div>
+    <div class="card list" style="padding:2px 14px">
+      <div class="li"><div class="t"><b>1. Konto anlegen</b><span>Auf tavily.com kostenlos registrieren</span></div><a class="pill" style="text-decoration:none" href="https://app.tavily.com" target="_blank" rel="noopener">Öffnen ↗</a></div>
+      <div class="li"><div class="t"><b>2. API-Schlüssel kopieren</b><span>Im Dashboard, beginnt mit „tvly-“</span></div></div>
+      <div class="li"><div class="t"><b>3. Hier einfügen</b><span>Der Schlüssel bleibt nur auf diesem iPhone</span></div></div>
+    </div>
+    <input class="field mb" data-in="keyIn" placeholder="tvly-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn primary" data-act="keySave">Speichern${pendingWeb ? ' & suchen' : ''}</button>`, { onClose: () => { pendingWeb = null; } });
+}
+A.keyIn = v => { keyDraft = v.trim(); };
+A.keySave = () => {
+  if (keyDraft.length < 10) { toast('Bitte den vollständigen Schlüssel einfügen'); return; }
+  setKey(keyDraft); const p = pendingWeb; pendingWeb = null; closeSheet(); render(); toast('Schlüssel gespeichert');
+  if (p) runWeb(p.term, p.code, p.name);
+};
