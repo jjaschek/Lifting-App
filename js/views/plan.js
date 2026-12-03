@@ -50,7 +50,7 @@ A.dayPick = d => {
   dayKey = d.k; scope = 'week';
   openSheet(() => {
     const date = fromKey(dayKey), wd = wdIdx(date), cur = planFor(dayKey), ov = S.overrides[dayKey] !== undefined;
-    const opt = (id, name, color, on) => `<button class="li" data-act="dayAssign" data-id="${id}"><span class="dot" style="--pc:${color}"></span><div class="t"><b>${esc(name)}</b></div>${on ? `<span style="color:var(--acc)">${icon('check')}</span>` : ''}</button>`;
+    const opt = (id, name, color, on) => `<button class="li" data-act="dayAssign" data-id="${id}"><span class="dot" style="--pc:${color}"></span><div class="t"><b>${esc(name)}</b></div>${on ? `<span class="v" style="color:var(--acc)">${icon('check')}</span>` : ''}</button>`;
     return `${sheetHead(longDate(date))}
       <div class="seg"><button class="${scope === 'week' ? 'on' : ''}" data-act="dayScope" data-v="week">Jeden ${WDL[wd]}</button><button class="${scope === 'once' ? 'on' : ''}" data-act="dayScope" data-v="once">Nur an diesem Tag</button></div>
       <div class="card list" style="padding:2px 14px">${S.plans.map(p => opt(p.id, p.name, p.color, cur?.id === p.id)).join('')}${opt('rest', 'Ruhetag', '#5d6575', !cur)}</div>

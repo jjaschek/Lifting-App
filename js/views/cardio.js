@@ -1,41 +1,68 @@
-// Cardio (Laufband): Einheiten eintragen, bearbeiten, Liste
+// Cardio: Laufband und Kickboxen – Einheiten eintragen, bearbeiten, Liste
 import { esc, fk, uid, dk, addDays, longDate, icon, fromKey } from '../util.js';
 import { S, save } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, numpad, ask, toast } from '../ui.js';
-import { cardioCalc, bwOn, hasBody, DEFAULT_KG } from '../energy.js';
+import { anyCardioCalc, KICK_LEVELS, bwOn, hasBody, DEFAULT_KG } from '../energy.js';
 
 export const CARDIO_COLOR = '#f472b6';
+export const CARDIO_TYPES = { treadmill: 'Laufband', kickbox: 'Kickboxen' };
 const sortedC = () => (S.cardio || []).slice().sort((a, b) => b.start - a.start);
 export const cardioOn = key => (S.cardio || []).filter(c => dk(new Date(c.start)) === key);
+/** Kurzbeschreibung einer Einheit für Listen */
+export const cardioLabel = x => x.type === 'kickbox'
+  ? `Kickboxen · ${fk(x.min, 0)} min`
+  : `Laufband · ${fk(x.min, 0)} min`;
+export const cardioDetail = x => x.type === 'kickbox'
+  ? `Intensität ${(KICK_LEVELS[x.level] || KICK_LEVELS.normal).label}`
+  : `${fk(x.kmh, 1)} km/h · ${fk(x.incline, 1)} % · ${fk(x.km, 2)} km`;
 
 let c = null, editId = null;
 export function openCardio(id) {
-  const ex = id ? S.cardio.find(x => x.id === id) : null, last = sortedC()[0];
+  const ex = id ? S.cardio.find(x => x.id === id) : null;
   editId = ex ? ex.id : null;
-  c = ex ? { ...ex } : { start: Date.now(), min: last ? last.min : 30, kmh: last ? last.kmh : 5, incline: last ? last.incline : 0 };
-  openSheet(() => {
-    const key = dk(new Date(c.start)), kg = bwOn(key), r = cardioCalc(c, kg);
-    const field = (k, label, val, unit) => `<div class="cfgrow"><span>${label}</span><button class="valbtn" data-act="cdPad" data-k="${k}">${val} ${unit}</button></div>`;
-    const days = [0, 1, 2].map(i => dk(addDays(new Date(), -i)));
-    return `${sheetHead(editId ? 'Cardio bearbeiten' : 'Cardio eintragen')}
-      <div class="pill mb" style="background:color-mix(in srgb,${CARDIO_COLOR} 16%,transparent);color:${CARDIO_COLOR}">Laufband</div>
-      <div class="chips mb">${days.map((d, i) => `<button class="chip ${key === d ? 'on' : ''}" data-act="cdDay" data-d="${d}">${i === 0 ? 'Heute' : i === 1 ? 'Gestern' : longDate(fromKey(d)).split(',')[0]}</button>`).join('')}</div>
-      <div class="card" style="padding:2px 16px">
-        ${field('min', 'Dauer', fk(c.min, 0), 'min')}
-        ${field('kmh', 'Geschwindigkeit', fk(c.kmh, 1), 'km/h')}
-        ${field('incline', 'Steigung', fk(c.incline, 1), '%')}
-      </div>
-      <div class="grid2 mb">
-        <div class="kpi"><span>Strecke</span><b>${fk(r.km, 2)} <small>km</small></b></div>
-        <div class="kpi"><span>Verbrauch (aktiv)</span><b style="color:${CARDIO_COLOR}">≈ ${fk(r.kcal, 0)} <small>kcal</small></b></div>
-      </div>
-      <div class="mute tiny mb">Geschätzt nach ACSM aus Geschwindigkeit, Steigung und ${kg ? fk(kg, 1) + ' kg Körpergewicht' : DEFAULT_KG + ' kg (noch kein Gewicht eingetragen)'}; der Grundumsatz ist bereits abgezogen${hasBody() ? '' : ' (genauer mit Größe, Alter und Geschlecht unter „Mehr“)'}.</div>
-      <button class="btn primary" data-act="cdSave">${icon('check')} ${editId ? 'Speichern' : 'Einheit speichern'}</button>
-      ${editId ? `<button class="btn danger" data-act="cdDel">${icon('trash')} Einheit löschen</button>` : ''}`;
-  });
+  if (ex) c = { ...ex, type: ex.type || 'treadmill' };
+  else {
+    const last = sortedC()[0], type = last ? (last.type || 'treadmill') : 'treadmill';
+    c = { start: Date.now(), type, ...defaultsFor(type) };
+  }
+  openSheet(view);
+}
+function defaultsFor(type) {
+  const last = sortedC().find(x => (x.type || 'treadmill') === type);
+  return type === 'kickbox'
+    ? { min: last ? last.min : 60, level: last ? last.level : 'normal' }
+    : { min: last ? last.min : 30, kmh: last ? last.kmh : 5, incline: last ? last.incline : 0 };
+}
+function view() {
+  const key = dk(new Date(c.start)), kg = bwOn(key), r = anyCardioCalc(c, kg), kick = c.type === 'kickbox';
+  const field = (k, label, val, unit) => `<div class="cfgrow"><span>${label}</span><button class="valbtn" data-act="cdPad" data-k="${k}">${val} ${unit}</button></div>`;
+  const days = [0, 1, 2].map(i => dk(addDays(new Date(), -i)));
+  const kgTxt = kg ? fk(kg, 1) + ' kg Körpergewicht' : DEFAULT_KG + ' kg (noch kein Gewicht eingetragen)';
+  return `${sheetHead(editId ? 'Cardio bearbeiten' : 'Cardio eintragen')}
+    <div class="seg">${Object.entries(CARDIO_TYPES).map(([k, l]) => `<button class="${c.type === k ? 'on' : ''}" data-act="cdType" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="chips mb">${days.map((d, i) => `<button class="chip ${key === d ? 'on' : ''}" data-act="cdDay" data-d="${d}">${i === 0 ? 'Heute' : i === 1 ? 'Gestern' : longDate(fromKey(d)).split(',')[0]}</button>`).join('')}</div>
+    <div class="card" style="padding:2px 16px">
+      ${field('min', 'Dauer', fk(c.min, 0), 'min')}
+      ${kick ? '' : field('kmh', 'Geschwindigkeit', fk(c.kmh, 1), 'km/h') + field('incline', 'Steigung', fk(c.incline, 1), '%')}
+    </div>
+    ${kick ? `<div class="mute small" style="font-weight:700;margin:4px 4px 6px">Intensität</div>
+      <div class="card list" style="padding:2px 14px">${Object.entries(KICK_LEVELS).map(([k, l]) => `<button class="li" data-act="cdLevel" data-v="${k}">
+        <div class="t"><b>${l.label} <small class="mute" style="font-weight:500">· ${fk(l.met, 1)} MET</small></b><span>${l.desc}</span></div>
+        ${c.level === k ? `<span class="v" style="color:var(--acc)">${icon('check')}</span>` : ''}</button>`).join('')}</div>` : ''}
+    <div class="grid2 mb">
+      ${kick ? `<div class="kpi"><span>Intensität</span><b>${fk(r.met, 1)} <small>MET</small></b></div>` : `<div class="kpi"><span>Strecke</span><b>${fk(r.km, 2)} <small>km</small></b></div>`}
+      <div class="kpi"><span>Verbrauch (aktiv)</span><b style="color:${CARDIO_COLOR}">≈ ${fk(r.kcal, 0)} <small>kcal</small></b></div>
+    </div>
+    <div class="mute tiny mb">${kick
+      ? `Geschätzt mit MET-Werten des 2024 Compendium of Physical Activities aus Dauer, Intensität und ${kgTxt}`
+      : `Geschätzt nach ACSM aus Geschwindigkeit, Steigung und ${kgTxt}`}; der Grundumsatz ist bereits abgezogen${hasBody() ? '' : ' (genauer mit Größe, Alter und Geschlecht unter „Mehr“)'}.</div>
+    <button class="btn primary" data-act="cdSave">${icon('check')} ${editId ? 'Speichern' : 'Einheit speichern'}</button>
+    ${editId ? `<button class="btn danger" data-act="cdDel">${icon('trash')} Einheit löschen</button>` : ''}`;
 }
 A.cardioNew = () => openCardio();
 A.cardioEdit = d => openCardio(d.id);
+A.cdType = d => { if (c.type === d.v) return; c = { start: c.start, type: d.v, ...defaultsFor(d.v) }; refreshSheet(); };
+A.cdLevel = d => { c.level = d.v; refreshSheet(); };
 A.cdDay = d => { const t = new Date(c.start), n = fromKey(d.d); n.setHours(t.getHours(), t.getMinutes()); c.start = d.d === dk() ? Date.now() : n.getTime(); refreshSheet(); };
 A.cdPad = d => {
   const cfg = { min: ['Dauer', 'min', false, [-5, 5]], kmh: ['Geschwindigkeit', 'km/h', true, [-0.5, -0.1, 0.1, 0.5]], incline: ['Steigung', '%', true, [-1, -0.5, 0.5, 1]] }[d.k];
@@ -48,10 +75,11 @@ A.cdPad = d => {
   } });
 };
 A.cdSave = () => {
-  const r = cardioCalc(c, bwOn(dk(new Date(c.start))));
-  const rec = { id: editId || uid(), type: 'treadmill', start: c.start, min: c.min, kmh: c.kmh, incline: c.incline, km: r.km, kcal: r.kcal };
+  const r = anyCardioCalc(c, bwOn(dk(new Date(c.start))));
+  const base = { id: editId || uid(), type: c.type, start: c.start, min: c.min, kcal: r.kcal };
+  const rec = c.type === 'kickbox' ? { ...base, level: c.level, km: 0 } : { ...base, kmh: c.kmh, incline: c.incline, km: r.km };
   if (editId) S.cardio = S.cardio.map(x => x.id === editId ? rec : x); else S.cardio.push(rec);
-  save(); closeSheet(); render(); toast(`Cardio gespeichert · ≈ ${fk(r.kcal, 0)} kcal`);
+  save(); closeSheet(); render(); toast(`${CARDIO_TYPES[c.type]} gespeichert · ≈ ${fk(r.kcal, 0)} kcal`);
 };
 A.cdDel = async () => {
   if (!(await ask('Diese Cardio-Einheit löschen?', 'Löschen', true))) return;
@@ -65,7 +93,7 @@ export function cardioSection() {
   return `<div class="sec">Cardio ${list.length > 3 ? `<button data-act="toggleAllC">${showAllC ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
     ${shown.length ? `<div class="card list" style="padding:2px 14px">${shown.map(x => `<button class="li" data-act="cardioEdit" data-id="${x.id}">
       <span class="dot" style="--pc:${CARDIO_COLOR}"></span>
-      <div class="t"><b>Laufband · ${fk(x.min, 0)} min</b><span>${longDate(new Date(x.start))} · ${fk(x.kmh, 1)} km/h · ${fk(x.incline, 1)} % · ${fk(x.km, 2)} km</span></div>
+      <div class="t"><b>${esc(cardioLabel(x))}</b><span>${longDate(new Date(x.start))} · ${esc(cardioDetail(x))}</span></div>
       <span class="v" style="color:${CARDIO_COLOR}">${fk(x.kcal, 0)} kcal</span></button>`).join('')}</div>`
-      : '<div class="card empty small">Noch keine Cardio-Einheiten. Trag dein Laufband-Training über „Cardio eintragen“ ein.</div>'}`;
+      : '<div class="card empty small">Noch keine Cardio-Einheiten. Trag Laufband oder Kickboxen über „Cardio“ ein.</div>'}`;
 }

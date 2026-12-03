@@ -4,7 +4,7 @@ import { S, save, exById, exName, planById, sortedW, work, volume, workSetCount,
 import { A, render, chart, ask } from '../ui.js';
 import { line, bars, heat, hbars, donut } from '../charts.js';
 import { openBw } from './more.js';
-import { cardioOn, CARDIO_COLOR } from './cardio.js';
+import { cardioOn, CARDIO_COLOR, CARDIO_TYPES } from './cardio.js';
 import { burnedOn, workoutKcal } from '../energy.js';
 
 let seg = 'training', exSel = null;
@@ -111,13 +111,15 @@ function cardio() {
   const now = Date.now(), wk = all.filter(c => c.start > now - 7 * 864e5);
   const days = []; for (let i = 13; i >= 0; i--) { const d = addDays(new Date(), -i), k = dk(d), l = cardioOn(k); days.push({ d, k, min: l.reduce((a, c) => a + c.min, 0), km: l.reduce((a, c) => a + c.km, 0), b: burnedOn(k) }); }
   const sum = (l, k) => l.reduce((a, c) => a + (c[k] || 0), 0);
+  const tm = all.filter(c => (c.type || 'treadmill') === 'treadmill');
   return `<div class="grid4">
       <div class="kpi"><span>Einheiten · 7 T</span><b>${wk.length}</b></div>
       <div class="kpi"><span>Minuten · 7 T</span><b>${fk(sum(wk, 'min'), 0)}</b></div>
-      <div class="kpi"><span>Strecke · 7 T</span><b>${fk(sum(wk, 'km'), 1)} <small>km</small></b></div>
+      <div class="kpi"><span>Laufband-Strecke · 7 T</span><b>${fk(sum(wk, 'km'), 1)} <small>km</small></b></div>
       <div class="kpi"><span>Verbrauch · 7 T</span><b>≈ ${fk(sum(wk, 'kcal'), 0)} <small>kcal</small></b></div></div>
     <div class="card"><h3>Cardio-Minuten pro Tag · 14 Tage</h3>${chart('cm', w => bars(days.map(x => Math.round(x.min)), days.map(x => shortDate(x.d)), { w, color: CARDIO_COLOR, empty: 'In den letzten 14 Tagen kein Cardio' }))}</div>
     <div class="card"><h3>Sport-Verbrauch pro Tag (Kraft + Cardio, kcal)</h3>${chart('bk', w => bars(days.map(x => x.b.total), days.map(x => shortDate(x.d)), { w, color: '#fb923c' }))}<div class="mute tiny mt">Geschätzte Aktivkalorien – werden nicht von den Ernährungszielen abgezogen.</div></div>
-    <div class="card"><h3>Geschwindigkeit & Steigung je Einheit</h3>${chart('cs', w => line(all.slice(-30).map(c => ({ x: c.start, y: c.kmh })), { w, color: CARDIO_COLOR, unit: 'km/h' }))}
-      <div class="mute tiny mt">Linie = km/h. Ø Steigung (letzte 10): ${fk(sum(all.slice(-10), 'incline') / Math.min(10, all.length), 1)} %</div></div>`;
+    <div class="card"><h3>Nach Art · letzte 30 Tage</h3>${hbars(Object.entries(CARDIO_TYPES).map(([k, l]) => { const m = all.filter(c => (c.type || 'treadmill') === k && c.start > now - 30 * 864e5); return { label: l, v: sum(m, 'min'), color: k === 'kickbox' ? '#fb7185' : CARDIO_COLOR }; }), { unit: ' min' })}</div>
+    ${tm.length ? `<div class="card"><h3>Laufband · Geschwindigkeit je Einheit (km/h)</h3>${chart('cs', w => line(tm.slice(-30).map(c => ({ x: c.start, y: c.kmh })), { w, color: CARDIO_COLOR, unit: 'km/h' }))}
+      <div class="mute tiny mt">Ø Steigung (letzte 10 Laufband-Einheiten): ${fk(sum(tm.slice(-10), 'incline') / Math.min(10, tm.length), 1)} %</div></div>` : ''}`;
 }

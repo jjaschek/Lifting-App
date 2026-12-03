@@ -209,7 +209,8 @@ nav svg{width:23px;height:23px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 details summary{list-style:none;cursor:pointer}
 details summary::-webkit-details-marker{display:none}
-.li > svg,.li .v svg{width:18px;height:18px;flex:none;color:var(--dim)}
+.li > svg{width:18px;height:18px;flex:none;color:var(--dim)}
+.li .v svg{width:18px;height:18px;flex:none}
 .chip svg,.pill svg{width:15px;height:15px}
 .exvis svg:not(.anim){width:22px;height:22px}
 .plainbtn{border:0;background:none;padding:0;margin:0}

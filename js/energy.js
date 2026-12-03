@@ -7,6 +7,9 @@
 //   Davon wird der Grundumsatz abgezogen: Mifflin-St Jeor (Gewicht, Größe, Alter, Geschlecht),
 //   ohne vollständige Körperdaten der Standardwert 3,5 ml/kg/min.
 //
+// Kickboxen: MET-Werte aus dem 2024 Adult Compendium (Sport, Code 15425 / 15457 / 15430)
+//   locker 5,3 · normal 7,3 · intensiv 10,3 MET; kcal = MET × 3,5 × kg / 200 × min, minus Grundumsatz.
+//
 // Krafttraining: MET-Werte aus dem 2024 Adult Compendium of Physical Activities –
 //   3,5 MET (mehrere Übungen, 8–15 Wdh., Code 02054) bis 5,8 MET (sehr dichtes Training, Code 02055).
 //   Die Intensität innerhalb dieser Spanne ergibt sich aus Gewicht × Wiederholungen pro Minute
@@ -46,6 +49,21 @@ export function cardioCalc(s, kg) {
   const active = Math.max(0, grossMin - restPerMin(kg)) * min;
   return { kcal: Math.round(active), gross: Math.round(grossMin * min), km: Math.round((s.kmh || 0) * min / 60 * 100) / 100 };
 }
+
+export const KICK_LEVELS = {
+  light: { label: 'Locker', met: 5.3, desc: 'Technik, ruhiges Tempo, Anfänger' },
+  normal: { label: 'Normal', met: 7.3, desc: 'Typisches Kickbox-Training' },
+  hard: { label: 'Intensiv', met: 10.3, desc: 'Hohes Tempo, Pratzen, Sparring' },
+};
+/** Kickboxen: { min, level } → { kcal } */
+export function kickCalc(s, kg) {
+  kg = kg || DEFAULT_KG;
+  const met = (KICK_LEVELS[s.level] || KICK_LEVELS.normal).met, min = s.min || 0;
+  const gross = met * 3.5 * kg / 200 * min;
+  return { kcal: Math.max(0, Math.round(gross - restPerMin(kg) * min)), gross: Math.round(gross), km: 0, met };
+}
+/** Beliebige Cardio-Einheit berechnen */
+export const anyCardioCalc = (s, kg) => s.type === 'kickbox' ? kickCalc(s, kg) : cardioCalc(s, kg);
 
 const TUT = 4;                 // Sekunden pro Wiederholung
 const MET_LOW = 3.5, MET_HIGH = 5.8, DENS_HIGH = 6; // DENS = kg bewegte Last pro Minute je kg Körpergewicht

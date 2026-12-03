@@ -6,6 +6,7 @@ Läuft unter **https://jjaschek.github.io/Lifting-App/** – in Safari öffnen �
 - **Training:** Tagesplan aus dem Wochenkalender starten, Aufwärm- und Arbeitssätze, eigener Zahlenblock, Pausentimer, Steigerungsvorschlag
 - **Plan:** Wochenkalender (wöchentlich oder einmalig), Trainingspläne (Push/Pull/Beine vorbelegt), Einstellungen pro Übung
 - **Ernährung:** Kalorien, Protein, Kohlenhydrate (Zucker), Fette (ungesättigt/gesättigt), Ballaststoffe; Suche und Barcode-Scanner über Open Food Facts
+- **Cardio:** Laufband (km/h, Dauer, Steigung – ACSM) und Kickboxen (Dauer, Intensität – MET aus dem 2024 Compendium)
 - **Statistik:** Wochenvolumen, Trainings-Heatmap, Sätze pro Muskelgruppe, Übungsfortschritt (1RM), Körpergewicht mit 7-Tage-Schnitt, Ernährungsverlauf
 
 ## Aufbau
