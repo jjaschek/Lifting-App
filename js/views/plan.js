@@ -3,6 +3,7 @@ import { esc, fk, uid, dk, addDays, monday, WD, WDL, isoWeek, icon, fromKey, wdI
 import { S, save, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
 import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
+import { cardioOn } from './cardio.js';
 
 let off = 0;
 export const title = () => 'Plan';
@@ -13,7 +14,7 @@ export function view() {
     const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, ov = S.overrides[k] !== undefined;
     return `<button class="day ${p ? 'has' : ''} ${k === today ? 'today' : ''} ${k < today && !did ? 'past' : ''}" style="--pc:${p?.color || '#5d6575'}" data-act="dayPick" data-k="${k}">
       <span class="dn">${w}</span><span class="dd">${d.getDate()}</span><span class="dp">${p ? esc(p.name) : 'Ruhe'}</span>
-      ${did ? `<span class="ok">${icon('check')}</span>` : ''}${ov ? '<span class="ov"></span>' : ''}</button>`;
+      ${did ? `<span class="ok">${icon('check')}</span>` : ''}${cardioOn(k).length ? '<span class="cd" title="Cardio"></span>' : ''}${ov ? '<span class="ov"></span>' : ''}</button>`;
   }).join('');
   const end = addDays(mon, 6);
   const planned = WD.filter((_, i) => planFor(dk(addDays(mon, i)))).length;
@@ -23,7 +24,7 @@ export function view() {
       <button class="ic" data-act="wk" data-v="1" aria-label="Nächste Woche">${icon('chevR')}</button></div>
     <div class="wk">${days}</div>
     <div class="row between mt mute small" style="padding:0 4px"><span>${planned ? `${doneN} von ${planned} geplanten Trainings erledigt` : `${doneN} ${doneN === 1 ? 'Training' : 'Trainings'} in dieser Woche`}</span>${off ? '<button class="pill" style="border:0" data-act="wk" data-v="0">Zu heute</button>' : ''}</div>
-    <div class="mute tiny" style="padding:6px 4px 0">Tippe auf einen Tag, um ein Training einzuplanen. Ein Punkt unten = einmalige Änderung.</div>
+    <div class="mute tiny" style="padding:6px 4px 0">Tippe auf einen Tag, um ein Training einzuplanen. Grauer Punkt unten = einmalige Änderung, pinker Punkt = Cardio erledigt.</div>
 
     <div class="sec">Trainingspläne <button data-act="planNew">${'+ Neuer Plan'}</button></div>
     ${S.plans.map(p => `<div class="card plan" style="--pc:${p.color}"><div class="pbar"></div><div class="grow">

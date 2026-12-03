@@ -5,6 +5,7 @@ import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHe
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
 import { webNutrition, getKey, setKey } from '../websearch.js';
+import { burnedOn } from '../energy.js';
 
 export const MEALS = [['b', 'Frühstück'], ['l', 'Mittagessen'], ['d', 'Abendessen'], ['s', 'Snacks']];
 let day = dk();
@@ -14,7 +15,7 @@ const bar = (v, goal, color) => `<div class="bar"><i style="width:${Math.min(100
 
 export function view() {
   const es = dayEntries(day), t = sumN(es), g = goalsFor(day), isToday = day === dk(), mode = modeOn(day);
-  const left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0;
+  const left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0, burn = burnedOn(day);
   const kP = t.p * 4, kC = t.c * 4, kF = t.f * 9, kT = kP + kC + kF;
   const pct = v => kT ? Math.round(v / kT * 100) : 0;
   const fatTot = Math.max(t.f, t.good + t.bad);
@@ -29,11 +30,13 @@ export function view() {
       <div class="fstat">
         <div><span>Gegessen</span><b>${fk(Math.round(t.kcal), 0)} kcal</b></div>
         <div><span>Ziel</span><b>${fk(g.kcal, 0)} kcal</b></div>
+        <div><span style="color:#f472b6">Verbrannt</span><b style="color:#f472b6">${fk(burn.total, 0)} kcal</b></div>
         <div style="align-items:center"><span>Verteilung</span><span style="display:flex;align-items:center;gap:8px">${donut([{ v: kP, color: 'var(--prot)' }, { v: kC, color: 'var(--carb)' }, { v: kF, color: 'var(--fat)' }], { size: 44, thick: 7 })}</span></div>
         <div class="tiny" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><span class="lg" style="--c:var(--prot)">P ${pct(kP)} %</span><span class="lg" style="--c:var(--carb)">K ${pct(kC)} %</span><span class="lg" style="--c:var(--fat)">F ${pct(kF)} %</span></div>
       </div>
     </div>
 
+    ${burn.total ? `<div class="mute tiny" style="margin:-4px 4px 12px">Verbrannt durch Sport (geschätzt): Kraft ≈ ${fk(burn.strength, 0)} · Cardio ≈ ${fk(burn.cardio, 0)} kcal – wird nicht von deinem Ziel abgezogen.</div>` : ''}
     <div class="grid2 mb">
       <div class="macro"><div class="mh"><span>Protein</span><span>${goalPct(t.p, g.p)}</span></div><div class="mv">${fk(Math.round(t.p), 0)} <small>/ ${fk(g.p, 0)} g</small></div>${bar(t.p, g.p, 'var(--prot)')}</div>
       <div class="macro"><div class="mh"><span>Kohlenhydrate</span><span>${goalPct(t.c, g.c)}</span></div><div class="mv">${fk(Math.round(t.c), 0)} <small>/ ${fk(g.c, 0)} g</small></div>${bar(t.c, g.c, 'var(--carb)')}<div class="ms"><span>davon Zucker ${fk(Math.round(t.sug), 0)} g</span></div></div>

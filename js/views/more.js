@@ -5,7 +5,7 @@ import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
 
-export const VERSION = '2.5';
+export const VERSION = '2.6';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -27,10 +27,15 @@ export function view() {
   const last = S.bw.slice().sort((a, b) => a.d.localeCompare(b.d)).pop();
   const active = modeOn(dk()); if (!editMode) editMode = active;
   const g = S.goalModes[editMode], kFromMacros = g.p * 4 + g.c * 4 + g.f * 9, M = MODES[editMode];
-  return `<div class="card"><div class="row between"><div><h3 style="margin:0">Körpergewicht</h3>
-      <div style="font-size:26px;font-weight:800;margin-top:4px">${last ? fk(last.kg, 1) + ' kg' : '–'}</div>
-      <div class="mute small">${last ? (last.d === dk() ? 'heute eingetragen' : 'zuletzt am ' + fromKey(last.d).toLocaleDateString('de-DE')) : 'noch kein Eintrag'}</div></div>
-      <button class="btn primary sm" style="width:auto" data-act="bwOpen">${icon('plus')} Eintragen</button></div></div>
+  const b = S.body;
+  return `<div class="sec" style="margin-top:4px">Körperdaten</div>
+    <div class="card" style="padding:2px 16px">
+      <div class="cfgrow"><span>Körpergewicht<small>${last ? (last.d === dk() ? 'heute eingetragen' : 'zuletzt am ' + fromKey(last.d).toLocaleDateString('de-DE')) : 'noch kein Eintrag'}</small></span><button class="valbtn" data-act="bwOpen">${last ? fk(last.kg, 1) + ' kg' : '–'}</button></div>
+      <div class="cfgrow"><span>Körpergröße</span><button class="valbtn" data-act="bodyPad" data-k="height">${b.height ? fk(b.height, 0) + ' cm' : '–'}</button></div>
+      <div class="cfgrow"><span>Alter</span><button class="valbtn" data-act="bodyPad" data-k="age">${b.age ? fk(b.age, 0) + ' Jahre' : '–'}</button></div>
+      <div class="cfgrow"><span>Geschlecht</span><div class="chips">${[['m', 'männlich'], ['w', 'weiblich']].map(([k, l]) => `<button class="chip ${b.sex === k ? 'on' : ''}" data-act="bodySex" data-v="${k}">${l}</button>`).join('')}</div></div>
+    </div>
+    <div class="mute tiny" style="padding:0 4px">Für die Schätzung des Kalorienverbrauchs. Größe, Alter und Geschlecht bestimmen den Grundumsatz, der vom Cardio-Verbrauch abgezogen wird.</div>
 
     <div class="sec">Ernährungsziele je Modus</div>
     <div class="seg">${Object.entries(MODES).map(([k, m]) => `<button class="${editMode === k ? 'on' : ''}" data-act="goalMode" data-v="${k}">${m.label}${active === k ? ' ●' : ''}</button>`).join('')}</div>
@@ -58,6 +63,15 @@ export function view() {
     <div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL) · Barcode: ZXing (Apache 2.0)</div>`;
 }
 A.bwOpen = () => openBw();
+A.bodyPad = d => {
+  const cfg = { height: ['Körpergröße', 'cm', [-1, 1], 100, 250], age: ['Alter', 'Jahre', [-1, 1], 10, 110] }[d.k];
+  numpad({ title: cfg[0], value: S.body[d.k], unit: cfg[1], dec: false, steps: cfg[2], onOk: v => {
+    if (v == null) return;
+    if (v < cfg[3] || v > cfg[4]) { toast(`Bitte einen Wert zwischen ${cfg[3]} und ${cfg[4]} eingeben`); return; }
+    S.body[d.k] = v; save(); render();
+  } });
+};
+A.bodySex = d => { S.body.sex = S.body.sex === d.v ? null : d.v; save(); render(); };
 A.keyOpen = () => openKeySetup();
 A.keyDel = async () => { if (await ask('Schlüssel für die Internetsuche entfernen?', 'Entfernen', true)) { setKey(''); render(); } };
 A.goalPad = d => {

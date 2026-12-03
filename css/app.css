@@ -214,3 +214,5 @@ details summary::-webkit-details-marker{display:none}
 .exvis svg:not(.anim){width:22px;height:22px}
 .plainbtn{border:0;background:none;padding:0;margin:0}
 .ex-h{align-items:center}
+.strip .cdot{width:5px;height:5px;border-radius:50%;margin-top:-2px}
+.day .cd{position:absolute;top:6px;left:6px;width:7px;height:7px;border-radius:50%;background:#f472b6}

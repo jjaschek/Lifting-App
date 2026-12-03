@@ -74,6 +74,8 @@ function normalize(d) {
   if (!d.goalModes) { d.goalModes = { cut: { ...d.goals }, maintain: { ...d.goals }, bulk: { ...d.goals } }; }
   for (const m of Object.keys(MODES)) d.goalModes[m] = Object.assign({ ...d.goals }, d.goalModes[m]);
   if (!Array.isArray(d.modeHist) || !d.modeHist.length) d.modeHist = [{ from: '2000-01-01', mode: 'maintain' }];
+  d.cardio = Array.isArray(d.cardio) ? d.cardio : [];
+  d.body = Object.assign({ height: null, age: null, sex: null }, d.body);
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
   return d;
 }

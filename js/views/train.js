@@ -3,6 +3,8 @@ import { esc, fk, fs, num, uid, dk, dur, longDate, addDays, monday, WD, icon, mm
 import { S, save, exById, exName, planById, planFor, workoutsOn, sortedW, lastSets, suggestion, work, volume, workSetCount } from '../store.js';
 import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
 import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
+import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
+import { strengthCalc, workoutKcal, bwOn } from '../energy.js';
 
 let showAll = false;
 export const title = () => S.active ? 'Training läuft' : 'Training';
@@ -16,23 +18,25 @@ function idleView() {
   const today = dk(), plan = planFor(today), done = workoutsOn(today);
   const mon = monday(new Date());
   const strip = WD.map((w, i) => {
-    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0;
+    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, cd = cardioOn(k).length > 0;
     const col = did ? (planById(workoutsOn(k)[0].planId)?.color || '#a3e635') : (p?.color || '');
-    return `<button class="${k === today ? 'today' : ''}" data-tab="plan">${w}<span class="mark ${did ? 'done' : p ? '' : 'none'}" style="--pc:${col || 'transparent'}">${did ? icon('check') : ''}</span></button>`;
+    return `<button class="${k === today ? 'today' : ''}" data-tab="plan">${w}<span class="mark ${did ? 'done' : p ? '' : 'none'}" style="--pc:${col || 'transparent'}">${did ? icon('check') : ''}</span><span class="cdot" style="background:${cd ? CARDIO_COLOR : 'transparent'}"></span></button>`;
   }).join('');
   const ws = sortedW(), list = showAll ? ws : ws.slice(0, 4);
   const pc = plan?.color || '#a3e635';
   return `<div class="hero" style="--pc:${pc}">
       <div class="hero-d">${longDate(new Date())}</div>
       <div class="hero-t">${done.length ? 'Erledigt' : plan ? esc(plan.name) : 'Ruhetag'}</div>
-      <div class="hero-s">${done.length ? `${done.length} Training heute · ${workSetCount(done[0])} Sätze · ${fk(Math.round(volume(done[0])))} kg Volumen`
+      <div class="hero-s">${done.length ? `${done.length} Training heute · ${workSetCount(done[0])} Sätze · ${fk(Math.round(volume(done[0])))} kg Volumen · ≈ ${fk(workoutKcal(done[0]), 0)} kcal`
         : plan ? `${plan.ex.length} Übungen · ${esc(plan.ex.slice(0, 3).map(exName).join(', '))}${plan.ex.length > 3 ? ' …' : ''}`
         : 'Für heute ist nichts geplant. Genieß die Pause oder starte ein Training.'}</div>
       ${plan && !done.length ? `<button class="btn primary" data-act="startPlan" data-id="${plan.id}">${icon('dumbbell')} ${esc(plan.name)} starten</button>` : ''}
-      <button class="btn ghost" style="margin:0" data-act="chooseStart">${plan && !done.length ? 'Anderes Training' : 'Training starten'}</button>
+      <div class="grid2"><button class="btn ghost" style="margin:0" data-act="chooseStart">${plan && !done.length ? 'Anderes Training' : 'Krafttraining'}</button>
+      <button class="btn ghost" style="margin:0;color:${CARDIO_COLOR};border-color:color-mix(in srgb,${CARDIO_COLOR} 40%,transparent)" data-act="cardioNew">${icon("flame")} Cardio</button></div>
     </div>
     <div class="strip">${strip}</div>
-    <div class="sec">Letzte Trainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
+    ${cardioSection()}
+    <div class="sec">Letzte Krafttrainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
     ${list.length ? list.map(histCard).join('') : '<div class="card empty">Noch keine Trainings gespeichert.</div>'}`;
 }
 function histCard(w) {
@@ -40,7 +44,7 @@ function histCard(w) {
   return `<details class="card"><summary class="row">
       <span class="dot" style="--pc:${p?.color || '#5d6575'}"></span>
       <div class="grow"><b>${esc(p?.name || 'Training')}</b> <span class="mute small">· ${longDate(d)}</span>
-      <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg</div></div></summary>
+      <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ≈ ${fk(workoutKcal(w), 0)} kcal</div></div></summary>
     <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}</b><span>${work(e.sets).map(s => fk(s.kg) + ' × ' + s.reps).join(' · ')}</span></div></div>`).join('')}</div>
     <button class="btn danger sm mt" data-act="delW" data-id="${w.id}">${icon('trash')} Training löschen</button></details>`;
 }
@@ -88,11 +92,15 @@ function activeView() {
   const done = a.entries.reduce((n, e) => n + work(e.sets).filter(s => s.done).length, 0);
   const total = a.entries.reduce((n, e) => n + work(e.sets).length, 0);
   return `<div class="livebar"><div><div class="mute small" style="font-weight:650">${esc(p?.name || 'Freies Training')} · läuft seit</div><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div></div>
-      <div class="right"><div style="font-size:22px;font-weight:800">${done}/${total}</div><div class="mute tiny" style="font-weight:650">Arbeitssätze</div></div></div>
+      <div class="right"><div style="font-size:22px;font-weight:800">${done}/${total}</div><div class="mute tiny" style="font-weight:650">Arbeitssätze · ≈ ${fk(liveKcal(), 0)} kcal</div></div></div>
     ${a.entries.length ? a.entries.map(exCard).join('') : '<div class="card empty">Füge deine erste Übung hinzu.</div>'}
     <button class="btn" data-act="addEx">${icon('plus')} Übung hinzufügen</button>
     <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
     <button class="btn danger" data-act="discard">Training verwerfen</button>`;
+}
+function liveKcal() {
+  const ents = S.active.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(x => x.done).map(x => ({ kg: num(x.kg), reps: parseInt(x.reps, 10) })) }));
+  return strengthCalc(ents, bwOn(dk()));
 }
 function exCard(en, i) {
   const e = exById(en.exId) || { name: 'Gelöschte Übung', group: '', cfg: { sets: 0, repMin: 0, repMax: 0 } }, c = e.cfg;
@@ -154,7 +162,7 @@ A.finish = async () => {
   if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;
-  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries });
+  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries, kcal: strengthCalc(entries, bwOn(dk())) });
   S.active = null; stopRest(); save(); render(); window.scrollTo(0, 0);
   toast('Training gespeichert 💪');
 };
