@@ -12,7 +12,7 @@ export function parseOFF(p) {
   const f = val(n, 'fat'), sat = val(n, 'saturated-fat'), trans = val(n, 'trans-fat');
   const mono = val(n, 'monounsaturated-fat'), poly = val(n, 'polyunsaturated-fat');
   const bad = (sat == null && trans == null) ? null : (sat || 0) + (trans || 0);
-  // „Gesund“ = ungesättigte Fette. Wenn nicht angegeben: Gesamtfett minus gesättigte/Trans-Fette.
+  // „good“ = ungesättigte Fette. Wenn nicht angegeben: Gesamtfett minus gesättigte/Trans-Fette.
   const good = (mono != null || poly != null) ? (mono || 0) + (poly || 0) : (f != null && bad != null ? Math.max(0, f - bad) : null);
   const brand = (Array.isArray(p.brands) ? p.brands[0] || '' : String(p.brands || '').split(',')[0]).replace(/^[a-z]{2}:/, '');
   const name = (p.product_name_de || p.product_name || '').trim() || 'Unbenanntes Produkt';

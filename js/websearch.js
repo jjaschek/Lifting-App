@@ -72,7 +72,7 @@ export function score(n) {
   }
   return s;
 }
-/** In das App-Format (gesunde/ungesunde Fette) umrechnen */
+/** In das App-Format (ungesättigte/gesättigte Fette) umrechnen */
 export function toAppN(n) {
   const bad = n.sat;
   const good = (n.mono != null || n.poly != null) ? (n.mono || 0) + (n.poly || 0) : (n.f != null && bad != null ? Math.max(0, n.f - bad) : null);

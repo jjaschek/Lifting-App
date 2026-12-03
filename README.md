@@ -5,7 +5,7 @@ Läuft unter **https://jjaschek.github.io/Lifting-App/** – in Safari öffnen �
 ## Funktionen
 - **Training:** Tagesplan aus dem Wochenkalender starten, Aufwärm- und Arbeitssätze, eigener Zahlenblock, Pausentimer, Steigerungsvorschlag
 - **Plan:** Wochenkalender (wöchentlich oder einmalig), Trainingspläne (Push/Pull/Beine vorbelegt), Einstellungen pro Übung
-- **Ernährung:** Kalorien, Protein, Kohlenhydrate (Zucker), Fette (gesund/ungesund), Ballaststoffe; Suche und Barcode-Scanner über Open Food Facts
+- **Ernährung:** Kalorien, Protein, Kohlenhydrate (Zucker), Fette (ungesättigt/gesättigt), Ballaststoffe; Suche und Barcode-Scanner über Open Food Facts
 - **Statistik:** Wochenvolumen, Trainings-Heatmap, Sätze pro Muskelgruppe, Übungsfortschritt (1RM), Körpergewicht mit 7-Tage-Schnitt, Ernährungsverlauf
 
 ## Aufbau

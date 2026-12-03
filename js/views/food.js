@@ -42,7 +42,7 @@ export function view() {
       <div class="macro"><div class="mh"><span>Kohlenhydrate</span><span>${goalPct(t.c, g.c)}</span></div><div class="mv">${fk(Math.round(t.c), 0)} <small>/ ${fk(g.c, 0)} g</small></div>${bar(t.c, g.c, 'var(--carb)')}<div class="ms"><span>davon Zucker ${fk(Math.round(t.sug), 0)} g</span></div></div>
       <div class="macro"><div class="mh"><span>Fett</span><span>${goalPct(t.f, g.f)}</span></div><div class="mv">${fk(Math.round(t.f), 0)} <small>/ ${fk(g.f, 0)} g</small></div>
         <div class="bar stack"><i style="width:${g.f ? Math.min(100, t.good / g.f * 100) : 0}%;background:var(--good)"></i><i style="width:${g.f ? Math.min(100, t.bad / g.f * 100) : 0}%;background:var(--bad)"></i><i style="width:${g.f ? Math.max(0, Math.min(100, (t.f - t.good - t.bad) / g.f * 100)) : 0}%;background:#5d6575"></i></div>
-        <div class="ms"><span class="lg" style="--c:var(--good)">gesund ${fk(Math.round(t.good), 0)} g</span><span class="lg" style="--c:var(--bad)">ungesund ${fk(Math.round(t.bad), 0)} g</span></div></div>
+        <div class="ms"><span class="lg" style="--c:var(--good)">ungesättigt ${fk(Math.round(t.good), 0)} g</span><span class="lg" style="--c:var(--bad)">gesättigt ${fk(Math.round(t.bad), 0)} g</span></div></div>
       <div class="macro"><div class="mh"><span>Ballaststoffe</span><span>${goalPct(t.fib, g.fib)}</span></div><div class="mv">${fk(Math.round(t.fib), 0)} <small>/ ${fk(g.fib, 0)} g</small></div>${bar(t.fib, g.fib, 'var(--fib)')}</div>
     </div>
 
@@ -53,7 +53,7 @@ export function view() {
       </div>`;
     }).join('')}
     ${es.length ? '' : `<button class="btn ghost" data-act="copyDay">Mahlzeiten vom Vortag übernehmen</button>`}
-    <div class="mute tiny" style="padding:4px">„Gesunde“ Fette = ungesättigte Fettsäuren, „ungesunde“ = gesättigte + Transfette. Fehlt eine Angabe beim Produkt, wird sie aus Gesamtfett minus gesättigte Fette geschätzt.</div>`;
+    <div class="mute tiny" style="padding:4px">„Gesättigt“ umfasst gesättigte Fettsäuren und Transfette. Fehlt beim Produkt die Angabe zu ungesättigten Fetten, wird sie aus Gesamtfett minus gesättigte Fette geschätzt.</div>`;
 }
 const goalPct = (v, g) => g ? Math.round(v / g * 100) + ' %' : '';
 
@@ -142,7 +142,7 @@ function openAmount(prod, entry) {
       <div class="chips">${chips.map(v => `<button class="chip ${v === grams ? 'on' : ''}" data-act="gramsSet" data-v="${v}">${v === cur.serving ? 'Portion · ' : ''}${fk(v)} g</button>`).join('')}</div>
       <div class="nutgrid"><div><b>${fk(Math.round(n.kcal), 0)}</b><span>kcal</span></div><div><b style="color:var(--prot)">${fk(n.p, 1)}</b><span>Protein</span></div><div><b style="color:var(--carb)">${fk(n.c, 1)}</b><span>Kohlenh.</span></div><div><b style="color:var(--fat)">${fk(n.f, 1)}</b><span>Fett</span></div></div>
       <div class="card list" style="padding:2px 14px">
-        ${[['davon Zucker', 'sug'], ['Gesunde Fette', 'good'], ['Ungesunde Fette', 'bad'], ['Ballaststoffe', 'fib']].map(([l, k]) => `<div class="li"><div class="t"><b style="font-weight:500">${l}</b></div><span class="v">${cur.n[k] == null ? '<span class="mute">k. A.</span>' : fk(n[k], 1) + ' g'}</span></div>`).join('')}
+        ${[['davon Zucker', 'sug'], ['Ungesättigte Fette', 'good'], ['Gesättigte Fette', 'bad'], ['Ballaststoffe', 'fib']].map(([l, k]) => `<div class="li"><div class="t"><b style="font-weight:500">${l}</b></div><span class="v">${cur.n[k] == null ? '<span class="mute">k. A.</span>' : fk(n[k], 1) + ' g'}</span></div>`).join('')}
       </div>
       <div class="seg">${MEALS.map(([m, l]) => `<button class="${meal === m ? 'on' : ''}" data-act="mealSet" data-v="${m}">${l.replace('essen', '')}</button>`).join('')}</div>
       <button class="btn primary" data-act="amountSave">${editEntry ? 'Speichern' : 'Hinzufügen'}</button>

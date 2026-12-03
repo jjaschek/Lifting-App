@@ -101,7 +101,7 @@ function food() {
     <div class="card"><h3>Ø Makro-Verteilung · 7 Tage</h3><div class="row" style="gap:18px">${donut([{ v: aP, color: 'var(--prot)' }, { v: aC, color: 'var(--carb)' }, { v: aF, color: 'var(--fat)' }], { size: 120, thick: 18 })}
       <div class="grow">${[['Protein', aP, avg('p'), 'var(--prot)'], ['Kohlenhydrate', aC, avg('c'), 'var(--carb)'], ['Fett', aF, avg('f'), 'var(--fat)']].map(([l, k, gr, c]) => `<div class="row between" style="margin:8px 0"><span class="lg small" style="--c:${c};font-weight:650">${l}</span><span class="small"><b>${Math.round(k / tot * 100)} %</b> <span class="mute">· ${fk(Math.round(gr), 0)} g</span></span></div>`).join('')}</div></div></div>
     <div class="card"><h3>Protein pro Tag (g)</h3>${chart('fp', w => line(logged.map(x => ({ x: x.d.getTime(), y: Math.round(x.t.p) })), { w, color: '#60a5fa', goal: g.p }))}</div>
-    <div class="card"><h3>Fette · gesund vs. ungesund (Ø 7 Tage)</h3>${hbars([{ label: 'Gesund', v: avg('good'), color: 'var(--good)' }, { label: 'Ungesund', v: avg('bad'), color: 'var(--bad)' }], { unit: ' g' })}</div>`;
+    <div class="card"><h3>Fette · ungesättigt vs. gesättigt (Ø 7 Tage)</h3>${hbars([{ label: 'Ungesättigt', v: avg('good'), color: 'var(--good)' }, { label: 'Gesättigt', v: avg('bad'), color: 'var(--bad)' }], { unit: ' g' })}</div>`;
 }
 
 // ---------- Cardio ----------
