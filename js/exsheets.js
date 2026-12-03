@@ -2,6 +2,18 @@
 import { esc, fk, icon, uid } from './util.js';
 import { S, save, exById, GROUPS } from './store.js';
 import { A, openSheet, refreshSheet, closeSheet, sheetHead, numpad, ask, render, toast } from './ui.js';
+import { ANIM, animFor, animSvg } from './anim.js';
+import { putImage, delImage } from './media.js';
+
+export const ANIM_LABEL = { bayesian: 'Bayesian Curl (Kabel)', preacher: 'Preacher Curl', hammercable: 'Hammer Curl (Kabel)', tricepsoverhead: 'Trizeps über Kopf', pushdown: 'Trizepsdrücken', lateraldb: 'Seitheben KH', lateralcable: 'Seitheben Kabel', shoulderpress: 'Schulterdrücken', widerow: 'Rudern', pullover: 'Lat-Pullover', shrugs: 'Shrugs', pulldown: 'Latzug', inclinepress: 'Schrägbankdrücken', cablefly: 'Cable Flys', chestpress: 'Brustpresse', legext: 'Beinstrecker', legcurl: 'Beinbeuger', abductor: 'Abduktoren', adductor: 'Adduktoren', legpress: 'Beinpresse', calfpress: 'Wadenpresse' };
+/** Bild der Übung: eigenes Bild/GIF > Animation > neutrales Symbol */
+export function exVisual(ex, size = 56) {
+  if (!ex) return '';
+  const box = `width:${size}px;height:${size}px;flex:none;border-radius:${Math.round(size / 4)}px;background:#10131a;display:grid;place-items:center;overflow:hidden`;
+  if (ex.img) return `<span class="exvis" style="${box}"><img data-media="${ex.id}" alt="" style="width:100%;height:100%;object-fit:cover"></span>`;
+  const k = ex.anim === 'none' ? null : animFor(ex);
+  return `<span class="exvis" style="${box}">${k ? animSvg(k, size - 4) : `<span style="color:var(--dim)">${icon('dumbbell')}</span>`}</span>`;
+}
 
 // ---- Übung auswählen ----
 let pickQ = '', pickCb = null;
@@ -20,7 +32,7 @@ function pickList() {
     const list = ex.filter(e => e.group === g).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     if (!list.length) continue;
     h += `<div class="sec" style="margin-top:14px">${g}</div><div class="card list" style="padding:4px 14px">${list.map(e =>
-      `<button class="li" data-act="exPick" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets}×${e.cfg.repMin}–${e.cfg.repMax}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufw.' : ''}</span></div>${icon('plus')}</button>`).join('')}</div>`;
+      `<button class="li" data-act="exPick" data-id="${e.id}">${exVisual(e, 44)}<div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets}×${e.cfg.repMin}–${e.cfg.repMax}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufw.' : ''}</span></div>${icon('plus')}</button>`).join('')}</div>`;
   }
   return h || '<div class="empty">Keine Übung gefunden</div>';
 }
@@ -43,6 +55,7 @@ export function openExCfg(id) {
     const c = e.cfg;
     const stp = (k, v, unit = '') => `<div class="stp"><button data-act="cfgStep" data-k="${k}" data-v="-1">−</button><b>${v}${unit}</b><button data-act="cfgStep" data-k="${k}" data-v="1">+</button></div>`;
     return `${sheetHead('Übung bearbeiten')}
+    <div class="row mb">${exVisual(e, 76)}<div class="grow"><button class="btn sm" style="margin-bottom:8px" data-act="exInfo" data-id="${e.id}">Ausführung ansehen</button><button class="btn sm" data-act="visPick" data-id="${e.id}">Darstellung ändern</button></div></div>
     <input class="field mb" data-in="cfgName" value="${esc(e.name)}" placeholder="Name" autocomplete="off">
     <div class="chips mb">${GROUPS.map(g => `<button class="chip ${e.group === g ? 'on' : ''}" data-act="cfgGroup" data-g="${g}">${g}</button>`).join('')}</div>
     <div class="card" style="padding:4px 16px">
@@ -75,3 +88,41 @@ A.cfgHide = async () => {
     e.hidden = true; S.plans.forEach(p => p.ex = p.ex.filter(x => x !== e.id)); save(); closeSheet(); toast('Übung ausgeblendet');
   }
 };
+
+// ---- Ausführung ansehen (große Animation + Tipps) ----
+let infoId = null;
+export function openExInfo(id) {
+  infoId = id;
+  openSheet(() => {
+    const e = exById(infoId); if (!e) return '';
+    const k = e.anim === 'none' ? null : animFor(e), d = k && ANIM[k];
+    return `${sheetHead(e.name)}
+      <div style="display:grid;place-items:center;background:#10131a;border-radius:22px;padding:10px;margin-bottom:12px;min-height:240px">
+        ${e.img ? `<img data-media="${e.id}" alt="" style="max-width:100%;max-height:300px;border-radius:14px">` : k ? animSvg(k, 260) : '<div class="mute small">Keine Darstellung vorhanden</div>'}</div>
+      ${d ? `<div class="pill mb" style="background:rgba(255,77,94,.14);color:#ff7a86">Zielmuskeln: ${esc(d.muscles)}</div>
+        <div class="card list" style="padding:2px 14px">${d.cue.map((c, i) => `<div class="li"><b style="color:var(--acc);width:20px">${i + 1}</b><div class="t" style="white-space:normal"><span style="white-space:normal;color:var(--text);font-size:14.5px">${esc(c)}</span></div></div>`).join('')}</div>` : ''}
+      <div class="grid2"><label class="btn sm" style="margin:0">Eigenes Bild/GIF<input type="file" id="imgIn" data-ex="${e.id}" accept="image/*" hidden></label>
+        ${e.img ? '<button class="btn sm danger" data-act="imgDel">Eigenes Bild entfernen</button>' : `<button class="btn sm" data-act="visPick" data-id="${e.id}">Animation wählen</button>`}</div>
+      <div class="mute tiny mt">Eigene Bilder werden nur auf diesem Gerät gespeichert (nicht im Backup).</div>`;
+  }, { onClose: () => render() });
+}
+A.exInfo = d => openExInfo(d.id);
+A.imgDel = async () => { const e = exById(infoId); await delImage(e.id); e.img = false; save(); refreshSheet(); toast('Eigenes Bild entfernt'); };
+export async function onImageFile(input) {
+  const f = input.files[0], e = exById(input.dataset.ex); input.value = '';
+  if (!f || !e) return;
+  if (f.size > 15e6) { toast('Datei ist zu groß (max. 15 MB)'); return; }
+  try { await putImage(e.id, f); e.img = true; save(); refreshSheet(); toast('Bild gespeichert'); }
+  catch (err) { toast('Bild konnte nicht gespeichert werden'); }
+}
+
+// ---- Animation auswählen ----
+A.visPick = d => {
+  const e = exById(d.id); if (!e) return;
+  openSheet(() => `${sheetHead('Darstellung wählen')}
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+      ${Object.keys(ANIM).map(k => `<button class="card" style="margin:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;${animFor(e) === k && e.anim !== 'none' ? 'border-color:var(--acc)' : ''}" data-act="visSet" data-id="${e.id}" data-k="${k}">${animSvg(k, 80)}<span class="tiny mute" style="text-align:center">${ANIM_LABEL[k]}</span></button>`).join('')}
+    </div>
+    <button class="btn ghost mt" data-act="visSet" data-id="${e.id}" data-k="none">Keine Animation</button>`);
+};
+A.visSet = d => { const e = exById(d.id); e.anim = d.k; save(); closeSheet(); refreshSheet(); };

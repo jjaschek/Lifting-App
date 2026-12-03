@@ -2,6 +2,9 @@
 import { $, icon } from './util.js';
 import { S } from './store.js';
 import { A, setRender, resetCharts, mountCharts, unlockAudio, closeSheet, toast } from './ui.js';
+import { hydrateMedia } from './media.js';
+import { onImageFile } from './exsheets.js';
+import './anim.js';
 import * as train from './views/train.js';
 import * as plan from './views/plan.js';
 import * as food from './views/food.js';
@@ -21,6 +24,7 @@ function render() {
   resetCharts();
   $('#main').innerHTML = mod.view();
   mountCharts($('#main'));
+  hydrateMedia($('#main'));
   train.tick();
 }
 setRender(render);
@@ -45,7 +49,10 @@ document.addEventListener('keydown', e => {
   if (k && A[k]) { e.preventDefault(); A[k]({}, e.target); }
   else if (e.target.id === 'exQ') { const b = document.querySelector('#exList [data-act="exPick"], #exList [data-act="exNew"]'); b && b.click(); }
 });
-document.addEventListener('change', e => { if (e.target.id === 'importIn' && e.target.files[0]) { more.importFile(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('change', e => {
+  if (e.target.id === 'importIn' && e.target.files[0]) { more.importFile(e.target.files[0]); e.target.value = ''; }
+  if (e.target.id === 'imgIn') onImageFile(e.target);
+});
 window.addEventListener('lift-save-failed', () => toast('Speichern fehlgeschlagen – bitte Backup exportieren'));
 let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });

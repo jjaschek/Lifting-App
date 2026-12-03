@@ -1,0 +1,224 @@
+// Eigene animierte Übungs-Illustrationen (SVG, ohne fremde Bilder).
+// Eine Figur wird aus Gelenkwinkeln berechnet (Vorwärtskinematik) und zwischen Start- und Endposition animiert.
+// Winkel für Gliedmaßen: 0° = senkrecht nach unten, 90° = nach vorn (rechts), 180° = nach oben.
+// Rumpfwinkel t: 0° = aufrecht, positiv = nach vorn geneigt, negativ = nach hinten gelehnt.
+
+const R = Math.PI / 180;
+const LEN = { torso: 50, neck: 6, head: 9, ua: 28, fa: 26, th: 36, sh: 36, foot: 12 };
+const BODY = '#c9d1de', BODY2 = '#8e98aa', MUSCLE = '#ff4d5e', EQ = '#6b7385', EQ2 = '#9aa3b4';
+const v = (x, p) => Array.isArray(x) ? x[0] + (x[1] - x[0]) * p : x;
+const dn = a => [Math.sin(a * R), Math.cos(a * R)];
+const add = (P, d, l) => [P[0] + d[0] * l, P[1] + d[1] * l];
+const f1 = n => n.toFixed(1);
+const ln = (A, B, w, c, extra = '') => `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${extra}/>`;
+const dot = (P, r, c) => `<circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="${r}" fill="${c}"/>`;
+const poly = (pts, c, extra = '') => `<polygon points="${pts.map(p => f1(p[0]) + ',' + f1(p[1])).join(' ')}" fill="${c}" ${extra}/>`;
+const mix = (A, B, k) => [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k];
+
+/** Hantel quer zur Blickrichtung (Seitenansicht: Scheibe; Frontansicht: Stange mit zwei Scheiben) */
+function dumbbell(P, view) {
+  if (view === 'side') return dot(P, 6.5, EQ) + dot(P, 3, EQ2);
+  return ln([P[0] - 8, P[1]], [P[0] + 8, P[1]], 3, EQ2) + `<rect x="${f1(P[0] - 11)}" y="${f1(P[1] - 6)}" width="5" height="12" rx="1.5" fill="${EQ}"/><rect x="${f1(P[0] + 6)}" y="${f1(P[1] - 6)}" width="5" height="12" rx="1.5" fill="${EQ}"/>`;
+}
+function equipment(list, J, view, p) {
+  let s = '';
+  for (const e of list || []) {
+    if (e.k === 'line') s += ln(e.a, e.b, e.w || 6, e.c || EQ);
+    else if (e.k === 'poly') s += poly(e.pts, e.c || EQ);
+    else if (e.k === 'pulley') s += dot(e.at, 5, EQ) + dot(e.at, 2, '#0a0c10');
+    else if (e.k === 'cable') { for (const h of e.hands || ['W']) s += ln(e.from, J[h], 1.6, EQ2); s += dot(e.from, 5, EQ) + dot(e.from, 2, '#0a0c10'); }
+    else if (e.k === 'rope') { const W = J.W; s += ln(e.from, [W[0] - 2, W[1]], 1.6, EQ2) + ln(e.from, [W[0] + 2, W[1] + 2], 1.6, EQ2) + dot(e.from, 5, EQ) + dot(e.from, 2, '#0a0c10'); }
+    else if (e.k === 'bar') { const A = J[e.h1 || 'WL'], B = J[e.h2 || 'WR']; s += ln([A[0] - (e.ext || 8), A[1]], [B[0] + (e.ext || 8), B[1]], 3.5, EQ); if (e.up) s += ln([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], e.up, 1.6, EQ2) + dot(e.up, 5, EQ); }
+    else if (e.k === 'db') for (const h of e.hands || ['W']) s += dumbbell(J[h], view);
+    else if (e.k === 'grip') for (const h of e.hands || ['W']) s += dot(J[h], 4, EQ);
+    else if (e.k === 'pad') { // Polster quer an einem Segment (z. B. Unterschenkel)
+      const A = J[e.a], B = J[e.b], P = mix(A, B, e.at ?? .85), d = [B[0] - A[0], B[1] - A[1]], l = Math.hypot(...d) || 1, n = [-d[1] / l, d[0] / l], o = e.side || 1;
+      const Q = add(P, n, 8 * o); s += ln(add(Q, [d[0] / l, d[1] / l], -6), add(Q, [d[0] / l, d[1] / l], 6), 8, EQ);
+    }
+    else if (e.k === 'sled') { const A = J.T, d = dn(e.dir), n = [d[1], -d[0]]; const P = add(A, d, 3); s += ln(add(P, n, -18), add(P, n, 14), 7, EQ) + ln(add(P, d, 4), add(add(P, d, 4), d, 30), 3, EQ2, 'opacity=".6"'); }
+  }
+  return s;
+}
+
+/** Seitenansicht (Blick nach rechts) */
+function side(d, p) {
+  const H = d.hip, t = v(d.t ?? 0, p), u = [Math.sin(t * R), -Math.cos(t * R)], fw = [Math.cos(t * R), Math.sin(t * R)];
+  const S = add(H, u, LEN.torso), N = add(S, u, LEN.neck), HD = add(N, u, LEN.head - 1);
+  const a = v(d.a, p), f = v(d.f ?? d.a, p), E = add(S, dn(a), LEN.ua), W = add(E, dn(f), LEN.fa);
+  const th = v(d.th ?? 0, p), sh = v(d.sh ?? 0, p), K = add(H, dn(th), LEN.th), A = add(K, dn(sh), LEN.sh), T = add(A, dn(d.ft !== undefined ? v(d.ft, p) : sh + 90), LEN.foot);
+  const th2 = v(d.th2 ?? th, p), sh2 = v(d.sh2 ?? sh, p), K2 = add(H, dn(th2), LEN.th), A2 = add(K2, dn(sh2), LEN.sh), T2 = add(A2, dn(d.ft !== undefined ? v(d.ft, p) : sh2 + 90), LEN.foot);
+  const J = { H, S, E, W, K, A, T };
+  const hl = new Set(d.hl || []);
+  let s = equipment(d.back, J, 'side', p);
+  // hinteres Bein
+  s += ln(H, K2, 10, BODY2) + ln(K2, A2, 9, BODY2) + ln(A2, T2, 6, BODY2);
+  // Rumpf + Kopf
+  s += ln(H, S, 20, BODY) + ln(S, N, 8, BODY) + dot(HD, LEN.head, BODY);
+  if (hl.has('chest')) s += ln(add(mix(H, S, .62), fw, 6), add(mix(H, S, .9), fw, 6), 9, MUSCLE);
+  if (hl.has('abs')) s += ln(add(mix(H, S, .15), fw, 6), add(mix(H, S, .55), fw, 6), 7, MUSCLE);
+  if (hl.has('back')) s += ln(add(mix(H, S, .45), fw, -6), add(mix(H, S, .92), fw, -6), 9, MUSCLE);
+  if (hl.has('glutes')) s += dot(add(H, fw, -5), 8, MUSCLE);
+  // vorderes Bein
+  s += ln(H, K, 11, BODY) + ln(K, A, 9.5, BODY) + ln(A, T, 6, BODY);
+  if (hl.has('quads')) s += ln(add(mix(H, K, .12), dn(th + 90), 2.5), add(mix(H, K, .9), dn(th + 90), 2.5), 6.5, MUSCLE);
+  if (hl.has('hams')) s += ln(add(mix(H, K, .12), dn(th - 90), 2.5), add(mix(H, K, .9), dn(th - 90), 2.5), 6.5, MUSCLE);
+  if (hl.has('calves')) s += ln(add(mix(K, A, .1), dn(sh - 90), 2.5), add(mix(K, A, .6), dn(sh - 90), 2.5), 7, MUSCLE);
+  s += equipment(d.mid, J, 'side', p);
+  // Arm
+  s += ln(S, E, 9, BODY) + ln(E, W, 8, BODY) + dot(W, 4.5, BODY);
+  if (hl.has('biceps')) s += ln(add(mix(S, E, .2), dn(a + 90), 2), add(mix(S, E, .9), dn(a + 90), 2), 5.5, MUSCLE);
+  if (hl.has('triceps')) s += ln(add(mix(S, E, .15), dn(a - 90), 2), add(mix(S, E, .85), dn(a - 90), 2), 5.5, MUSCLE);
+  if (hl.has('forearm')) s += ln(mix(E, W, .1), mix(E, W, .65), 6, MUSCLE);
+  if (hl.has('delt')) s += dot(S, 6.5, MUSCLE);
+  if (hl.has('reardelt')) s += dot(add(S, fw, -3), 6, MUSCLE);
+  s += equipment(d.front, J, 'side', p);
+  return s;
+}
+
+/** Frontansicht */
+function front(d, p) {
+  const C = d.hip || [100, 112], up = v(d.shrug ?? 0, p), sw = 17, hw = 9;
+  const SL = [C[0] - sw, C[1] - LEN.torso + 4 - up], SR = [C[0] + sw, C[1] - LEN.torso + 4 - up];
+  const NK = [C[0], C[1] - LEN.torso - 2], HD = [C[0], NK[1] - LEN.head - 3];
+  const uaR = v(d.ua, p), faR = v(d.fa ?? d.ua, p), uaL = v(d.uaL ?? d.ua, p);
+  const ER = add(SR, dn(uaR), LEN.ua), WR = add(ER, dn(faR), LEN.fa);
+  const dl = a => [-Math.sin(a * R), Math.cos(a * R)];
+  const EL = add(SL, dl(uaL), LEN.ua), WL = add(EL, dl(d.uaL !== undefined ? v(d.faL ?? d.uaL, p) : faR), LEN.fa);
+  const HL = [C[0] - hw, C[1]], HR = [C[0] + hw, C[1]];
+  const thg = v(d.th ?? 4, p), seated = !!d.seated, tl = seated ? 15 : LEN.th;
+  const KR = add(HR, dn(thg), tl), KL = add(HL, dl(thg), tl);
+  const AR = add(KR, dn(v(d.sh ?? (seated ? 0 : thg * .3), p)), LEN.sh), AL = add(KL, dl(v(d.sh ?? (seated ? 0 : thg * .3), p)), LEN.sh);
+  const J = { WL, WR, EL, ER, SL, SR, KL, KR, AL, AR, C };
+  const hl = new Set(d.hl || []);
+  let s = equipment(d.back, J, 'front', p);
+  // Beine
+  for (const [H, K, A, side] of [[HL, KL, AL, -1], [HR, KR, AR, 1]]) {
+    s += ln(H, K, seated ? 13 : 11, BODY) + ln(K, A, 9.5, BODY) + ln(A, [A[0] + side * 5, A[1] + 2], 6, BODY);
+    if (hl.has('abductors')) s += ln(add(mix(H, K, .1), [side, 0], 4), add(mix(H, K, .95), [side, 0], 4), 5, MUSCLE);
+    if (hl.has('adductors')) s += ln(add(mix(H, K, .1), [-side, 0], 3.5), add(mix(H, K, .95), [-side, 0], 3.5), 5, MUSCLE);
+  }
+  // Rumpf
+  s += poly([[SL[0] - 3, SL[1] - 2], [SR[0] + 3, SR[1] - 2], [HR[0] + 4, C[1] + 4], [HL[0] - 4, C[1] + 4]], BODY, 'stroke="' + BODY + '" stroke-width="6" stroke-linejoin="round"');
+  s += ln(NK, [C[0], SL[1]], 9, BODY) + dot(HD, LEN.head, BODY);
+  if (hl.has('chest')) s += `<ellipse cx="${f1(C[0] - 8)}" cy="${f1(SL[1] + 11)}" rx="8" ry="6" fill="${MUSCLE}"/><ellipse cx="${f1(C[0] + 8)}" cy="${f1(SL[1] + 11)}" rx="8" ry="6" fill="${MUSCLE}"/>`;
+  if (hl.has('lats')) s += poly([[SL[0] + 1, SL[1] + 10], [C[0] - 7, C[1] - 12], [SL[0] + 4, SL[1] + 30]], MUSCLE) + poly([[SR[0] - 1, SR[1] + 10], [C[0] + 7, C[1] - 12], [SR[0] - 4, SR[1] + 30]], MUSCLE);
+  if (hl.has('traps')) s += poly([[C[0] - 4, NK[1] + 1], [SL[0] + 2, SL[1] - 2], [C[0] - 2, SL[1] + 3]], MUSCLE) + poly([[C[0] + 4, NK[1] + 1], [SR[0] - 2, SR[1] - 2], [C[0] + 2, SR[1] + 3]], MUSCLE);
+  s += equipment(d.mid, J, 'front', p);
+  // Arme
+  for (const [S, E, W, ua] of [[SL, EL, WL, uaL], [SR, ER, WR, uaR]]) {
+    s += ln(S, E, 9, BODY) + ln(E, W, 8, BODY) + dot(W, 4.5, BODY);
+    if (hl.has('delt')) s += dot(S, 7, MUSCLE);
+  }
+  s += equipment(d.front, J, 'front', p);
+  return s;
+}
+
+// ---------------- Übungen ----------------
+const STAND = [100, 110];
+const ground = { k: 'line', a: [30, 186], b: [170, 186], w: 2, c: '#262c39' };
+const seat = (x, y, w = 34) => ({ k: 'line', a: [x - w / 2, y + 7], b: [x + w / 2, y + 7], w: 7 });
+export const ANIM = {
+  bayesian: { view: 'side', hip: STAND, t: 6, a: -28, f: [-28, 128], th: 8, th2: -10, sh: 0, sh2: -10, hl: ['biceps'],
+    back: [ground], front: [{ k: 'cable', from: [38, 176] }, { k: 'grip' }],
+    cue: ['Mit dem Rücken zum Kabelzug stellen, Arm hinter dem Körper', 'Oberarm bleibt hinten fixiert – nur der Unterarm bewegt sich', 'Oben kurz anspannen, langsam in die volle Dehnung zurück'], muscles: 'Bizeps (v. a. langer Kopf)' },
+  preacher: { view: 'side', hip: [86, 140], t: 18, a: 48, f: [52, 160], th: 92, sh: 2, th2: 92, sh2: 2, hl: ['biceps'],
+    back: [ground, seat(84, 140), { k: 'line', a: [80, 147], b: [80, 186], w: 5 }],
+    mid: [{ k: 'poly', pts: [[104, 106], [128, 128], [124, 134], [100, 112]] }], front: [{ k: 'db' }],
+    cue: ['Achseln eng an die Polsterkante, Oberarme liegen vollständig auf', 'Gewicht kontrolliert hochcurlen, Handgelenke gerade', 'Unten nicht ganz durchstrecken – Spannung halten'], muscles: 'Bizeps, Brachialis' },
+  hammercable: { view: 'side', hip: STAND, t: 4, a: [2, -6], f: [4, 140], th: 4, th2: -4, hl: ['biceps', 'forearm'],
+    back: [ground], front: [{ k: 'rope', from: [150, 178] }],
+    cue: ['Seil am unteren Kabelzug, Daumen zeigen nach oben', 'Ellbogen bleiben eng am Körper', 'Oben die Seilenden leicht auseinanderziehen'], muscles: 'Brachialis, Brachioradialis, Bizeps' },
+  tricepsoverhead: { view: 'side', hip: [96, 112], t: 28, a: 168, f: [8, 170], th: 18, th2: -16, sh: 0, sh2: -14, hl: ['triceps'],
+    back: [ground], front: [{ k: 'rope', from: [36, 30] }],
+    cue: ['Rücken zum Kabelzug, Schrittstellung, Oberkörper leicht vor', 'Ellbogen zeigen nach vorn und bleiben ruhig', 'Arme vollständig strecken, langsam tief in die Dehnung'], muscles: 'Trizeps (v. a. langer Kopf)' },
+  pushdown: { view: 'side', hip: STAND, t: 10, a: -6, f: [108, 2], th: 6, th2: -6, hl: ['triceps'],
+    back: [ground], front: [{ k: 'cable', from: [150, 22] }, { k: 'grip' }],
+    cue: ['V-Griff am oberen Kabelzug, Ellbogen fest an den Seiten', 'Nur die Unterarme bewegen, unten komplett strecken', 'Kontrolliert bis etwa Brusthöhe zurück'], muscles: 'Trizeps' },
+  lateraldb: { view: 'front', ua: [10, 86], fa: [12, 80], hl: ['delt'], back: [ground], front: [{ k: 'db', hands: ['WL', 'WR'] }],
+    cue: ['Leichte Beugung im Ellbogen, Schultern unten lassen', 'Arme seitlich bis Schulterhöhe heben – führt mit den Ellbogen', 'Langsam absenken, nicht schwingen'], muscles: 'Seitliche Schulter' },
+  lateralcable: { view: 'front', ua: [12, 88], fa: [10, 84], uaL: 6, faL: 6, hl: ['delt'],
+    back: [ground, { k: 'line', a: [52, 40], b: [52, 186], w: 6 }], front: [{ k: 'cable', from: [56, 176], hands: ['WR'] }, { k: 'grip', hands: ['WR'] }],
+    cue: ['Seitlich zum unteren Kabelzug, Griff mit dem äußeren Arm', 'Arm bis Schulterhöhe ziehen, Oberkörper bleibt ruhig', 'Konstante Spannung – unten nicht ablegen'], muscles: 'Seitliche Schulter' },
+  shoulderpress: { view: 'front', hip: [100, 130], seated: true, ua: [96, 162], fa: [178, 178], hl: ['delt', 'triceps'],
+    back: [ground, { k: 'poly', pts: [[78, 60], [122, 60], [122, 136], [78, 136]], c: '#1d222d' }, seat(100, 134, 56)], front: [{ k: 'grip', hands: ['WL', 'WR'] }],
+    cue: ['Sitz so einstellen, dass die Griffe auf Schulterhöhe sind', 'Nach oben drücken ohne die Ellbogen ganz durchzudrücken', 'Rücken bleibt am Polster, kontrolliert absenken'], muscles: 'Vordere & seitliche Schulter, Trizeps' },
+  widerow: { view: 'side', hip: [84, 140], t: 2, a: [88, -24], f: [88, 92], th: 88, sh: 8, th2: 88, sh2: 8, hl: ['back', 'reardelt'],
+    back: [ground, seat(84, 140), { k: 'line', a: [84, 147], b: [84, 186], w: 5 }, { k: 'line', a: [148, 60], b: [148, 186], w: 7 }, { k: 'line', a: [118, 100], b: [118, 128], w: 8 }],
+    front: [{ k: 'grip' }],
+    cue: ['Brust ans Polster, breiter Griff', 'Ellbogen weit nach hinten-außen ziehen, Schulterblätter zusammen', 'Arme kontrolliert nach vorn strecken, Schultern dabei lang lassen'], muscles: 'Oberer Rücken, Latissimus, hintere Schulter' },
+  pullover: { view: 'side', hip: [96, 112], t: 30, a: [150, 12], f: [150, 12], th: 12, th2: -6, sh: -6, sh2: -6, hl: ['back'],
+    back: [ground], front: [{ k: 'cable', from: [172, 28] }, { k: 'grip' }],
+    cue: ['Vor dem oberen Kabelzug, Hüfte leicht gebeugt', 'Arme fast gestreckt in einem Bogen bis zu den Oberschenkeln ziehen', 'Oben in die Dehnung des Lats gehen, Rumpf stabil'], muscles: 'Latissimus' },
+  shrugs: { view: 'front', ua: 6, fa: 6, shrug: [0, 12], hl: ['traps'], back: [ground], front: [{ k: 'db', hands: ['WL', 'WR'] }],
+    cue: ['Kurzhanteln seitlich, Arme gestreckt', 'Schultern gerade nach oben ziehen – Richtung Ohren', 'Oben kurz halten, nicht kreisen'], muscles: 'Oberer Trapezmuskel' },
+  pulldown: { view: 'front', hip: [100, 130], seated: true, ua: [160, 38], fa: [168, 160], hl: ['lats'],
+    back: [ground, seat(100, 134, 56), { k: 'line', a: [70, 140], b: [130, 140], w: 6, c: '#1d222d' }], front: [{ k: 'bar', up: [100, 12], ext: 14 }],
+    cue: ['Breiter Griff, Oberschenkel unter dem Polster fixieren', 'Stange zur oberen Brust ziehen, Brust raus', 'Arme oben vollständig strecken'], muscles: 'Latissimus, Bizeps' },
+  inclinepress: { view: 'side', hip: [92, 146], t: -56, a: [14, 146], f: [128, 146], th: 82, sh: 8, th2: 82, sh2: 8, hl: ['chest', 'delt'],
+    back: [ground, { k: 'line', a: [98, 150], b: [44, 112], w: 8 }, { k: 'line', a: [80, 154], b: [80, 186], w: 5 }], front: [{ k: 'db' }],
+    cue: ['Bank auf ca. 30–45°, Schulterblätter zusammen', 'Hanteln über der oberen Brust nach oben drücken', 'Langsam bis auf Brusthöhe absenken'], muscles: 'Obere Brust, vordere Schulter, Trizeps' },
+  cablefly: { view: 'front', ua: [96, 30], fa: [98, 38], hl: ['chest'],
+    back: [ground, { k: 'line', a: [22, 30], b: [22, 186], w: 6 }, { k: 'line', a: [178, 30], b: [178, 186], w: 6 }],
+    front: [{ k: 'cable', from: [26, 40], hands: ['WL'] }, { k: 'cable', from: [174, 40], hands: ['WR'] }, { k: 'grip', hands: ['WL', 'WR'] }],
+    cue: ['Zwischen den Kabelzügen, leichte Schrittstellung', 'Arme leicht gebeugt in einem Bogen vor dem Körper zusammenführen', 'Langsam öffnen bis zur Dehnung in der Brust'], muscles: 'Brust' },
+  chestpress: { view: 'side', hip: [84, 140], t: -6, a: [-14, 88], f: [84, 88], th: 88, sh: 6, th2: 88, sh2: 6, hl: ['chest', 'triceps'],
+    back: [ground, seat(84, 140), { k: 'line', a: [72, 90], b: [72, 146], w: 8 }, { k: 'line', a: [84, 147], b: [84, 186], w: 5 }], front: [{ k: 'grip' }],
+    cue: ['Griffe auf Brusthöhe einstellen, Rücken am Polster', 'Nach vorn drücken, Ellbogen nicht ganz durchstrecken', 'Kontrolliert zurück, bis die Brust gedehnt ist'], muscles: 'Brust, vordere Schulter, Trizeps' },
+  legext: { view: 'side', hip: [88, 138], t: -10, a: 14, f: 70, th: 90, sh: [-4, 84], th2: 90, sh2: [-4, 84], hl: ['quads'],
+    back: [ground, seat(88, 138, 42), { k: 'line', a: [74, 88], b: [74, 144], w: 8 }, { k: 'line', a: [88, 146], b: [88, 186], w: 5 }],
+    mid: [{ k: 'pad', a: 'K', b: 'A', at: .88, side: -1 }],
+    cue: ['Kniegelenk auf Höhe der Drehachse, Polster über dem Sprunggelenk', 'Beine vollständig strecken und oben kurz anspannen', 'Langsam absenken, Gewicht nicht aufsetzen'], muscles: 'Quadrizeps (Oberschenkelvorderseite)' },
+  legcurl: { view: 'side', hip: [88, 138], t: -10, a: 14, f: 70, th: 90, sh: [84, -8], th2: 90, sh2: [84, -8], hl: ['hams'],
+    back: [ground, seat(88, 138, 42), { k: 'line', a: [74, 88], b: [74, 144], w: 8 }, { k: 'line', a: [88, 146], b: [88, 186], w: 5 }],
+    mid: [{ k: 'pad', a: 'K', b: 'A', at: .88, side: 1 }],
+    cue: ['Knie auf Höhe der Drehachse, Polster hinter den Fersen', 'Fersen kraftvoll Richtung Gesäß ziehen', 'Langsam zurück in die Streckung'], muscles: 'Beinbeuger (Oberschenkelrückseite)' },
+  abductor: { view: 'front', hip: [100, 130], seated: true, ua: 20, fa: 10, th: [6, 40], sh: [0, 14], hl: ['abductors', 'glutes'],
+    back: [ground, seat(100, 134, 64), { k: 'poly', pts: [[80, 66], [120, 66], [120, 136], [80, 136]], c: '#1d222d' }],
+    cue: ['Aufrecht sitzen, Polster an der Außenseite der Knie', 'Beine kontrolliert nach außen drücken', 'Langsam zurück, Gewicht nicht aufsetzen'], muscles: 'Abduktoren, Gesäßmuskel (seitlich)' },
+  adductor: { view: 'front', hip: [100, 130], seated: true, ua: 20, fa: 10, th: [40, 6], sh: [14, 0], hl: ['adductors'],
+    back: [ground, seat(100, 134, 64), { k: 'poly', pts: [[80, 66], [120, 66], [120, 136], [80, 136]], c: '#1d222d' }],
+    cue: ['Aufrecht sitzen, Polster an der Innenseite der Knie', 'Beine kontrolliert zusammendrücken', 'Langsam öffnen bis zu einer angenehmen Dehnung'], muscles: 'Adduktoren (Oberschenkelinnenseite)' },
+  legpress: { view: 'side', hip: [70, 150], t: -62, a: 60, f: 100, th: [176, 136], sh: [96, 134], hl: ['quads', 'glutes'],
+    back: [ground, { k: 'line', a: [76, 156], b: [30, 128], w: 8 }, { k: 'line', a: [62, 160], b: [62, 186], w: 5 }],
+    front: [{ k: 'sled', dir: 135 }],
+    cue: ['Füße schulterbreit mittig auf der Platte, Rücken flach am Polster', 'Platte wegdrücken, Knie nicht ganz durchstrecken', 'Kontrolliert absenken, Knie zeigen in Fußrichtung'], muscles: 'Quadrizeps, Gesäß, Adduktoren' },
+  calfpress: { view: 'side', hip: [70, 150], t: -62, a: 60, f: 100, th: 136, sh: 134, ft: [214, 252], hl: ['calves'],
+    back: [ground, { k: 'line', a: [76, 156], b: [30, 128], w: 8 }, { k: 'line', a: [62, 160], b: [62, 186], w: 5 }],
+    front: [{ k: 'sled', dir: 135 }],
+    cue: ['Fußballen auf der unteren Kante der Platte, Beine fast gestreckt', 'Platte nur mit den Fußgelenken wegdrücken', 'Langsam tief in die Dehnung der Waden'], muscles: 'Waden' },
+};
+// Zuordnung Übungsname → Animation (auch für eigene Übungen mit ähnlichem Namen)
+const MAP = [
+  [/bayes/i, 'bayesian'], [/preacher|scott/i, 'preacher'], [/hammer/i, 'hammercable'], [/(überkopf|overhead).*(trizeps|triceps)|(trizeps|triceps).*(überkopf|overhead)/i, 'tricepsoverhead'],
+  [/trizeps|triceps|pushdown/i, 'pushdown'], [/seitheben.*kabel|lateral.*cable|cable.*lateral/i, 'lateralcable'], [/seitheben|lateral raise/i, 'lateraldb'],
+  [/schulterdr|shoulder press|military/i, 'shoulderpress'], [/rudern|row/i, 'widerow'], [/pullover/i, 'pullover'], [/shrug/i, 'shrugs'], [/pulldown|latzug|lat cable/i, 'pulldown'],
+  [/incline|schrägbank/i, 'inclinepress'], [/fly|butterfly|flys/i, 'cablefly'], [/brustpresse|chest press/i, 'chestpress'], [/beinstrecker|leg ext/i, 'legext'],
+  [/beinbeuger|leg curl/i, 'legcurl'], [/abdukt/i, 'abductor'], [/addukt|adukt/i, 'adductor'], [/calf|wade/i, 'calfpress'], [/beinpresse|leg press/i, 'legpress'], [/curl/i, 'hammercable'],
+];
+export function animFor(ex) {
+  if (!ex) return null;
+  if (ex.anim && ANIM[ex.anim]) return ex.anim;
+  for (const [rx, k] of MAP) if (rx.test(ex.name)) return k;
+  return null;
+}
+export function frame(key, p) {
+  const d = ANIM[key]; if (!d) return '';
+  return d.view === 'front' ? front(d, p) : side(d, p);
+}
+/** SVG-Platzhalter; der globale Takt zeichnet die Bewegung */
+export const animSvg = (key, size = 64, cls = '') => key ? `<svg class="anim ${cls}" data-anim="${key}" width="${size}" height="${size}" viewBox="20 8 160 182" aria-hidden="true">${frame(key, 0)}</svg>` : '';
+
+// Globaler Animationstakt (~30 fps), Bewegung mit sanftem Ein- und Auslaufen und kurzer Pause an den Endpunkten
+let last = 0;
+const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (ts - last < 33) return; last = ts;
+  const els = document.querySelectorAll('svg[data-anim]'); if (!els.length) return;
+  const T = 2600, x = (ts % T) / T;
+  const tri = x < .5 ? x * 2 : 2 - x * 2;                 // 0 → 1 → 0
+  const hold = Math.min(1, Math.max(0, (tri - .08) / .84));  // kurze Pausen an Start/Ende
+  const p = reduce ? .5 : hold * hold * (3 - 2 * hold);
+  els.forEach(el => { el.innerHTML = frame(el.dataset.anim, p); });
+}
+requestAnimationFrame(loop);

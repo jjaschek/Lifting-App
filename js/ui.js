@@ -1,5 +1,6 @@
 // Oberflächen-Bausteine: Aktionen, Sheets (Bottom Sheets), Zahlenblock, Toast, Diagramm-Container
 import { $, esc, fk, fs, num, r2, icon } from './util.js';
+import { hydrateMedia } from './media.js';
 
 export let render = () => {};
 export function setRender(f) { render = f; }
@@ -27,6 +28,7 @@ function showTop() {
   sh.innerHTML = '<div class="grab"></div>' + t.view();
   m.hidden = false;
   if (t.mounted) t.mounted(sh);
+  hydrateMedia(sh);
 }
 export function refreshSheet() { if (stack.length) { const sh = $('#sheet'), y = sh.scrollTop; showTop(); sh.scrollTop = y; } }
 export function closeSheet() {

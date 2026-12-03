@@ -1,8 +1,8 @@
 // Service Worker: macht die App offline-fähig. Bei Updates die Versionsnummer erhöhen.
-const CACHE = 'lift-v2.4';
+const CACHE = 'lift-v2.5';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './vendor/zxing-browser.min.js',
   './js/views/train.js', './js/views/plan.js', './js/views/food.js', './js/views/stats.js', './js/views/more.js',
   './icon-180.png', './icon-192.png', './icon-512.png',
 ];

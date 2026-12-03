@@ -2,7 +2,7 @@
 import { esc, fk, fs, num, uid, dk, dur, longDate, addDays, monday, WD, icon, mmss } from '../util.js';
 import { S, save, exById, exName, planById, planFor, workoutsOn, sortedW, lastSets, suggestion, work, volume, workSetCount } from '../store.js';
 import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
-import { openExPicker, openExCfg } from '../exsheets.js';
+import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 
 let showAll = false;
 export const title = () => S.active ? 'Training läuft' : 'Training';
@@ -104,7 +104,7 @@ function exCard(en, i) {
     return `<div class="set ${isW ? 'w' : ''} ${s.done ? 'done' : ''}"><span class="sn">${lab}</span>${cell('kg')}${cell('reps')}<button class="chk" data-act="done" data-ei="${i}" data-si="${si}" aria-label="Satz erledigt">${icon('check')}</button></div>`;
   }).join('');
   return `<div class="card">
-    <div class="ex-h"><div class="grow"><div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}</div></div>
+    <div class="ex-h"><button class="plainbtn" data-act="exInfo" data-id="${en.exId}" aria-label="Ausführung ansehen">${exVisual(exById(en.exId), 58)}</button><div class="grow"><div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}</div></div>
       <button class="ic" data-act="exCfg" data-id="${en.exId}" aria-label="Einstellungen">${icon('gear')}</button>
       <button class="ic" data-act="rmEx" data-ei="${i}" aria-label="Entfernen">${icon('x')}</button></div>
     ${sug?.up ? `<div class="pill up mb">${icon('up')} Ziel erreicht – heute ${fk(sug.kg)} kg probieren</div>`

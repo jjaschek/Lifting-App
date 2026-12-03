@@ -1,6 +1,6 @@
 // Tab „Ernährung“: Kalorien, Makros, Mahlzeiten, Suche & Barcode-Scanner
 import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2 } from '../util.js';
-import { S, save, dayEntries, sumN, scaleN } from '../store.js';
+import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
@@ -13,7 +13,7 @@ export const title = () => 'Ernährung';
 const bar = (v, goal, color) => `<div class="bar"><i style="width:${Math.min(100, goal ? v / goal * 100 : 0).toFixed(1)}%;background:${color}"></i></div>`;
 
 export function view() {
-  const es = dayEntries(day), t = sumN(es), g = S.goals, isToday = day === dk();
+  const es = dayEntries(day), t = sumN(es), g = goalsFor(day), isToday = day === dk(), mode = modeOn(day);
   const left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0;
   const kP = t.p * 4, kC = t.c * 4, kF = t.f * 9, kT = kP + kC + kF;
   const pct = v => kT ? Math.round(v / kT * 100) : 0;
@@ -22,6 +22,8 @@ export function view() {
       <b>${isToday ? 'Heute' : day === dk(addDays(new Date(), -1)) ? 'Gestern' : longDate(fromKey(day))}</b>
       <button class="ic" data-act="fday" data-v="1" aria-label="Nächster Tag" ${isToday ? 'disabled style="opacity:.3"' : ''}>${icon('chevR')}</button></div>
 
+    ${isToday ? `<div class="seg" style="margin-bottom:12px">${Object.entries(MODES).map(([k, m]) => `<button class="${mode === k ? 'on' : ''}" style="${mode === k ? `background:${m.color};color:#0b0d12` : ''}" data-act="modeSet" data-v="${k}">${m.label}</button>`).join('')}</div>`
+      : `<div class="pill mb" style="background:color-mix(in srgb,${MODES[mode].color} 18%,transparent);color:${MODES[mode].color}">Modus an diesem Tag: ${MODES[mode].label}</div>`}
     <div class="card fhero">
       <div class="ringwrap">${ring(frac, { size: 150, thick: 15 })}<div class="c"><b>${fk(Math.abs(Math.round(left)), 0)}</b><span>${left >= 0 ? 'kcal übrig' : 'kcal drüber'}</span></div></div>
       <div class="fstat">
@@ -52,6 +54,12 @@ export function view() {
 }
 const goalPct = (v, g) => g ? Math.round(v / g * 100) + ' %' : '';
 
+A.modeSet = async d => {
+  if (d.v === modeOn(dk())) return;
+  setModeFrom(dk(), d.v); render();
+  const g = S.goalModes[d.v];
+  toast(`${MODES[d.v].label}: ${fk(g.kcal, 0)} kcal · ${fk(g.p, 0)} g Protein`);
+};
 A.fday = d => { const nd = addDays(fromKey(day), +d.v); if (dk(nd) <= dk()) { day = dk(nd); render(); } };
 A.copyDay = () => {
   const prev = dayEntries(dk(addDays(fromKey(day), -1)));

@@ -2,7 +2,7 @@
 import { esc, fk, uid, dk, addDays, monday, WD, WDL, isoWeek, icon, fromKey, wdIdx, longDate } from '../util.js';
 import { S, save, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
-import { openExPicker, openExCfg } from '../exsheets.js';
+import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
 
 let off = 0;
 export const title = () => 'Plan';
@@ -36,7 +36,7 @@ export function view() {
       const list = S.exercises.filter(e => !e.hidden && e.group === g).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       if (!list.length) return '';
       return `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${g}</div><div class="card list" style="padding:2px 14px">${list.map(e =>
-        `<button class="li" data-act="exCfgList" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} Wdh${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
+        `<button class="li" data-act="exCfgList" data-id="${e.id}">${exVisual(e, 46)}<div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} Wdh${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
     }).join('')}`;
 }
 A.wk = d => { off = +d.v === 0 ? 0 : off + +d.v; render(); };

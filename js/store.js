@@ -34,6 +34,11 @@ const PLANS = [
   ['Pull', '#60a5fa', ['Lat Cable Pulldown', 'Breites Rudern (Maschine)', 'Cable Lat-Pullover', 'Shrugs (Kurzhantel)', 'Bayesian Cable Curls', 'Preacher Curls', 'Hammer Cable Curls']],
   ['Beine', '#c084fc', ['Beinpresse schräg', 'Beinstrecker', 'Beinbeuger', 'Abduktoren', 'Adduktoren', 'Calf Press']],
 ];
+export const MODES = {
+  cut: { label: 'Cut', color: '#60a5fa', desc: 'Kaloriendefizit · Fett verlieren, Muskeln halten' },
+  maintain: { label: 'Maintain', color: '#a3e635', desc: 'Erhaltung · Gewicht halten' },
+  bulk: { label: 'Bulk', color: '#fb923c', desc: 'Überschuss · Muskeln aufbauen' },
+};
 const DEF_CFG = { warm: 0, sets: 3, repMin: 8, repMax: 12, kg: null, step: 2.5, rest: null };
 
 function normalize(d) {
@@ -65,6 +70,10 @@ function normalize(d) {
   d.plans = d.plans || []; d.week = d.week || {}; d.overrides = d.overrides || {};
   d.food = Object.assign({ log: {}, foods: {}, recent: [], fav: [] }, d.food);
   d.goals = Object.assign({ kcal: 2000, p: 140, c: 220, f: 70, fib: 30 }, d.goals);
+  // Ernährungs-Modi (ab v2.5): eigene Ziele je Modus, Verlauf welcher Modus ab wann galt
+  if (!d.goalModes) { d.goalModes = { cut: { ...d.goals }, maintain: { ...d.goals }, bulk: { ...d.goals } }; }
+  for (const m of Object.keys(MODES)) d.goalModes[m] = Object.assign({ ...d.goals }, d.goalModes[m]);
+  if (!Array.isArray(d.modeHist) || !d.modeHist.length) d.modeHist = [{ from: '2000-01-01', mode: 'maintain' }];
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
   return d;
 }
@@ -124,3 +133,18 @@ export function sumN(entries) {
 }
 /** Nährwerte pro 100 g auf eine Menge umrechnen (fehlende Werte zählen als 0) */
 export function scaleN(n100, g) { const o = {}; NK.forEach(k => o[k] = ((n100 && n100[k]) || 0) * g / 100); return o; }
+
+// ---- Ernährungs-Modi ----
+/** Modus, der an einem Tag galt */
+export function modeOn(key) {
+  let m = 'maintain';
+  for (const h of S.modeHist.slice().sort((a, b) => a.from.localeCompare(b.from))) if (h.from <= key) m = h.mode;
+  return m;
+}
+export const goalsFor = key => S.goalModes[modeOn(key)];
+/** Modus ab heute wechseln (frühere Tage behalten ihren Modus) */
+export function setModeFrom(key, mode) {
+  S.modeHist = S.modeHist.filter(h => h.from < key);
+  if (modeOn(key) !== mode) S.modeHist.push({ from: key, mode });
+  save();
+}

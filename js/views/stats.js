@@ -1,6 +1,6 @@
 // Tab „Statistik“: Training, Körper, Ernährung
 import { esc, fk, dk, fromKey, addDays, monday, shortDate, isoWeek, icon } from '../util.js';
-import { S, save, exById, exName, planById, sortedW, work, volume, workSetCount, e1rm, dayEntries, sumN, GROUPS } from '../store.js';
+import { S, save, exById, exName, planById, sortedW, work, volume, workSetCount, e1rm, dayEntries, sumN, GROUPS, goalsFor, modeOn, MODES } from '../store.js';
 import { A, render, chart, ask } from '../ui.js';
 import { line, bars, heat, hbars, donut } from '../charts.js';
 import { openBw } from './more.js';
@@ -85,17 +85,17 @@ A.bwDel = async d => { if (await ask('Eintrag löschen?', 'Löschen', true)) { S
 // ---------- Ernährung ----------
 function food() {
   const days = []; for (let i = 13; i >= 0; i--) { const d = addDays(new Date(), -i), k = dk(d); days.push({ d, k, t: sumN(dayEntries(k)), n: dayEntries(k).length }); }
-  const logged = days.filter(x => x.n), last7 = days.slice(-7).filter(x => x.n), g = S.goals;
+  const logged = days.filter(x => x.n), last7 = days.slice(-7).filter(x => x.n), g = goalsFor(dk());
   if (!logged.length) return '<div class="card empty">Sobald du Mahlzeiten einträgst, siehst du hier deine Auswertungen.</div>';
   const avg = k => last7.length ? last7.reduce((a, x) => a + x.t[k], 0) / last7.length : 0;
-  const inGoal = last7.filter(x => Math.abs(x.t.kcal - g.kcal) <= g.kcal * .1).length;
+  const inGoal = last7.filter(x => { const gg = goalsFor(x.k); return Math.abs(x.t.kcal - gg.kcal) <= gg.kcal * .1; }).length;
   const aP = avg('p') * 4, aC = avg('c') * 4, aF = avg('f') * 9, tot = aP + aC + aF || 1;
   return `<div class="grid4">
       <div class="kpi"><span>Ø Kalorien · 7 T</span><b>${fk(Math.round(avg('kcal')), 0)}</b></div>
       <div class="kpi"><span>Ø Protein · 7 T</span><b>${fk(Math.round(avg('p')), 0)} <small>g</small></b></div>
       <div class="kpi"><span>Ø Ballaststoffe</span><b>${fk(Math.round(avg('fib')), 0)} <small>g</small></b></div>
       <div class="kpi"><span>Tage im Ziel (±10 %)</span><b>${inGoal}<small>/${last7.length}</small></b></div></div>
-    <div class="card"><h3>Kalorien pro Tag · 14 Tage</h3>${chart('fk', w => bars(days.map(x => Math.round(x.t.kcal)), days.map(x => shortDate(x.d).slice(0, 5)), { w, goal: g.kcal, color: '#a3e635' }))}</div>
+    <div class="card"><h3>Kalorien pro Tag · 14 Tage <span style="color:${MODES[modeOn(dk())].color}">· Ziel ${MODES[modeOn(dk())].label}</span></h3>${chart('fk', w => bars(days.map(x => Math.round(x.t.kcal)), days.map(x => shortDate(x.d).slice(0, 5)), { w, goal: g.kcal, color: '#a3e635' }))}</div>
     <div class="card"><h3>Ø Makro-Verteilung · 7 Tage</h3><div class="row" style="gap:18px">${donut([{ v: aP, color: 'var(--prot)' }, { v: aC, color: 'var(--carb)' }, { v: aF, color: 'var(--fat)' }], { size: 120, thick: 18 })}
       <div class="grow">${[['Protein', aP, avg('p'), 'var(--prot)'], ['Kohlenhydrate', aC, avg('c'), 'var(--carb)'], ['Fett', aF, avg('f'), 'var(--fat)']].map(([l, k, gr, c]) => `<div class="row between" style="margin:8px 0"><span class="lg small" style="--c:${c};font-weight:650">${l}</span><span class="small"><b>${Math.round(k / tot * 100)} %</b> <span class="mute">· ${fk(Math.round(gr), 0)} g</span></span></div>`).join('')}</div></div></div>
     <div class="card"><h3>Protein pro Tag (g)</h3>${chart('fp', w => line(logged.map(x => ({ x: x.d.getTime(), y: Math.round(x.t.p) })), { w, color: '#60a5fa', goal: g.p }))}</div>

@@ -1,11 +1,11 @@
 // Tab „Mehr“: Körpergewicht, Ziele, Einstellungen, Datensicherung
 import { fk, dk, icon, mmss, fromKey } from '../util.js';
-import { S, save, replaceAll } from '../store.js';
+import { S, save, replaceAll, MODES, modeOn, setModeFrom } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
 
-export const VERSION = '2.4';
+export const VERSION = '2.5';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -20,18 +20,24 @@ export function openBw() {
   });
 }
 
+let editMode = null;
 const GOALS = [['kcal', 'Kalorien', 'kcal', 50], ['p', 'Protein', 'g', 5], ['c', 'Kohlenhydrate', 'g', 5], ['f', 'Fett', 'g', 5], ['fib', 'Ballaststoffe', 'g', 1]];
 
 export function view() {
   const last = S.bw.slice().sort((a, b) => a.d.localeCompare(b.d)).pop();
-  const g = S.goals, kFromMacros = g.p * 4 + g.c * 4 + g.f * 9;
+  const active = modeOn(dk()); if (!editMode) editMode = active;
+  const g = S.goalModes[editMode], kFromMacros = g.p * 4 + g.c * 4 + g.f * 9, M = MODES[editMode];
   return `<div class="card"><div class="row between"><div><h3 style="margin:0">Körpergewicht</h3>
       <div style="font-size:26px;font-weight:800;margin-top:4px">${last ? fk(last.kg, 1) + ' kg' : '–'}</div>
       <div class="mute small">${last ? (last.d === dk() ? 'heute eingetragen' : 'zuletzt am ' + fromKey(last.d).toLocaleDateString('de-DE')) : 'noch kein Eintrag'}</div></div>
       <button class="btn primary sm" style="width:auto" data-act="bwOpen">${icon('plus')} Eintragen</button></div></div>
 
-    <div class="sec">Tagesziele Ernährung</div>
-    <div class="card" style="padding:2px 16px">${GOALS.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="goalPad" data-k="${k}">${fk(g[k], 0)} ${u}</button></div>`).join('')}</div>
+    <div class="sec">Ernährungsziele je Modus</div>
+    <div class="seg">${Object.entries(MODES).map(([k, m]) => `<button class="${editMode === k ? 'on' : ''}" data-act="goalMode" data-v="${k}">${m.label}${active === k ? ' ●' : ''}</button>`).join('')}</div>
+    <div class="card" style="padding:12px 16px 2px;border-color:color-mix(in srgb,${M.color} 40%,transparent)">
+      <div class="row between"><div><b style="color:${M.color};font-size:17px">${M.label}</b><div class="mute small">${M.desc}</div></div>
+      ${active === editMode ? '<span class="pill" style="background:color-mix(in srgb,' + M.color + ' 18%,transparent);color:' + M.color + '">aktiv</span>' : '<button class="btn sm" style="width:auto" data-act="goalActivate">Ab heute aktiv</button>'}</div>
+      ${GOALS.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="goalPad" data-k="${k}">${fk(g[k], 0)} ${u}</button></div>`).join('')}</div>
     <div class="mute tiny" style="padding:0 4px">Aus deinen Makros ergeben sich ${fk(kFromMacros, 0)} kcal${Math.abs(kFromMacros - g.kcal) > 100 ? ' – das weicht von deinem Kalorienziel ab.' : '.'}</div>
 
     <div class="sec">Internetsuche für Lebensmittel</div>
@@ -56,8 +62,10 @@ A.keyOpen = () => openKeySetup();
 A.keyDel = async () => { if (await ask('Schlüssel für die Internetsuche entfernen?', 'Entfernen', true)) { setKey(''); render(); } };
 A.goalPad = d => {
   const [k, l, u, st] = GOALS.find(x => x[0] === d.k);
-  numpad({ title: 'Tagesziel ' + l, value: S.goals[k], unit: u, dec: false, steps: [-st, st], onOk: v => { if (v > 0) { S.goals[k] = v; save(); render(); } } });
+  numpad({ title: `${MODES[editMode].label} · ${l}`, value: S.goalModes[editMode][k], unit: u, dec: false, steps: [-st, st], onOk: v => { if (v > 0) { S.goalModes[editMode][k] = v; save(); render(); } } });
 };
+A.goalMode = d => { editMode = d.v; render(); };
+A.goalActivate = () => { setModeFrom(dk(), editMode); render(); toast(MODES[editMode].label + ' ist ab heute aktiv'); };
 A.restDef = d => { S.settings.rest = +d.v; save(); render(); };
 A.export = async () => {
   const name = 'lift-backup-' + dk() + '.json';
