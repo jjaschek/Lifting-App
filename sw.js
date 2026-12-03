@@ -1,5 +1,5 @@
 // Service Worker: macht die App offline-fähig. Bei Updates die Versionsnummer erhöhen.
-const CACHE = 'lift-v2.7';
+const CACHE = 'lift-v2.8';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './js/energy.js', './js/views/cardio.js', './vendor/zxing-browser.min.js',
@@ -19,7 +19,7 @@ self.addEventListener('activate', e => {
 // Netzwerk zuerst, damit Updates ankommen; ohne Internet aus dem Cache.
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('version.json')) return;
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }).then(r => {   // immer kurz beim Server nachfragen, ob es eine neue Version gibt
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }

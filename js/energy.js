@@ -59,19 +59,24 @@ export function setBasedMin(entries) {
   }
   return sec / 60;
 }
-/** Krafttraining → Aktivkalorien. entries: [{exId, sets:[{kg, reps, w?}]}], actualMin: echte Dauer */
-export function strengthCalc(entries, bodyKg, actualMin) {
-  bodyKg = bodyKg || DEFAULT_KG;
+/** Krafttraining → Aufschlüsselung { kcal, min, estimated, vol, met, sets, bodyKg } */
+export function strengthDetail(entries, bodyKg, actualMin) {
+  const known = !!bodyKg; bodyKg = bodyKg || DEFAULT_KG;
   const vol = entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + (+s.kg || 0) * (+s.reps || 0), 0), 0);
+  const sets = entries.reduce((a, e) => a + e.sets.length, 0);
   const est = setBasedMin(entries);
-  if (!est) return 0;
-  const min = actualMin && actualMin >= est * 0.5 && actualMin <= est * 2.5 ? actualMin : est;
+  if (!est) return { kcal: 0, min: 0, estimated: true, vol, met: MET_LOW, sets, bodyKg, known };
+  const real = actualMin && actualMin >= est * 0.5 && actualMin <= est * 2.5;
+  const min = real ? actualMin : est;
   const met = MET_LOW + (MET_HIGH - MET_LOW) * Math.min(1, vol / min / bodyKg / DENS_HIGH);
   const gross = met * 3.5 * bodyKg / 200 * min;            // kcal = MET × 3,5 × kg / 200 × min
-  return Math.max(0, Math.round(gross - restPerMin(bodyKg) * min));
+  return { kcal: Math.max(0, Math.round(gross - restPerMin(bodyKg) * min)), min, estimated: !real, vol, met, sets, bodyKg, known };
 }
+/** Krafttraining → Aktivkalorien. entries: [{exId, sets:[{kg, reps, w?}]}], actualMin: echte Dauer */
+export const strengthCalc = (entries, bodyKg, actualMin) => strengthDetail(entries, bodyKg, actualMin).kcal;
 /** Gespeichertes Training → kcal (immer mit der aktuellen Formel berechnet) */
-export const workoutKcal = w => strengthCalc(w.entries, bwOn(dk(new Date(w.start))), (w.end - w.start) / 60000);
+export const workoutDetail = w => strengthDetail(w.entries, bwOn(dk(new Date(w.start))), (w.end - w.start) / 60000);
+export const workoutKcal = w => workoutDetail(w).kcal;
 
 /** Aktivkalorien eines Tages: Kraft + Cardio */
 export function burnedOn(key) {

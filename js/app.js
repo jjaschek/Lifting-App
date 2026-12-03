@@ -55,7 +55,31 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('lift-save-failed', () => toast('Speichern fehlgeschlagen – bitte Backup exportieren'));
 let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); } });
+
+// ---- Updates: iOS lässt die App im Hintergrund weiterlaufen, daher selbst auf neue Versionen prüfen ----
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const { v } = await r.json();
+    if (!v || v === more.VERSION) return;
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update().catch(() => {});
+    const busy = S.active || !document.getElementById('modal').hidden;
+    const tried = sessionStorage.getItem('lift.upd') === v;
+    if (!busy && !tried) { sessionStorage.setItem('lift.upd', v); location.reload(); }
+    else showUpdateBar(v);
+  } catch (e) {}
+}
+function showUpdateBar(v) {
+  if (document.getElementById('updbar')) return;
+  const b = document.createElement('button');
+  b.id = 'updbar'; b.className = 'updbar'; b.textContent = `Update auf Lift ${v} verfügbar – tippen zum Neuladen`;
+  b.onclick = () => { sessionStorage.setItem('lift.upd', v); location.reload(); };
+  document.body.appendChild(b);
+}
+setTimeout(checkUpdate, 1500);
 setInterval(train.tick, 250);
 
 render();

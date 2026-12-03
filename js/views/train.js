@@ -4,7 +4,7 @@ import { S, save, exById, exName, planById, planFor, workoutsOn, sortedW, lastSe
 import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
 import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
-import { strengthCalc, workoutKcal, bwOn } from '../energy.js';
+import { strengthCalc, workoutKcal, workoutDetail, bwOn } from '../energy.js';
 
 let showAll = false;
 export const title = () => S.active ? 'Training läuft' : 'Training';
@@ -46,7 +46,14 @@ function histCard(w) {
       <div class="grow"><b>${esc(p?.name || 'Training')}</b> <span class="mute small">· ${longDate(d)}</span>
       <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ≈ ${fk(workoutKcal(w), 0)} kcal</div></div></summary>
     <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}</b><span>${work(e.sets).map(s => fk(s.kg) + ' × ' + s.reps).join(' · ')}</span></div></div>`).join('')}</div>
+    ${kcalNote(w)}
     <button class="btn danger sm mt" data-act="delW" data-id="${w.id}">${icon('trash')} Training löschen</button></details>`;
+}
+function kcalNote(w) {
+  const d = workoutDetail(w);
+  return `<div class="card" style="background:var(--card2);margin:10px 0 0;padding:12px 14px">
+    <div class="small" style="font-weight:700;margin-bottom:4px">Verbrauch ≈ ${fk(d.kcal, 0)} kcal</div>
+    <div class="mute tiny">${fk(Math.round(d.min), 0)} min ${d.estimated ? '(aus Sätzen geschätzt)' : 'Trainingszeit'} · ${d.sets} Sätze inkl. Aufwärmen · ${fk(Math.round(d.vol), 0)} kg bewegt · Intensität ${fk(d.met, 1)} MET · ${d.known ? fk(d.bodyKg, 1) + ' kg Körpergewicht' : 'Standard 75 kg (kein Gewicht eingetragen)'} · Grundumsatz abgezogen</div></div>`;
 }
 A.toggleAll = () => { showAll = !showAll; render(); };
 A.delW = async d => { if (await ask('Dieses Training löschen?', 'Löschen', true)) { S.workouts = S.workouts.filter(w => w.id !== d.id); save(); render(); } };

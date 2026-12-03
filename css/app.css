@@ -216,3 +216,4 @@ details summary::-webkit-details-marker{display:none}
 .ex-h{align-items:center}
 .strip .cdot{width:5px;height:5px;border-radius:50%;margin-top:-2px}
 .day .cd{position:absolute;top:6px;left:6px;width:7px;height:7px;border-radius:50%;background:#f472b6}
+.updbar{position:fixed;left:12px;right:12px;top:calc(var(--safeT) + 10px);z-index:45;max-width:656px;margin:0 auto;border:0;border-radius:14px;padding:13px 16px;background:var(--acc);color:var(--accink);font-weight:700;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
