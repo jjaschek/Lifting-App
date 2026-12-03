@@ -3,7 +3,7 @@ import { fk, dk, icon, mmss, fromKey } from '../util.js';
 import { S, save, replaceAll } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 
-export const VERSION = '2.2';
+export const VERSION = '2.3';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */

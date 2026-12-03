@@ -70,7 +70,9 @@ A.foodAdd = d => {
     let body;
     if (loading) body = '<div class="spin"></div>';
     else if (err) body = `<div class="card empty">${esc(err)}</div>`;
-    else if (results) body = results.length ? `<div class="card list" style="padding:2px 14px">${results.map(foodItem).join('')}</div>` : '<div class="card empty">Nichts gefunden. Probier einen anderen Begriff oder lege das Lebensmittel selbst an.</div>';
+    else if (results) body = results.length
+      ? `<div class="card list" style="padding:2px 14px">${results.map(foodItem).join('')}</div>${webCard(false)}`
+      : webCard(true);
     else {
       const keys = (tab === 'recent' ? S.food.recent : S.food.fav).filter(k => S.food.foods[k]);
       body = `<div class="seg"><button class="${tab === 'recent' ? 'on' : ''}" data-act="foodTab" data-v="recent">Zuletzt</button><button class="${tab === 'fav' ? 'on' : ''}" data-act="foodTab" data-v="fav">Favoriten</button></div>
@@ -84,6 +86,19 @@ A.foodAdd = d => {
       <div class="mute tiny mt">Nährwerte aus <b>Open Food Facts</b> (freie Datenbank, ODbL). Angaben können unvollständig sein.</div>`;
   });
 };
+/** Internetsuche nach Nährwerten (öffnet sich im Browser) + eigenen Eintrag mit dem Suchbegriff anlegen */
+const webUrl = term => 'https://www.google.com/search?q=' + encodeURIComponent(term + ' Nährwerte pro 100 g');
+function webCard(empty) {
+  const term = (q || '').trim();
+  if (!term) return '';
+  return `<div class="card" style="${empty ? '' : 'margin-top:12px'}">
+    <div style="font-weight:700;margin-bottom:4px">${empty ? 'Nicht in der Datenbank gefunden' : 'Nicht das Richtige dabei?'}</div>
+    <div class="mute small mb">${empty ? `Für „${esc(term)}“ gibt es bei Open Food Facts keinen Eintrag. ` : ''}Such die Nährwerte im Internet (z. B. auf der Herstellerseite oder der Verpackung) und trag sie anschließend selbst ein.</div>
+    <a class="btn" href="${webUrl(term)}" target="_blank" rel="noopener" style="text-decoration:none">${icon('search')} Im Internet suchen</a>
+    <button class="btn primary" style="margin:0" data-act="ownFromQuery">${icon('plus')} „${esc(term)}“ selbst anlegen</button>
+  </div>`;
+}
+A.ownFromQuery = () => openOwn('', (q || '').trim());
 A.foodQ = v => { q = v; };
 A.foodTab = d => { tab = d.v; refreshSheet(); };
 A.foodClear = () => { results = null; err = ''; refreshSheet(); };
@@ -163,8 +178,8 @@ A.entryDel = async () => {
 // ---------- Eigenes Lebensmittel ----------
 let own = null;
 const OWN = [['kcal', 'Kalorien', 'kcal'], ['p', 'Protein', 'g'], ['c', 'Kohlenhydrate', 'g'], ['sug', 'davon Zucker', 'g'], ['f', 'Fett', 'g'], ['bad', 'davon gesättigte Fette', 'g'], ['fib', 'Ballaststoffe', 'g']];
-export function openOwn(code = '') {
-  own = { name: '', brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null } };
+export function openOwn(code = '', name = '') {
+  own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null } };
   openSheet(() => `${sheetHead('Eigenes Lebensmittel')}
     <input class="field mb" data-in="ownName" placeholder="Name, z. B. Haferflocken" value="${esc(own.name)}" autocomplete="off">
     <input class="field mb" data-in="ownBrand" placeholder="Marke (optional)" value="${esc(own.brand)}" autocomplete="off">
@@ -243,7 +258,12 @@ async function lookup(code) {
   try {
     const p = await productByCode(code);
     if (p && p.n.kcal != null) { p.full = true; found[p.key] = p; openAmount(p); return; }
-    if (await ask(p ? `„${p.name}“ hat keine Nährwerte in der Datenbank. Selbst eintragen?` : 'Produkt nicht in der Datenbank gefunden. Selbst anlegen?', 'Anlegen')) openOwn(code);
+    q = p ? p.name : code;
+    openSheet(() => `${sheetHead(p ? 'Keine Nährwerte hinterlegt' : 'Produkt nicht gefunden')}
+      <div class="mute small mb">${p ? `„${esc(p.name)}“ ist bei Open Food Facts ohne Nährwerte eingetragen.` : `Der Barcode ${esc(code)} ist bei Open Food Facts nicht bekannt.`} Such das Produkt im Internet und trag die Werte selbst ein – beim nächsten Scan erkennt die App es dann sofort.</div>
+      <a class="btn" href="${webUrl(p ? p.name + ' ' + (p.brand || '') : code)}" target="_blank" rel="noopener" style="text-decoration:none">${icon('search')} Im Internet suchen</a>
+      <button class="btn primary" data-act="ownFromScan" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('plus')} Selbst anlegen</button>`);
   } catch (e) { toast('Datenbank nicht erreichbar – bitte später erneut versuchen'); }
 }
+A.ownFromScan = d => { closeSheet(); openOwn(d.code, d.name); };
 A.scanManual = () => { stopScan(); closeSheet(); numpad({ title: 'Barcode-Nummer (EAN)', value: '', dec: false, max: 14, raw: true, onOk: v => { if (v && v.length >= 6) lookup(v); } }); };
