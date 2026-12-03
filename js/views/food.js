@@ -30,7 +30,7 @@ export function view() {
       <div class="fstat">
         <div><span>Gegessen</span><b>${fk(Math.round(t.kcal), 0)} kcal</b></div>
         <div><span>Ziel</span><b>${fk(g.kcal, 0)} kcal</b></div>
-        <div><span style="color:#f472b6">Verbrannt</span><b style="color:#f472b6">${fk(burn.total, 0)} kcal</b></div>
+        <div><span style="color:#ef4444">Verbrannt</span><b style="color:#ef4444">${fk(burn.total, 0)} kcal</b></div>
         <div style="align-items:center"><span>Verteilung</span><span style="display:flex;align-items:center;gap:8px">${donut([{ v: kP, color: 'var(--prot)' }, { v: kC, color: 'var(--carb)' }, { v: kF, color: 'var(--fat)' }], { size: 44, thick: 7 })}</span></div>
         <div class="tiny" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><span class="lg" style="--c:var(--prot)">P ${pct(kP)} %</span><span class="lg" style="--c:var(--carb)">K ${pct(kC)} %</span><span class="lg" style="--c:var(--fat)">F ${pct(kF)} %</span></div>
       </div>
