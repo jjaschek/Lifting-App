@@ -1,0 +1,126 @@
+// Datenhaltung: alles liegt lokal im Gerät (localStorage), mit Migration von Version 1
+import { uid, dk, fromKey, wdIdx } from './util.js';
+
+const KEY = 'lift.v1';
+export const GROUPS = ['Brust', 'Rücken', 'Schultern', 'Bizeps', 'Trizeps', 'Beine', 'Core', 'Sonstige'];
+export const COLORS = ['#fb923c', '#60a5fa', '#c084fc', '#f472b6', '#34d399', '#facc15', '#f87171', '#22d3ee'];
+
+// Name, Gruppe, Aufwärmsätze, Wdh. min, Wdh. max, Steigerung (kg)
+const EX = [
+  ['Bayesian Cable Curls', 'Bizeps', 0, 10, 15, 2.5],
+  ['Preacher Curls', 'Bizeps', 1, 8, 12, 2.5],
+  ['Hammer Cable Curls', 'Bizeps', 0, 10, 15, 2.5],
+  ['Trizepsdrücken Überkopf (Kabel)', 'Trizeps', 1, 10, 15, 2.5],
+  ['Trizepsdrücken V-Bar', 'Trizeps', 0, 10, 15, 2.5],
+  ['Seitheben Kurzhantel', 'Schultern', 0, 12, 20, 1],
+  ['Seitheben (Kabel)', 'Schultern', 0, 12, 20, 1.25],
+  ['Schulterdrücken (Maschine)', 'Schultern', 2, 6, 10, 2.5],
+  ['Breites Rudern (Maschine)', 'Rücken', 2, 8, 12, 2.5],
+  ['Cable Lat-Pullover', 'Rücken', 1, 10, 15, 2.5],
+  ['Shrugs (Kurzhantel)', 'Rücken', 1, 10, 15, 2],
+  ['Lat Cable Pulldown', 'Rücken', 2, 6, 10, 2.5],
+  ['Incline Chest Press (Kurzhantel)', 'Brust', 2, 6, 10, 2],
+  ['Cable Chest Flys', 'Brust', 0, 10, 15, 2.5],
+  ['Brustpresse (Maschine)', 'Brust', 1, 8, 12, 2.5],
+  ['Beinstrecker', 'Beine', 1, 10, 15, 2.5],
+  ['Beinbeuger', 'Beine', 1, 10, 15, 2.5],
+  ['Abduktoren', 'Beine', 0, 12, 20, 2.5],
+  ['Adduktoren', 'Beine', 0, 12, 20, 2.5],
+  ['Beinpresse schräg', 'Beine', 2, 8, 12, 5],
+  ['Calf Press', 'Beine', 1, 10, 15, 5],
+];
+const PLANS = [
+  ['Push', '#fb923c', ['Incline Chest Press (Kurzhantel)', 'Brustpresse (Maschine)', 'Cable Chest Flys', 'Schulterdrücken (Maschine)', 'Seitheben Kurzhantel', 'Seitheben (Kabel)', 'Trizepsdrücken Überkopf (Kabel)', 'Trizepsdrücken V-Bar']],
+  ['Pull', '#60a5fa', ['Lat Cable Pulldown', 'Breites Rudern (Maschine)', 'Cable Lat-Pullover', 'Shrugs (Kurzhantel)', 'Bayesian Cable Curls', 'Preacher Curls', 'Hammer Cable Curls']],
+  ['Beine', '#c084fc', ['Beinpresse schräg', 'Beinstrecker', 'Beinbeuger', 'Abduktoren', 'Adduktoren', 'Calf Press']],
+];
+const DEF_CFG = { warm: 0, sets: 3, repMin: 8, repMax: 12, kg: null, step: 2.5, rest: null };
+
+function normalize(d) {
+  if (!d || typeof d !== 'object') d = {};
+  d.exercises = Array.isArray(d.exercises) ? d.exercises : [];
+  d.workouts = Array.isArray(d.workouts) ? d.workouts : [];
+  d.bw = Array.isArray(d.bw) ? d.bw : [];
+  d.settings = Object.assign({ rest: 90 }, d.settings);
+  if (!d.v || d.v < 2) {
+    const byName = n => d.exercises.find(e => e.name.toLowerCase() === n.toLowerCase());
+    const keep = new Set();
+    for (const [name, group, warm, repMin, repMax, step] of EX) {
+      let e = byName(name);
+      if (!e) { e = { id: uid(), name, group }; d.exercises.push(e); }
+      Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, warm, repMin, repMax, step } });
+      keep.add(e.id);
+    }
+    d.exercises.forEach(e => {
+      if (e.group === 'Eigene') e.group = 'Sonstige';
+      else if (!keep.has(e.id)) e.hidden = true;   // alte Standardübungen ausblenden (Verlauf bleibt erhalten)
+    });
+    d.plans = PLANS.map(([name, color, names]) => ({ id: uid(), name, color, ex: names.map(n => byName(n).id) }));
+    d.week = {}; d.overrides = {};
+    d.food = { log: {}, foods: {}, recent: [], fav: [] };
+    d.goals = { kcal: 2000, p: 140, c: 220, f: 70, fib: 30 };
+    d.v = 2;
+  }
+  d.exercises.forEach(e => { e.cfg = Object.assign({}, DEF_CFG, e.cfg); if (!GROUPS.includes(e.group)) e.group = 'Sonstige'; });
+  d.plans = d.plans || []; d.week = d.week || {}; d.overrides = d.overrides || {};
+  d.food = Object.assign({ log: {}, foods: {}, recent: [], fav: [] }, d.food);
+  d.goals = Object.assign({ kcal: 2000, p: 140, c: 220, f: 70, fib: 30 }, d.goals);
+  if (d.active && !Array.isArray(d.active.entries)) d.active = null;
+  return d;
+}
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+export let S = normalize(load());
+let warned = false;
+export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+  catch (e) { if (!warned) { warned = true; window.dispatchEvent(new CustomEvent('lift-save-failed')); } return false; }
+}
+export function replaceAll(data) { S = normalize(data); save(); }
+save();
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
+
+// ---- Training ----
+export const exById = id => S.exercises.find(e => e.id === id);
+export const exName = id => (exById(id) || {}).name || 'Gelöschte Übung';
+export const planById = id => S.plans.find(p => p.id === id);
+export const sortedW = () => S.workouts.slice().sort((a, b) => b.start - a.start);
+export const work = sets => sets.filter(s => !s.w);
+export const e1rm = (kg, r) => r <= 1 ? kg : kg * (1 + r / 30);
+export const volume = w => w.entries.reduce((n, e) => n + work(e.sets).reduce((m, s) => m + s.kg * s.reps, 0), 0);
+export const workSetCount = w => w.entries.reduce((n, e) => n + work(e.sets).length, 0);
+
+/** Arbeitssätze der letzten Einheit dieser Übung */
+export function lastSets(exId) {
+  for (const w of sortedW()) {
+    const en = w.entries.find(e => e.exId === exId);
+    if (en) { const ws = work(en.sets); if (ws.length) return ws; }
+  }
+  return null;
+}
+/** Vorschlag zur Steigerung: alle Sätze am oberen Wiederholungsziel → Gewicht erhöhen */
+export function suggestion(exId) {
+  const ex = exById(exId); if (!ex) return null;
+  const c = ex.cfg, last = lastSets(exId);
+  if (!last) return c.kg ? { kg: c.kg, reps: c.repMin } : null;
+  if (last.every(s => s.reps >= c.repMax)) return { kg: Math.max(...last.map(s => s.kg)) + c.step, reps: c.repMin, up: true };
+  return null;
+}
+export const planFor = key => {
+  const o = S.overrides[key];
+  if (o !== undefined) return o === 'rest' ? null : (planById(o) || null);
+  const p = S.week[wdIdx(fromKey(key))];
+  return p ? (planById(p) || null) : null;
+};
+export const workoutsOn = key => S.workouts.filter(w => dk(new Date(w.start)) === key);
+
+// ---- Ernährung ----
+export const NK = ['kcal', 'p', 'c', 'sug', 'f', 'good', 'bad', 'fib'];
+export const dayEntries = key => S.food.log[key] || [];
+export function sumN(entries) {
+  const t = {}; NK.forEach(k => t[k] = 0);
+  entries.forEach(e => NK.forEach(k => t[k] += (e.n && e.n[k]) || 0));
+  return t;
+}
+/** Nährwerte pro 100 g auf eine Menge umrechnen (fehlende Werte zählen als 0) */
+export function scaleN(n100, g) { const o = {}; NK.forEach(k => o[k] = ((n100 && n100[k]) || 0) * g / 100); return o; }

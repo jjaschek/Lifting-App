@@ -1,0 +1,99 @@
+// Tab „Plan“: Wochenkalender, Trainingspläne, Übungen
+import { esc, fk, uid, dk, addDays, monday, WD, WDL, isoWeek, icon, fromKey, wdIdx, longDate } from '../util.js';
+import { S, save, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS } from '../store.js';
+import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
+import { openExPicker, openExCfg } from '../exsheets.js';
+
+let off = 0;
+export const title = () => 'Plan';
+
+export function view() {
+  const mon = addDays(monday(new Date()), off * 7), today = dk();
+  const days = WD.map((w, i) => {
+    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, ov = S.overrides[k] !== undefined;
+    return `<button class="day ${p ? 'has' : ''} ${k === today ? 'today' : ''} ${k < today && !did ? 'past' : ''}" style="--pc:${p?.color || '#5d6575'}" data-act="dayPick" data-k="${k}">
+      <span class="dn">${w}</span><span class="dd">${d.getDate()}</span><span class="dp">${p ? esc(p.name) : 'Ruhe'}</span>
+      ${did ? `<span class="ok">${icon('check')}</span>` : ''}${ov ? '<span class="ov"></span>' : ''}</button>`;
+  }).join('');
+  const end = addDays(mon, 6);
+  const planned = WD.filter((_, i) => planFor(dk(addDays(mon, i)))).length;
+  const doneN = WD.filter((_, i) => workoutsOn(dk(addDays(mon, i))).length).length;
+  return `<div class="wk-nav"><button class="ic" data-act="wk" data-v="-1" aria-label="Vorige Woche">${icon('chevL')}</button>
+      <div><b>KW ${isoWeek(mon)}${off === 0 ? ' · diese Woche' : ''}</b><span>${mon.getDate()}.${mon.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.${end.getFullYear()}</span></div>
+      <button class="ic" data-act="wk" data-v="1" aria-label="Nächste Woche">${icon('chevR')}</button></div>
+    <div class="wk">${days}</div>
+    <div class="row between mt mute small" style="padding:0 4px"><span>${planned ? `${doneN} von ${planned} geplanten Trainings erledigt` : `${doneN} ${doneN === 1 ? 'Training' : 'Trainings'} in dieser Woche`}</span>${off ? '<button class="pill" style="border:0" data-act="wk" data-v="0">Zu heute</button>' : ''}</div>
+    <div class="mute tiny" style="padding:6px 4px 0">Tippe auf einen Tag, um ein Training einzuplanen. Ein Punkt unten = einmalige Änderung.</div>
+
+    <div class="sec">Trainingspläne <button data-act="planNew">${'+ Neuer Plan'}</button></div>
+    ${S.plans.map(p => `<div class="card plan" style="--pc:${p.color}"><div class="pbar"></div><div class="grow">
+        <div class="row between"><div><b style="font-size:17px">${esc(p.name)}</b><div class="mute small">${p.ex.length} Übungen · ${WD.filter((_, i) => S.week[i] === p.id).join(', ') || 'keinem Wochentag zugeordnet'}</div></div>
+        <button class="ic" data-act="planEdit" data-id="${p.id}" aria-label="Bearbeiten">${icon('edit')}</button></div>
+        <div class="exchips">${p.ex.map(id => `<span>${esc(exName(id))}</span>`).join('')}</div></div></div>`).join('') || '<div class="card empty">Noch keine Pläne</div>'}
+
+    <div class="sec">Übungen <button data-act="exAddList">+ Neue Übung</button></div>
+    ${GROUPS.map(g => {
+      const list = S.exercises.filter(e => !e.hidden && e.group === g).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      if (!list.length) return '';
+      return `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${g}</div><div class="card list" style="padding:2px 14px">${list.map(e =>
+        `<button class="li" data-act="exCfgList" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} Wdh${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
+    }).join('')}`;
+}
+A.wk = d => { off = +d.v === 0 ? 0 : off + +d.v; render(); };
+A.exCfgList = d => openExCfg(d.id);
+A.exAddList = () => openExPicker(id => openExCfg(id), 'Übung suchen oder anlegen');
+
+// ---------- Tag zuordnen ----------
+let dayKey = null, scope = 'week';
+A.dayPick = d => {
+  dayKey = d.k; scope = 'week';
+  openSheet(() => {
+    const date = fromKey(dayKey), wd = wdIdx(date), cur = planFor(dayKey), ov = S.overrides[dayKey] !== undefined;
+    const opt = (id, name, color, on) => `<button class="li" data-act="dayAssign" data-id="${id}"><span class="dot" style="--pc:${color}"></span><div class="t"><b>${esc(name)}</b></div>${on ? `<span style="color:var(--acc)">${icon('check')}</span>` : ''}</button>`;
+    return `${sheetHead(longDate(date))}
+      <div class="seg"><button class="${scope === 'week' ? 'on' : ''}" data-act="dayScope" data-v="week">Jeden ${WDL[wd]}</button><button class="${scope === 'once' ? 'on' : ''}" data-act="dayScope" data-v="once">Nur an diesem Tag</button></div>
+      <div class="card list" style="padding:2px 14px">${S.plans.map(p => opt(p.id, p.name, p.color, cur?.id === p.id)).join('')}${opt('rest', 'Ruhetag', '#5d6575', !cur)}</div>
+      ${ov ? '<button class="btn ghost" data-act="dayReset">Einmalige Änderung entfernen</button>' : ''}`;
+  });
+};
+A.dayScope = d => { scope = d.v; refreshSheet(); };
+A.dayAssign = d => {
+  const wd = wdIdx(fromKey(dayKey));
+  if (scope === 'week') { if (d.id === 'rest') delete S.week[wd]; else S.week[wd] = d.id; delete S.overrides[dayKey]; }
+  else S.overrides[dayKey] = d.id;
+  save(); closeSheet(); render();
+};
+A.dayReset = () => { delete S.overrides[dayKey]; save(); closeSheet(); render(); };
+
+// ---------- Plan bearbeiten ----------
+let editId = null;
+A.planNew = () => { const p = { id: uid(), name: 'Neuer Plan', color: COLORS[S.plans.length % COLORS.length], ex: [] }; S.plans.push(p); save(); A.planEdit({ id: p.id }); };
+A.planEdit = d => {
+  editId = d.id;
+  openSheet(() => {
+    const p = planById(editId); if (!p) return '';
+    return `${sheetHead('Plan bearbeiten')}
+      <input class="field mb" data-in="planName" value="${esc(p.name)}" placeholder="Name des Plans" autocomplete="off">
+      <div class="swatches mb">${COLORS.map(c => `<button class="sw ${p.color === c ? 'on' : ''}" style="--c:${c}" data-act="planColor" data-c="${c}" aria-label="Farbe"></button>`).join('')}</div>
+      <div class="card list" style="padding:2px 10px 2px 14px">${p.ex.map((id, i) => `<div class="li"><div class="t"><b>${esc(exName(id))}</b><span>${exById(id) ? exById(id).cfg.sets + ' × ' + exById(id).cfg.repMin + '–' + exById(id).cfg.repMax : ''}</span></div>
+        <button class="ic plain" data-act="planMove" data-i="${i}" data-v="-1" aria-label="Nach oben">${icon('up')}</button>
+        <button class="ic plain" data-act="planMove" data-i="${i}" data-v="1" aria-label="Nach unten">${icon('down')}</button>
+        <button class="ic plain" data-act="planRm" data-i="${i}" aria-label="Entfernen">${icon('x')}</button></div>`).join('') || '<div class="empty small">Noch keine Übungen</div>'}</div>
+      <button class="btn" data-act="planAddEx">${icon('plus')} Übung hinzufügen</button>
+      <button class="btn danger" data-act="planDel">${icon('trash')} Plan löschen</button>`;
+  }, { onClose: () => render() });
+};
+A.planName = v => { const p = planById(editId); if (p && v.trim()) { p.name = v.trim(); save(); } };
+A.planColor = d => { planById(editId).color = d.c; save(); refreshSheet(); };
+A.planMove = d => { const ex = planById(editId).ex, i = +d.i, j = i + +d.v; if (j < 0 || j >= ex.length) return; [ex[i], ex[j]] = [ex[j], ex[i]]; save(); refreshSheet(); };
+A.planRm = d => { planById(editId).ex.splice(+d.i, 1); save(); refreshSheet(); };
+A.planAddEx = () => openExPicker(id => { const p = planById(editId); if (!p.ex.includes(id)) p.ex.push(id); save(); refreshSheet(); });
+A.planDel = async () => {
+  const p = planById(editId);
+  if (await ask(`Plan „${p.name}“ löschen? Gespeicherte Trainings bleiben erhalten.`, 'Löschen', true)) {
+    S.plans = S.plans.filter(x => x.id !== p.id);
+    Object.keys(S.week).forEach(k => { if (S.week[k] === p.id) delete S.week[k]; });
+    Object.keys(S.overrides).forEach(k => { if (S.overrides[k] === p.id) delete S.overrides[k]; });
+    save(); closeSheet(); toast('Plan gelöscht');
+  }
+};

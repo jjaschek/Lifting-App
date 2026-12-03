@@ -1,0 +1,55 @@
+// Einstieg: Navigation, Ereignisse, Rendern
+import { $, icon } from './util.js';
+import { S } from './store.js';
+import { A, setRender, resetCharts, mountCharts, unlockAudio, closeSheet, toast } from './ui.js';
+import * as train from './views/train.js';
+import * as plan from './views/plan.js';
+import * as food from './views/food.js';
+import * as stats from './views/stats.js';
+import * as more from './views/more.js';
+
+const TABS = [['train', 'Training', 'dumbbell', train], ['plan', 'Plan', 'cal', plan], ['food', 'Ernährung', 'food', food], ['stats', 'Statistik', 'chart', stats], ['more', 'Mehr', 'dots', more]];
+let tab = S.active ? 'train' : (sessionStorage.getItem('lift.tab') || 'train');
+if (!TABS.some(t => t[0] === tab)) tab = 'train';
+
+$('nav').innerHTML = TABS.map(([k, l, ic]) => `<button data-tab="${k}">${icon(ic)}${l}</button>`).join('');
+
+function render() {
+  const t = TABS.find(x => x[0] === tab), mod = t[3];
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  $('#title').textContent = mod.title();
+  resetCharts();
+  $('#main').innerHTML = mod.view();
+  mountCharts($('#main'));
+  train.tick();
+}
+setRender(render);
+
+// ---- Ereignisse (Event-Delegation) ----
+document.addEventListener('click', e => {
+  unlockAudio();
+  if (e.target.id === 'modal') { closeSheet(); return; }
+  const t = e.target.closest('[data-act],[data-tab]'); if (!t) return;
+  if (t.dataset.tab) {
+    if (!document.getElementById('modal').hidden) return;
+    tab = t.dataset.tab; try { sessionStorage.setItem('lift.tab', tab); } catch (x) {}
+    render(); window.scrollTo(0, 0); return;
+  }
+  const fn = A[t.dataset.act];
+  if (fn) { e.preventDefault(); fn({ ...t.dataset }, t, e); }
+});
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.in; if (k && A[k]) A[k](e.target.value, e.target); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const k = e.target.dataset && e.target.dataset.enter;
+  if (k && A[k]) { e.preventDefault(); A[k]({}, e.target); }
+  else if (e.target.id === 'exQ') { const b = document.querySelector('#exList [data-act="exPick"], #exList [data-act="exNew"]'); b && b.click(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'importIn' && e.target.files[0]) { more.importFile(e.target.files[0]); e.target.value = ''; } });
+window.addEventListener('lift-save-failed', () => toast('Speichern fehlgeschlagen – bitte Backup exportieren'));
+let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+setInterval(train.tick, 250);
+
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

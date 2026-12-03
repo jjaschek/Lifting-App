@@ -1,7 +1,11 @@
-// Service Worker: macht die App offline-fähig.
-// Bei Updates die Versionsnummer erhöhen.
-const CACHE = 'lift-v1';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+// Service Worker: macht die App offline-fähig. Bei Updates die Versionsnummer erhöhen.
+const CACHE = 'lift-v2.0';
+const FILES = [
+  './', './index.html', './manifest.webmanifest', './css/app.css',
+  './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js',
+  './js/views/train.js', './js/views/plan.js', './js/views/food.js', './js/views/stats.js', './js/views/more.js',
+  './icon-180.png', './icon-192.png', './icon-512.png',
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
@@ -11,13 +15,14 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 });
-// Netzwerk zuerst (damit Updates ankommen), offline aus dem Cache
+// Nur eigene Dateien cachen (Lebensmittel-Datenbank immer frisch aus dem Netz).
+// Netzwerk zuerst, damit Updates ankommen; ohne Internet aus dem Cache.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request).then(r => {
-      const copy = r.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
       return r;
     }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
   );

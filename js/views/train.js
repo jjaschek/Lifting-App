@@ -1,0 +1,183 @@
+// Tab „Training“: heutiger Plan, laufendes Training, letzte Einheiten
+import { esc, fk, fs, num, uid, dk, dur, longDate, addDays, monday, WD, icon, mmss } from '../util.js';
+import { S, save, exById, exName, planById, planFor, workoutsOn, sortedW, lastSets, suggestion, work, volume, workSetCount } from '../store.js';
+import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
+import { openExPicker, openExCfg } from '../exsheets.js';
+
+let showAll = false;
+export const title = () => S.active ? 'Training läuft' : 'Training';
+
+export function view() {
+  return S.active ? activeView() : idleView();
+}
+
+// ---------- Ruhezustand ----------
+function idleView() {
+  const today = dk(), plan = planFor(today), done = workoutsOn(today);
+  const mon = monday(new Date());
+  const strip = WD.map((w, i) => {
+    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0;
+    const col = did ? (planById(workoutsOn(k)[0].planId)?.color || '#a3e635') : (p?.color || '');
+    return `<button class="${k === today ? 'today' : ''}" data-tab="plan">${w}<span class="mark ${did ? 'done' : p ? '' : 'none'}" style="--pc:${col || 'transparent'}">${did ? icon('check') : ''}</span></button>`;
+  }).join('');
+  const ws = sortedW(), list = showAll ? ws : ws.slice(0, 4);
+  const pc = plan?.color || '#a3e635';
+  return `<div class="hero" style="--pc:${pc}">
+      <div class="hero-d">${longDate(new Date())}</div>
+      <div class="hero-t">${done.length ? 'Erledigt' : plan ? esc(plan.name) : 'Ruhetag'}</div>
+      <div class="hero-s">${done.length ? `${done.length} Training heute · ${workSetCount(done[0])} Sätze · ${fk(Math.round(volume(done[0])))} kg Volumen`
+        : plan ? `${plan.ex.length} Übungen · ${esc(plan.ex.slice(0, 3).map(exName).join(', '))}${plan.ex.length > 3 ? ' …' : ''}`
+        : 'Für heute ist nichts geplant. Genieß die Pause oder starte ein Training.'}</div>
+      ${plan && !done.length ? `<button class="btn primary" data-act="startPlan" data-id="${plan.id}">${icon('dumbbell')} ${esc(plan.name)} starten</button>` : ''}
+      <button class="btn ghost" style="margin:0" data-act="chooseStart">${plan && !done.length ? 'Anderes Training' : 'Training starten'}</button>
+    </div>
+    <div class="strip">${strip}</div>
+    <div class="sec">Letzte Trainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
+    ${list.length ? list.map(histCard).join('') : '<div class="card empty">Noch keine Trainings gespeichert.</div>'}`;
+}
+function histCard(w) {
+  const p = planById(w.planId), d = new Date(w.start);
+  return `<details class="card"><summary class="row">
+      <span class="dot" style="--pc:${p?.color || '#5d6575'}"></span>
+      <div class="grow"><b>${esc(p?.name || 'Training')}</b> <span class="mute small">· ${longDate(d)}</span>
+      <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg</div></div></summary>
+    <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}</b><span>${work(e.sets).map(s => fk(s.kg) + ' × ' + s.reps).join(' · ')}</span></div></div>`).join('')}</div>
+    <button class="btn danger sm mt" data-act="delW" data-id="${w.id}">${icon('trash')} Training löschen</button></details>`;
+}
+A.toggleAll = () => { showAll = !showAll; render(); };
+A.delW = async d => { if (await ask('Dieses Training löschen?', 'Löschen', true)) { S.workouts = S.workouts.filter(w => w.id !== d.id); save(); render(); } };
+
+// ---------- Training starten ----------
+const WARM = { 1: [[.6, 8]], 2: [[.5, 10], [.75, 5]], 3: [[.4, 10], [.6, 6], [.8, 3]], 4: [[.4, 10], [.55, 8], [.7, 5], [.85, 2]], 5: [[.4, 10], [.5, 8], [.6, 6], [.75, 4], [.85, 2]] };
+const roundTo = (v, step) => Math.max(0, Math.round(v / step) * step);
+function makeEntry(exId) {
+  const e = exById(exId), c = e.cfg, last = lastSets(exId), sug = suggestion(exId);
+  const K = sug?.kg ?? (last ? Math.max(...last.map(s => s.kg)) : c.kg);
+  const warm = (WARM[c.warm] || []).map(([p, r]) => ({ kg: K ? fs(roundTo(K * p, c.step)) : '', reps: String(r), done: false, w: true, p }));
+  const sets = Array.from({ length: c.sets }, () => ({ kg: '', reps: '', done: false }));
+  return { exId, sets: warm.concat(sets) };
+}
+function start(planId, exIds) {
+  S.active = { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map(makeEntry) };
+  save(); render(); window.scrollTo(0, 0);
+}
+A.startPlan = d => { const p = planById(d.id); if (p) start(p.id, p.ex.filter(id => exById(id) && !exById(id).hidden)); };
+A.chooseStart = () => openSheet(() => `${sheetHead('Training starten')}
+  <div class="card list" style="padding:4px 14px">${S.plans.map(p => `<button class="li" data-act="startPick" data-id="${p.id}"><span class="dot" style="--pc:${p.color}"></span><div class="t"><b>${esc(p.name)}</b><span>${p.ex.length} Übungen</span></div>${icon('chevR')}</button>`).join('')}
+  <button class="li" data-act="startPick" data-id=""><span class="dot"></span><div class="t"><b>Freies Training</b><span>Übungen selbst hinzufügen</span></div>${icon('chevR')}</button></div>`);
+A.startPick = d => { closeSheet(); if (d.id) A.startPlan(d); else start(null, []); };
+
+// ---------- Laufendes Training ----------
+function placeholder(en, wj) {
+  const c = exById(en.exId)?.cfg || {}, sug = suggestion(en.exId), last = lastSets(en.exId);
+  if (sug?.up) return { kg: sug.kg, reps: c.repMin };
+  if (last) { const s = last[Math.min(wj, last.length - 1)]; return { kg: s.kg, reps: s.reps }; }
+  const prev = work(en.sets).slice(0, wj).reverse().find(x => x.kg !== '' && x.reps !== '');
+  if (prev) return { kg: num(prev.kg), reps: parseInt(prev.reps, 10) };
+  return { kg: c.kg, reps: c.repMin };
+}
+/** Aufwärm-Platzhalter: Anteil vom ersten Arbeitssatz (eingetragen oder vorgeschlagen) */
+function warmPh(en, s) {
+  const c = exById(en.exId)?.cfg || { step: 2.5 };
+  const first = work(en.sets)[0]; if (!first || !s.p) return null;
+  const K = first.kg !== '' ? num(first.kg) : placeholder(en, 0).kg;
+  return K ? roundTo(K * s.p, c.step) : null;
+}
+function activeView() {
+  const a = S.active, p = planById(a.planId);
+  const done = a.entries.reduce((n, e) => n + work(e.sets).filter(s => s.done).length, 0);
+  const total = a.entries.reduce((n, e) => n + work(e.sets).length, 0);
+  return `<div class="livebar"><div><div class="mute small" style="font-weight:650">${esc(p?.name || 'Freies Training')} · läuft seit</div><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div></div>
+      <div class="right"><div style="font-size:22px;font-weight:800">${done}/${total}</div><div class="mute tiny" style="font-weight:650">Arbeitssätze</div></div></div>
+    ${a.entries.length ? a.entries.map(exCard).join('') : '<div class="card empty">Füge deine erste Übung hinzu.</div>'}
+    <button class="btn" data-act="addEx">${icon('plus')} Übung hinzufügen</button>
+    <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
+    <button class="btn danger" data-act="discard">Training verwerfen</button>`;
+}
+function exCard(en, i) {
+  const e = exById(en.exId) || { name: 'Gelöschte Übung', group: '', cfg: { sets: 0, repMin: 0, repMax: 0 } }, c = e.cfg;
+  const last = lastSets(en.exId), sug = suggestion(en.exId);
+  let wi = 0, wj = 0;
+  const rows = en.sets.map((s, si) => {
+    const isW = !!s.w, lab = isW ? 'A' + (++wi) : String(++wj), ph = isW ? { kg: warmPh(en, s), reps: null } : placeholder(en, wj - 1);
+    const cell = f => { const has = s[f] !== '' && s[f] != null; return `<button class="cell ${has ? '' : 'ph'}" data-act="editSet" data-ei="${i}" data-si="${si}" data-f="${f}">${has ? esc(s[f]) : ph[f] != null ? fk(ph[f]) : '–'}</button>`; };
+    return `<div class="set ${isW ? 'w' : ''} ${s.done ? 'done' : ''}"><span class="sn">${lab}</span>${cell('kg')}${cell('reps')}<button class="chk" data-act="done" data-ei="${i}" data-si="${si}" aria-label="Satz erledigt">${icon('check')}</button></div>`;
+  }).join('');
+  return `<div class="card">
+    <div class="ex-h"><div class="grow"><div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}</div></div>
+      <button class="ic" data-act="exCfg" data-id="${en.exId}" aria-label="Einstellungen">${icon('gear')}</button>
+      <button class="ic" data-act="rmEx" data-ei="${i}" aria-label="Entfernen">${icon('x')}</button></div>
+    ${sug?.up ? `<div class="pill up mb">${icon('up')} Ziel erreicht – heute ${fk(sug.kg)} kg probieren</div>`
+      : `<div class="hint">${last ? 'Letztes Mal: ' + last.map(s => fk(s.kg) + ' × ' + s.reps).join(' · ') : 'Erstes Mal – viel Erfolg!'}</div>`}
+    <div class="set head"><span>Satz</span><span>kg</span><span>Wdh</span><span></span></div>
+    ${rows}
+    <div class="grid2" style="margin-top:4px"><button class="btn sm" data-act="addSet" data-ei="${i}">${icon('plus')} Satz</button><button class="btn sm" data-act="rmSet" data-ei="${i}">Satz entfernen</button></div>
+  </div>`;
+}
+A.exCfg = d => openExCfg(d.id);
+A.addEx = () => openExPicker(id => { S.active.entries.push(makeEntry(id)); save(); render(); setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60); });
+A.rmEx = async d => {
+  const en = S.active.entries[+d.ei];
+  if (en.sets.some(s => s.done) && !(await ask(`${exName(en.exId)} mit erledigten Sätzen entfernen?`, 'Entfernen', true))) return;
+  S.active.entries.splice(+d.ei, 1); save(); render();
+};
+A.addSet = d => { const sets = S.active.entries[+d.ei].sets, p = sets[sets.length - 1]; sets.push({ kg: p && !p.w ? p.kg : '', reps: p && !p.w ? p.reps : '', done: false }); save(); render(); };
+A.rmSet = d => { const sets = S.active.entries[+d.ei].sets; if (sets.length > 1) { sets.pop(); save(); render(); } };
+A.editSet = d => {
+  const en = S.active.entries[+d.ei], s = en.sets[+d.si], c = exById(en.exId)?.cfg || { step: 2.5 };
+  const wj = en.sets.slice(0, +d.si).filter(x => !x.w).length, ph = s.w ? { kg: warmPh(en, s) } : placeholder(en, wj);
+  const isKg = d.f === 'kg', cur = s[d.f] !== '' ? s[d.f] : (ph[d.f] ?? '');
+  numpad({
+    title: `${exName(en.exId)} · ${s.w ? 'Aufwärmsatz' : 'Satz ' + (wj + 1)} · ${isKg ? 'Gewicht' : 'Wiederholungen'}`,
+    value: cur, unit: isKg ? 'kg' : 'Wdh', dec: isKg, steps: isKg ? [-c.step, c.step] : [-1, 1],
+    onOk: v => { s[d.f] = v == null ? '' : fs(v); save(); render(); },
+  });
+};
+A.done = d => {
+  const en = S.active.entries[+d.ei], s = en.sets[+d.si];
+  if (s.done) { s.done = false; save(); render(); return; }
+  if (s.w && s.kg === '') { const k = warmPh(en, s); if (k != null) s.kg = fs(k); }
+  if (!s.w) {
+    const wj = en.sets.slice(0, +d.si).filter(x => !x.w).length, ph = placeholder(en, wj);
+    const prev = en.sets.slice(0, +d.si).reverse().find(x => !x.w);
+    if (s.kg === '') s.kg = ph.kg != null ? fs(ph.kg) : prev ? prev.kg : '';
+    if (s.reps === '') s.reps = ph.reps != null ? String(ph.reps) : prev ? prev.reps : '';
+  }
+  if (!(num(s.kg) >= 0) || !(parseInt(s.reps, 10) > 0)) { toast('Bitte Gewicht und Wiederholungen eintragen'); return; }
+  s.done = true; save(); render();
+  const c = exById(en.exId)?.cfg;
+  startRest(s.w ? 45 : (c?.rest || S.settings.rest));
+};
+A.finish = async () => {
+  const a = S.active;
+  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...(s.w ? { w: true } : {}) })) })).filter(e => work(e.sets).length);
+  if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
+  const open = a.entries.some(e => e.sets.some(s => !s.done));
+  if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;
+  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries });
+  S.active = null; stopRest(); save(); render(); window.scrollTo(0, 0);
+  toast('Training gespeichert 💪');
+};
+A.discard = async () => { if (await ask('Training wirklich verwerfen? Alle Einträge gehen verloren.', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } };
+
+// ---------- Pausentimer ----------
+let restEnd = 0, restLen = 90, beeped = false;
+export function startRest(sec) { restLen = sec; restEnd = Date.now() + sec * 1000; beeped = false; tick(); }
+export function stopRest() { restEnd = 0; tick(); }
+A.restMinus = () => { restEnd = Math.max(Date.now() + 1000, restEnd - 15000); tick(); };
+A.restPlus = () => { restEnd += 15000; restLen += 15; beeped = false; tick(); };
+A.restStop = () => stopRest();
+export function tick() {
+  const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = dur(Date.now() - S.active.start);
+  const r = document.getElementById('rest'); if (!r) return;
+  if (!restEnd) { r.hidden = true; return; }
+  r.hidden = false;
+  const left = Math.ceil((restEnd - Date.now()) / 1000);
+  document.getElementById('restProg').style.width = Math.max(0, Math.min(100, (1 - left / restLen) * 100)) + '%';
+  if (left > 0) { document.getElementById('restTxt').textContent = 'Pause ' + mmss(left); r.classList.remove('over'); }
+  else {
+    document.getElementById('restTxt').textContent = 'Pause vorbei – los geht’s!'; r.classList.add('over');
+    if (!beeped) { beeped = true; beep(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+    if (left < -30) stopRest();
+  }
+}
