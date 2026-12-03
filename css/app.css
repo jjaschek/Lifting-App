@@ -218,3 +218,11 @@ details summary::-webkit-details-marker{display:none}
 .strip .cdot{width:5px;height:5px;border-radius:50%;margin-top:-2px}
 .day .cd{position:absolute;top:6px;left:6px;width:7px;height:7px;border-radius:50%;background:#f472b6}
 .updbar{position:fixed;left:12px;right:12px;top:calc(var(--safeT) + 10px);z-index:45;max-width:656px;margin:0 auto;border:0;border-radius:14px;padding:13px 16px;background:var(--acc);color:var(--accink);font-weight:700;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.supps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.supp{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:11px 4px 10px;font-size:13px;font-weight:650;color:var(--mute)}
+.supp .box{width:24px;height:24px;border-radius:8px;border:2px solid var(--card3);display:grid;place-items:center}
+.supp .box svg{width:15px;height:15px}
+.supp .sl{text-align:center;line-height:1.15}
+.supp .sl small{display:block;font-size:10.5px;font-weight:600;color:var(--dim);margin-top:2px}
+.supp.on{color:var(--text);border-color:rgba(167,139,250,.45);background:linear-gradient(180deg,rgba(167,139,250,.16),var(--card))}
+.supp.on .box{background:#a78bfa;border-color:#a78bfa;color:#160d2b}

@@ -68,7 +68,8 @@ function normalize(d) {
   }
   d.exercises.forEach(e => { e.cfg = Object.assign({}, DEF_CFG, e.cfg); if (!GROUPS.includes(e.group)) e.group = 'Sonstige'; });
   d.plans = d.plans || []; d.week = d.week || {}; d.overrides = d.overrides || {};
-  d.food = Object.assign({ log: {}, foods: {}, recent: [], fav: [] }, d.food);
+  d.food = Object.assign({ log: {}, foods: {}, recent: [], fav: [], supp: {} }, d.food);
+  d.food.supp = d.food.supp || {};
   d.goals = Object.assign({ kcal: 2000, p: 140, c: 220, f: 70, fib: 30 }, d.goals);
   // Ernährungs-Modi (ab v2.5): eigene Ziele je Modus, Verlauf welcher Modus ab wann galt
   if (!d.goalModes) { d.goalModes = { cut: { ...d.goals }, maintain: { ...d.goals }, bulk: { ...d.goals } }; }
@@ -133,6 +134,17 @@ export function sumN(entries) {
   entries.forEach(e => NK.forEach(k => t[k] += (e.n && e.n[k]) || 0));
   return t;
 }
+// Supplemente: pro Tag abhakbar; kcal werden zu den gegessenen Kalorien addiert
+export const SUPPS = [
+  { id: 'creatine', label: 'Kreatin', kcal: 0 },
+  { id: 'omega3', label: 'Omega-3', kcal: 25 },
+  { id: 'magnesium', label: 'Magnesium', kcal: 0 },
+  { id: 'zinc', label: 'Zink', kcal: 0 },
+];
+export const suppOn = key => S.food.supp[key] || {};
+export const suppKcal = key => SUPPS.reduce((a, x) => a + (suppOn(key)[x.id] ? x.kcal : 0), 0);
+/** Tagessumme: Mahlzeiten + Supplemente */
+export function dayTotals(key) { const t = sumN(dayEntries(key)); t.kcal += suppKcal(key); return t; }
 /** Nährwerte pro 100 g auf eine Menge umrechnen (fehlende Werte zählen als 0) */
 export function scaleN(n100, g) { const o = {}; NK.forEach(k => o[k] = ((n100 && n100[k]) || 0) * g / 100); return o; }
 

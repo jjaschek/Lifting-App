@@ -1,6 +1,6 @@
 // Tab „Ernährung“: Kalorien, Makros, Mahlzeiten, Suche & Barcode-Scanner
 import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2 } from '../util.js';
-import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom } from '../store.js';
+import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
@@ -14,7 +14,7 @@ export const title = () => 'Ernährung';
 const bar = (v, goal, color) => `<div class="bar"><i style="width:${Math.min(100, goal ? v / goal * 100 : 0).toFixed(1)}%;background:${color}"></i></div>`;
 
 export function view() {
-  const es = dayEntries(day), t = sumN(es), g = goalsFor(day), isToday = day === dk(), mode = modeOn(day);
+  const es = dayEntries(day), t = dayTotals(day), g = goalsFor(day), isToday = day === dk(), mode = modeOn(day);
   const left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0, burn = burnedOn(day);
   const kP = t.p * 4, kC = t.c * 4, kF = t.f * 9, kT = kP + kC + kF;
   const pct = v => kT ? Math.round(v / kT * 100) : 0;
@@ -36,6 +36,8 @@ export function view() {
       </div>
     </div>
 
+    <div class="supps">${SUPPS.map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}">
+      <span class="box">${on ? icon('check') : ''}</span><span class="sl">${x.label}${x.kcal ? `<small>+${x.kcal} kcal</small>` : ''}</span></button>`; }).join('')}</div>
     ${burn.total ? `<div class="mute tiny" style="margin:-4px 4px 12px">Verbrannt durch Sport (geschätzt): Kraft ≈ ${fk(burn.strength, 0)} · Cardio ≈ ${fk(burn.cardio, 0)} kcal – wird nicht von deinem Ziel abgezogen.</div>` : ''}
     <div class="grid2 mb">
       <div class="macro"><div class="mh"><span>Protein</span><span>${goalPct(t.p, g.p)}</span></div><div class="mv">${fk(Math.round(t.p), 0)} <small>/ ${fk(g.p, 0)} g</small></div>${bar(t.p, g.p, 'var(--prot)')}</div>
@@ -62,6 +64,12 @@ A.modeSet = async d => {
   setModeFrom(dk(), d.v); render();
   const g = S.goalModes[d.v];
   toast(`${MODES[d.v].label}: ${fk(g.kcal, 0)} kcal · ${fk(g.p, 0)} g Protein`);
+};
+A.suppToggle = d => {
+  const m = S.food.supp[day] = S.food.supp[day] || {};
+  m[d.id] = !m[d.id]; if (!m[d.id]) delete m[d.id];
+  if (!Object.keys(m).length) delete S.food.supp[day];
+  save(); render();
 };
 A.fday = d => { const nd = addDays(fromKey(day), +d.v); if (dk(nd) <= dk()) { day = dk(nd); render(); } };
 A.copyDay = () => {
