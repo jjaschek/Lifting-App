@@ -134,17 +134,21 @@ export function sumN(entries) {
   entries.forEach(e => NK.forEach(k => t[k] += (e.n && e.n[k]) || 0));
   return t;
 }
-// Supplemente: pro Tag abhakbar; kcal werden zu den gegessenen Kalorien addiert
+// Supplemente: pro Tag abhakbar; ihre Nährwerte werden zur Tagessumme addiert
+// Omega-3: 25 kcal ≈ 2,8 g Fett (9 kcal/g), vollständig ungesättigt
 export const SUPPS = [
-  { id: 'creatine', label: 'Kreatin', kcal: 0 },
-  { id: 'omega3', label: 'Omega-3', kcal: 25 },
-  { id: 'magnesium', label: 'Magnesium', kcal: 0 },
-  { id: 'zinc', label: 'Zink', kcal: 0 },
+  { id: 'creatine', label: 'Kreatin', n: {} },
+  { id: 'omega3', label: 'Omega-3', n: { kcal: 25, f: 25 / 9, good: 25 / 9 } },
+  { id: 'magnesium', label: 'Magnesium', n: {} },
+  { id: 'zinc', label: 'Zink', n: {} },
 ];
 export const suppOn = key => S.food.supp[key] || {};
-export const suppKcal = key => SUPPS.reduce((a, x) => a + (suppOn(key)[x.id] ? x.kcal : 0), 0);
-/** Tagessumme: Mahlzeiten + Supplemente */
-export function dayTotals(key) { const t = sumN(dayEntries(key)); t.kcal += suppKcal(key); return t; }
+/** Tagessumme: Mahlzeiten + abgehakte Supplemente */
+export function dayTotals(key) {
+  const t = sumN(dayEntries(key)), on = suppOn(key);
+  for (const x of SUPPS) if (on[x.id]) for (const k in x.n) t[k] += x.n[k];
+  return t;
+}
 /** Nährwerte pro 100 g auf eine Menge umrechnen (fehlende Werte zählen als 0) */
 export function scaleN(n100, g) { const o = {}; NK.forEach(k => o[k] = ((n100 && n100[k]) || 0) * g / 100); return o; }
 

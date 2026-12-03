@@ -37,7 +37,7 @@ export function view() {
     </div>
 
     <div class="supps">${SUPPS.map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}">
-      <span class="box">${on ? icon('check') : ''}</span><span class="sl">${x.label}${x.kcal ? `<small>+${x.kcal} kcal</small>` : ''}</span></button>`; }).join('')}</div>
+      <span class="box">${on ? icon('check') : ''}</span><span class="sl">${x.label}${x.n.kcal ? `<small>+${x.n.kcal} kcal · ${fk(x.n.f, 1)} g Fett</small>` : ''}</span></button>`; }).join('')}</div>
     ${burn.total ? `<div class="mute tiny" style="margin:-4px 4px 12px">Verbrannt durch Sport (geschätzt): Kraft ≈ ${fk(burn.strength, 0)} · Cardio ≈ ${fk(burn.cardio, 0)} kcal – wird nicht von deinem Ziel abgezogen.</div>` : ''}
     <div class="grid2 mb">
       <div class="macro"><div class="mh"><span>Protein</span><span>${goalPct(t.p, g.p)}</span></div><div class="mv">${fk(Math.round(t.p), 0)} <small>/ ${fk(g.p, 0)} g</small></div>${bar(t.p, g.p, 'var(--prot)')}</div>
