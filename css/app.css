@@ -286,3 +286,34 @@ details summary::-webkit-details-marker{display:none}
 @keyframes dropin{from{transform:translateY(-120%);opacity:0}}
 @keyframes dropout{to{transform:translateY(-120%);opacity:0}}
 .ach .xpbar{width:80%}
+
+/* ---- Muskelkarte ---- */
+.mmap{display:block;margin:0 auto;overflow:visible}
+.mm .mo{transform-box:fill-box;transform-origin:center;animation:mmIn .7s cubic-bezier(.2,.8,.2,1) both,mmPulse 2.8s ease-in-out infinite;animation-delay:var(--d,0s),calc(var(--d,0s) + .8s)}
+@keyframes mmIn{from{opacity:0;transform:scale(.4)}}
+@keyframes mmPulse{50%{opacity:.62}}
+@media (prefers-reduced-motion:reduce){.mm .mo{animation:none}}
+.mapbox{background:#10131a;border-radius:18px;padding:12px 6px 6px;margin-bottom:12px;display:grid;place-items:center}
+.mbars{display:flex;flex-direction:column;gap:7px}
+.mbar{display:grid;grid-template-columns:118px 1fr 34px;align-items:center;gap:8px;font-size:13px}
+.mbar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbar i{position:relative;height:9px;border-radius:5px;background:var(--card3);overflow:hidden}
+.mbar i b{position:absolute;left:0;top:0;bottom:0;border-radius:5px;animation:mbGrow .8s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
+.mbar i u{position:absolute;top:0;bottom:0;border-left:1.5px solid rgba(255,255,255,.55);border-right:1.5px solid rgba(255,255,255,.55);background:rgba(255,255,255,.06)}
+.mbar em{font-style:normal;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+@keyframes mbGrow{from{transform:scaleX(0)}}
+.mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.mchips span{font-size:12px;padding:4px 9px;border-radius:999px;background:var(--card3);color:var(--mute)}
+.mchips span.p{background:rgba(255,77,94,.2);color:#ff8c97;font-weight:700}
+.mchips span.s{background:rgba(255,77,94,.08);color:#ff9aa3}
+.mleg{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--mute);margin-top:4px}
+.mleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:#ff4d5e}
+.pcov{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border-radius:14px;background:#10131a;width:100%;border:0;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.pcov .t{flex:1;min-width:0}.pcov .t b{display:block;font-size:14px}.pcov .t span{font-size:12px;color:var(--mute)}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mgrid button{border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:12px;padding:10px;font:inherit;font-size:13px;text-align:left;display:flex;flex-direction:column;gap:2px}
+.mgrid button small{color:var(--dim);font-size:11px}
+.mgrid button.p{background:rgba(255,77,94,.22);border-color:rgba(255,77,94,.6)}.mgrid button.p small{color:#ff8c97}
+.mgrid button.s{background:rgba(255,77,94,.08);border-color:rgba(255,77,94,.3)}.mgrid button.s small{color:#ff9aa3}
+.pcov>svg.mmap{flex:none;margin:0}
+.pcov>svg:not(.mmap){width:18px;height:18px;flex:none;color:var(--dim)}

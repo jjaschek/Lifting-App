@@ -1,4 +1,5 @@
 // Tab „Statistik“: Training, Körper, Ernährung
+import { bodyMap, toVals, doneCoverage, coveredCount, muscleBars, MKEYS } from '../muscles.js';
 import { esc, fk, dk, fromKey, addDays, monday, shortDate, isoWeek, icon } from '../util.js';
 import { S, save, exById, exName, planById, sortedW, work, volume, workSetCount, e1rm, dayEntries, sumN, GROUPS, goalsFor, modeOn, MODES, dayTotals, SUPPS, suppOn } from '../store.js';
 import { A, render, chart, ask } from '../ui.js';
@@ -49,7 +50,9 @@ function training() {
       <div class="kpi"><span>Verbrauch · 7 T</span><b>≈ ${fk(wk.reduce((a, w) => a + workoutKcal(w), 0), 0)} <small>kcal</small></b></div></div>
     <div class="card"><h3>Wochenvolumen (kg)</h3>${chart('wv', w => bars(weeks.map(x => Math.round(x.v)), weeks.map(x => 'KW' + isoWeek(x.a)), { w, color: '#a3e635', fmt: v => fk(v / 1000, 1) + ' t' }))}</div>
     <div class="card"><h3>Trainingstage · letzte 16 Wochen</h3>${chart('hm', w => heat(cols, { w }))}<div class="mute tiny mt">Je heller, desto mehr Arbeitssätze an dem Tag.</div></div>
-    <div class="card"><h3>Arbeitssätze pro Muskelgruppe · 7 Tage</h3>${hbars(GROUPS.filter(g => per[g] || ['Brust', 'Rücken', 'Schultern', 'Bizeps', 'Trizeps', 'Beine'].includes(g)).map(g => ({ label: g, v: per[g], color: GCOL[g] })))}</div>
+    ${(c => `<div class="card"><h3>Trainierte Muskeln · letzte 7 Tage</h3><div class="mapbox">${bodyMap(toVals(c, 14), { h: 200 })}</div>
+      <div class="row between mb"><b>${coveredCount(c)} von ${MKEYS.length} Muskelgruppen</b><span class="mute small">erledigte Arbeitssätze</span></div>
+      ${muscleBars(c, { ref: 20, unit: 'Sätze in den letzten 7 Tagen', target: [10, 20] })}</div>`)(doneCoverage(7))}
     <div class="sec">Übungsfortschritt</div>
     <div class="chips mb" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px">${used.map(id => `<button class="chip ${id === exSel ? 'on' : ''}" style="flex:none" data-act="statEx" data-id="${id}">${esc(exName(id))}</button>`).join('')}</div>
     <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">

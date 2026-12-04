@@ -4,6 +4,7 @@ import { S, save, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS 
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
 import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
 import { cardioOn } from './cardio.js';
+import { bodyMap, toVals, planCoverage, weekCoverage, coveredCount, muscleBars, MKEYS } from '../muscles.js';
 
 let off = 0;
 export const title = () => 'Plan';
@@ -30,13 +31,33 @@ export function view() {
     ${S.plans.map(p => `<div class="card plan" style="--pc:${p.color}"><div class="pbar"></div><div class="grow">
         <div class="row between"><div><b style="font-size:17px">${esc(p.name)}</b><div class="mute small">${p.ex.length} Übungen · ${WD.filter((_, i) => S.week[i] === p.id).join(', ') || 'keinem Wochentag zugeordnet'}</div></div>
         <button class="ic" data-act="planEdit" data-id="${p.id}" aria-label="Bearbeiten">${icon('edit')}</button></div>
-        <div class="exchips">${p.ex.map(id => `<span>${esc(exName(id))}</span>`).join('')}</div></div></div>`).join('') || '<div class="card empty">Noch keine Pläne</div>'}
+        <div class="exchips">${p.ex.map(id => `<span>${esc(exName(id))}</span>`).join('')}</div>
+        ${p.ex.length ? (c => `<button class="pcov" data-act="planCov" data-id="${p.id}">${bodyMap(toVals(c, 6), { h: 64, labels: false })}<div class="t"><b>${coveredCount(c)} von ${MKEYS.length} Muskelgruppen</b><span>Abdeckung ansehen</span></div>${icon('chevR')}</button>`)(planCoverage(p)) : ''}</div></div>`).join('') || '<div class="card empty">Noch keine Pläne</div>'}
 
+    ${weekCard()}
     <div class="sec">Übungen <button data-act="exAddList">+ Neue Übung</button></div>
     <input class="field mb" data-in="planExQ" placeholder="Übung suchen…" autocomplete="off" value="${esc(exQ)}">
     <div id="planExList">${exListHtml()}</div>`;
 }
 let exQ = '';
+const WEEK_TARGET = [10, 20];
+function weekCard() {
+  const c = weekCoverage(), n = Object.keys(c).length;
+  if (!n) return '';
+  const ok = MKEYS.filter(k => c[k] >= WEEK_TARGET[0]).length;
+  return `<div class="sec">Muskelabdeckung pro Woche</div><div class="card">
+    <div class="mapbox">${bodyMap(toVals(c, 14), { h: 200 })}</div>
+    <div class="row between mb"><b>${coveredCount(c)} von ${MKEYS.length} Muskelgruppen trainiert</b><span class="mute small">${ok} im Richtwert</span></div>
+    ${muscleBars(c, { ref: 20, unit: 'Sätze pro Woche (laut Wochenplan)', target: WEEK_TARGET })}
+    <div class="mute tiny mt">Richtwert für Muskelaufbau: etwa 10–20 Sätze pro Muskelgruppe und Woche. Gezählt werden die Arbeitssätze der Pläne, die deinen Wochentagen zugeordnet sind.</div></div>`;
+}
+function planCovHtml(p) {
+  const c = planCoverage(p);
+  return `<div class="mapbox">${bodyMap(toVals(c, 6), { h: 190 })}</div>
+    <div class="row between mb"><b>${coveredCount(c)} von ${MKEYS.length} Muskelgruppen</b><span class="mute small">pro Einheit</span></div>
+    ${muscleBars(c, { ref: 8, unit: 'Sätze pro Training' })}`;
+}
+A.planCov = d => openSheet(() => { const p = planById(d.id); return p ? `${sheetHead('Abdeckung: ' + esc(p.name))}${planCovHtml(p)}` : ''; });
 function exListHtml() {
   const q = exQ.trim().toLowerCase();
   const h = GROUPS.map(g => {
@@ -89,6 +110,7 @@ A.planEdit = d => {
         <button class="ic plain" data-act="planMove" data-i="${i}" data-v="1" aria-label="Nach unten">${icon('down')}</button>
         <button class="ic plain" data-act="planRm" data-i="${i}" aria-label="Entfernen">${icon('x')}</button></div>`).join('') || '<div class="empty small">Noch keine Übungen</div>'}</div>
       <button class="btn" data-act="planAddEx">${icon('plus')} Übung hinzufügen</button>
+      ${p.ex.length ? `<div class="card mt"><h3>Abgedeckte Muskeln</h3>${planCovHtml(p)}</div>` : ''}
       <button class="btn danger" data-act="planDel">${icon('trash')} Plan löschen</button>`;
   }, { onClose: () => render() });
 };
