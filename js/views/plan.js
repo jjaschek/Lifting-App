@@ -33,13 +33,21 @@ export function view() {
         <div class="exchips">${p.ex.map(id => `<span>${esc(exName(id))}</span>`).join('')}</div></div></div>`).join('') || '<div class="card empty">Noch keine Pläne</div>'}
 
     <div class="sec">Übungen <button data-act="exAddList">+ Neue Übung</button></div>
-    ${GROUPS.map(g => {
-      const list = S.exercises.filter(e => !e.hidden && e.group === g).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-      if (!list.length) return '';
-      return `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${g}</div><div class="card list" style="padding:2px 14px">${list.map(e =>
-        `<button class="li" data-act="exCfgList" data-id="${e.id}">${exVisual(e, 46)}<div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} Wdh${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
-    }).join('')}`;
+    <input class="field mb" data-in="planExQ" placeholder="Übung suchen…" autocomplete="off" value="${esc(exQ)}">
+    <div id="planExList">${exListHtml()}</div>`;
 }
+let exQ = '';
+function exListHtml() {
+  const q = exQ.trim().toLowerCase();
+  const h = GROUPS.map(g => {
+      const list = S.exercises.filter(e => !e.hidden && e.group === g && (!q || e.name.toLowerCase().includes(q) || g.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      if (!list.length) return '';
+      return `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${g} · ${list.length}</div><div class="card list" style="padding:2px 14px">${list.map(e =>
+        `<button class="li" data-act="exCfgList" data-id="${e.id}">${exVisual(e, 46)}<div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} ${/plank|seitstütz/i.test(e.name) ? 'Sek.' : 'Wdh'}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : e.cfg.kg === 0 ? ' · Körpergewicht' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
+    }).join('');
+  return h || '<div class="card empty">Keine Übung gefunden</div>';
+}
+A.planExQ = v => { exQ = v; const l = document.getElementById('planExList'); if (l) l.innerHTML = exListHtml(); };
 A.wk = d => { off = +d.v === 0 ? 0 : off + +d.v; render(); };
 A.exCfgList = d => openExCfg(d.id);
 A.exAddList = () => openExPicker(id => openExCfg(id), 'Übung suchen oder anlegen');

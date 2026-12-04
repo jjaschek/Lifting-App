@@ -29,10 +29,122 @@ const EX = [
   ['Beinpresse schräg', 'Beine', 2, 8, 12, 5],
   ['Calf Press', 'Beine', 1, 10, 15, 5],
   ['Bankdrücken', 'Brust', 2, 6, 10, 2.5],
-  ['Crunches', 'Core', 0, 15, 25, 2.5],
+  ['Crunches', 'Core', 0, 15, 25, 2.5, 1],
+  // Übungsbibliothek (v2.18) – [Name, Gruppe, Aufwärmsätze, Wdh min, Wdh max, Steigerung, Körpergewicht]
+  ['Kurzhantel-Bankdrücken', 'Brust', 2, 6, 10, 2],
+  ['Schrägbankdrücken (Langhantel)', 'Brust', 2, 6, 10, 2.5],
+  ['Negativbankdrücken', 'Brust', 1, 6, 10, 2.5],
+  ['Butterfly (Maschine)', 'Brust', 0, 10, 15, 2.5],
+  ['Kurzhantel-Flys', 'Brust', 0, 10, 15, 2],
+  ['Liegestütze', 'Brust', 0, 10, 20, 2.5, 1],
+  ['Dips', 'Brust', 0, 6, 12, 2.5, 1],
+  ['Klimmzüge', 'Rücken', 0, 5, 10, 2.5, 1],
+  ['Chin-ups', 'Rücken', 0, 5, 10, 2.5, 1],
+  ['Latzug eng', 'Rücken', 1, 8, 12, 2.5],
+  ['Langhantelrudern', 'Rücken', 2, 6, 10, 2.5],
+  ['Kurzhantelrudern einarmig', 'Rücken', 1, 8, 12, 2],
+  ['Kabelrudern', 'Rücken', 1, 8, 12, 2.5],
+  ['T-Bar-Rudern', 'Rücken', 2, 6, 10, 2.5],
+  ['Kreuzheben', 'Rücken', 3, 3, 6, 5],
+  ['Rumänisches Kreuzheben', 'Beine', 2, 6, 10, 2.5],
+  ['Hyperextensions', 'Rücken', 0, 10, 15, 2.5, 1],
+  ['Face Pulls', 'Schultern', 0, 12, 20, 2.5],
+  ['Shrugs (Langhantel)', 'Rücken', 1, 8, 12, 2.5],
+  ['Schulterdrücken (Langhantel)', 'Schultern', 2, 5, 8, 2.5],
+  ['Schulterdrücken (Kurzhantel)', 'Schultern', 2, 6, 10, 2],
+  ['Arnold Press', 'Schultern', 1, 8, 12, 2],
+  ['Seitheben (Maschine)', 'Schultern', 0, 12, 20, 2.5],
+  ['Frontheben', 'Schultern', 0, 10, 15, 1],
+  ['Reverse Butterfly', 'Schultern', 0, 12, 20, 2.5],
+  ['Aufrechtes Rudern', 'Schultern', 1, 10, 15, 2.5],
+  ['Langhantel-Curls', 'Bizeps', 1, 8, 12, 2.5],
+  ['Kurzhantel-Curls', 'Bizeps', 0, 8, 12, 1],
+  ['Hammercurls (Kurzhantel)', 'Bizeps', 0, 8, 12, 1],
+  ['SZ-Curls', 'Bizeps', 1, 8, 12, 2.5],
+  ['Konzentrationscurls', 'Bizeps', 0, 10, 15, 1],
+  ['Kabelcurls', 'Bizeps', 0, 10, 15, 2.5],
+  ['Trizepsdrücken (Seil)', 'Trizeps', 0, 10, 15, 2.5],
+  ['French Press (SZ)', 'Trizeps', 1, 8, 12, 2.5],
+  ['Enges Bankdrücken', 'Trizeps', 2, 6, 10, 2.5],
+  ['Trizeps-Kickbacks', 'Trizeps', 0, 10, 15, 1],
+  ['Trizepsstrecken über Kopf (Kurzhantel)', 'Trizeps', 0, 10, 15, 2],
+  ['Kniebeuge', 'Beine', 3, 5, 8, 2.5],
+  ['Frontkniebeuge', 'Beine', 3, 5, 8, 2.5],
+  ['Hackenschmidt-Kniebeuge', 'Beine', 2, 8, 12, 5],
+  ['Bulgarian Split Squats', 'Beine', 1, 8, 12, 2],
+  ['Ausfallschritte', 'Beine', 0, 10, 12, 2],
+  ['Beinbeuger liegend', 'Beine', 1, 10, 15, 2.5],
+  ['Hip Thrust', 'Beine', 2, 8, 12, 5],
+  ['Goblet Squat', 'Beine', 1, 10, 15, 2],
+  ['Step-ups', 'Beine', 0, 10, 12, 2],
+  ['Wadenheben stehend', 'Beine', 1, 10, 15, 5],
+  ['Wadenheben sitzend', 'Beine', 1, 12, 20, 2.5],
+  ['Plank', 'Core', 0, 30, 60, 5, 1],
+  ['Seitstütz', 'Core', 0, 20, 45, 5, 1],
+  ['Beinheben hängend', 'Core', 0, 10, 15, 2.5, 1],
+  ['Russian Twists', 'Core', 0, 15, 25, 2.5, 1],
+  ['Kabel-Crunches', 'Core', 0, 12, 20, 2.5],
+  ['Bauchmaschine', 'Core', 0, 12, 20, 2.5],
 ];
 // Später ergänzte Übungen: werden bei bestehenden Daten einmalig hinzugefügt bzw. wieder eingeblendet
-const ADDED = [{ id: 'ex-2026-12-crunch-bench', names: ['Bankdrücken', 'Crunches'] }];
+const ADDED = [
+  { id: 'ex-2026-12-crunch-bench', names: ['Bankdrücken', 'Crunches'] },
+  { id: 'ex-2026-12-library', names: [
+  'Kurzhantel-Bankdrücken',
+  'Schrägbankdrücken (Langhantel)',
+  'Negativbankdrücken',
+  'Butterfly (Maschine)',
+  'Kurzhantel-Flys',
+  'Liegestütze',
+  'Dips',
+  'Klimmzüge',
+  'Chin-ups',
+  'Latzug eng',
+  'Langhantelrudern',
+  'Kurzhantelrudern einarmig',
+  'Kabelrudern',
+  'T-Bar-Rudern',
+  'Kreuzheben',
+  'Rumänisches Kreuzheben',
+  'Hyperextensions',
+  'Face Pulls',
+  'Shrugs (Langhantel)',
+  'Schulterdrücken (Langhantel)',
+  'Schulterdrücken (Kurzhantel)',
+  'Arnold Press',
+  'Seitheben (Maschine)',
+  'Frontheben',
+  'Reverse Butterfly',
+  'Aufrechtes Rudern',
+  'Langhantel-Curls',
+  'Kurzhantel-Curls',
+  'Hammercurls (Kurzhantel)',
+  'SZ-Curls',
+  'Konzentrationscurls',
+  'Kabelcurls',
+  'Trizepsdrücken (Seil)',
+  'French Press (SZ)',
+  'Enges Bankdrücken',
+  'Trizeps-Kickbacks',
+  'Trizepsstrecken über Kopf (Kurzhantel)',
+  'Kniebeuge',
+  'Frontkniebeuge',
+  'Hackenschmidt-Kniebeuge',
+  'Bulgarian Split Squats',
+  'Ausfallschritte',
+  'Beinbeuger liegend',
+  'Hip Thrust',
+  'Goblet Squat',
+  'Step-ups',
+  'Wadenheben stehend',
+  'Wadenheben sitzend',
+  'Plank',
+  'Seitstütz',
+  'Beinheben hängend',
+  'Russian Twists',
+  'Kabel-Crunches',
+  'Bauchmaschine'] },
+];
 const PLANS = [
   ['Push', '#fb923c', ['Incline Chest Press (Kurzhantel)', 'Brustpresse (Maschine)', 'Cable Chest Flys', 'Schulterdrücken (Maschine)', 'Seitheben Kurzhantel', 'Seitheben (Kabel)', 'Trizepsdrücken Überkopf (Kabel)', 'Trizepsdrücken V-Bar']],
   ['Pull', '#60a5fa', ['Lat Cable Pulldown', 'Breites Rudern (Maschine)', 'Cable Lat-Pullover', 'Shrugs (Kurzhantel)', 'Bayesian Cable Curls', 'Preacher Curls', 'Hammer Cable Curls']],
@@ -54,10 +166,10 @@ function normalize(d) {
   if (!d.v || d.v < 2) {
     const byName = n => d.exercises.find(e => e.name.toLowerCase() === n.toLowerCase());
     const keep = new Set();
-    for (const [name, group, warm, repMin, repMax, step] of EX) {
+    for (const [name, group, warm, repMin, repMax, step, bw] of EX) {
       let e = byName(name);
       if (!e) { e = { id: uid(), name, group }; d.exercises.push(e); }
-      Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, warm, repMin, repMax, step } });
+      Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, warm, repMin, repMax, step, ...(bw ? { kg: 0 } : {}) } });
       keep.add(e.id);
     }
     d.exercises.forEach(e => {
@@ -85,10 +197,10 @@ function normalize(d) {
   for (const m of ADDED) {
     if (d.mig.includes(m.id)) continue;
     for (const name of m.names) {
-      const [, group, warm, repMin, repMax, step] = EX.find(x => x[0] === name);
+      const [, group, warm, repMin, repMax, step, bw] = EX.find(x => x[0] === name);
       let e = d.exercises.find(x => x.name.toLowerCase() === name.toLowerCase());
       if (!e) { e = { id: uid(), name, group }; d.exercises.push(e); }
-      Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, ...(e.cfg || {}), warm, repMin, repMax, step, ...(name === 'Crunches' ? { kg: 0 } : {}) } });
+      Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, ...(e.cfg || {}), warm, repMin, repMax, step, ...(bw && e.cfg?.kg == null ? { kg: 0 } : {}) } });
     }
     d.mig.push(m.id);
   }
