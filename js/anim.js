@@ -107,9 +107,12 @@ function front(d, p) {
   const uaR = v(d.ua, p), faR = v(d.fa ?? d.ua, p), uaL = v(d.uaL ?? d.ua, p);
   const dl = a => [-Math.sin(a * R), Math.cos(a * R)];
   let ER, WR, EL, WL;
-  if (d.handR) {   // Hände fest (z. B. an der Klimmzugstange), Ellbogen zeigen nach außen
+  if (d.handBoth) { // beide Hände zusammen an einem Punkt
+    WR = WL = vp(d.handBoth, p);
+    ER = ik(SR, WR, LEN.ua, LEN.fa, 'maxY'); EL = ik(SL, WL, LEN.ua, LEN.fa, 'maxY');
+  } else if (d.handR) {   // Hände fest (z. B. an der Klimmzugstange), Ellbogen zeigen nach außen
     WR = vp(d.handR, p); WL = [2 * C[0] - WR[0], WR[1]];
-    ER = ik(SR, WR, LEN.ua, LEN.fa, 'maxX'); EL = ik(SL, WL, LEN.ua, LEN.fa, 'minX');
+    ER = ik(SR, WR, LEN.ua, LEN.fa, d.elbow || 'maxX'); EL = ik(SL, WL, LEN.ua, LEN.fa, d.elbow || 'minX');
   } else {
     ER = add(SR, dn(uaR), LEN.ua); WR = add(ER, dn(faR), LEN.fa);
     EL = add(SL, dl(uaL), LEN.ua); WL = add(EL, dl(d.uaL !== undefined ? v(d.faL ?? d.uaL, p) : faR), LEN.fa);
@@ -132,6 +135,7 @@ function front(d, p) {
   s += ln(NK, [C[0], SL[1]], 9, BODY) + dot(HD, LEN.head, BODY);
   if (hl.has('chest')) s += `<ellipse cx="${f1(C[0] - 8)}" cy="${f1(SL[1] + 11)}" rx="8" ry="6" fill="${MUSCLE}"/><ellipse cx="${f1(C[0] + 8)}" cy="${f1(SL[1] + 11)}" rx="8" ry="6" fill="${MUSCLE}"/>`;
   if (hl.has('lats')) s += poly([[SL[0] + 1, SL[1] + 10], [C[0] - 7, C[1] - 12], [SL[0] + 4, SL[1] + 30]], MUSCLE) + poly([[SR[0] - 1, SR[1] + 10], [C[0] + 7, C[1] - 12], [SR[0] - 4, SR[1] + 30]], MUSCLE);
+  if (hl.has('obliques')) s += `<ellipse cx="${f1(C[0] - 11)}" cy="${f1(C[1] - 14)}" rx="4" ry="9" fill="${MUSCLE}"/><ellipse cx="${f1(C[0] + 11)}" cy="${f1(C[1] - 14)}" rx="4" ry="9" fill="${MUSCLE}"/><rect x="${f1(C[0] - 5)}" y="${f1(C[1] - 30)}" width="10" height="24" rx="3" fill="${MUSCLE}" opacity=".55"/>`;
   if (hl.has('traps')) s += poly([[C[0] - 4, NK[1] + 1], [SL[0] + 2, SL[1] - 2], [C[0] - 2, SL[1] + 3]], MUSCLE) + poly([[C[0] + 4, NK[1] + 1], [SR[0] - 2, SR[1] - 2], [C[0] + 2, SR[1] + 3]], MUSCLE);
   s += equipment(d.mid, J, 'front', p);
   // Arme
@@ -158,7 +162,7 @@ export const ANIM = {
   hammercable: { view: 'side', hip: STAND, t: 4, a: [2, -6], f: [4, 140], th: 4, th2: -4, hl: ['biceps', 'forearm'],
     back: [ground], front: [{ k: 'rope', from: [150, 178] }],
     cue: ['Seil am unteren Kabelzug, Daumen zeigen nach oben', 'Ellbogen bleiben eng am Körper', 'Oben die Seilenden leicht auseinanderziehen'], muscles: 'Brachialis, Brachioradialis, Bizeps' },
-  tricepsoverhead: { view: 'side', hip: [96, 112], t: 28, a: 168, f: [8, 170], th: 18, th2: -16, sh: 0, sh2: -14, hl: ['triceps'],
+  tricepsoverhead: { view: 'side', hip: [96, 112], t: 28, a: 168, f: [350, 172], th: 18, th2: -16, sh: 0, sh2: -14, hl: ['triceps'],
     back: [ground], front: [{ k: 'rope', from: [36, 30] }],
     cue: ['Rücken zum Kabelzug, Schrittstellung, Oberkörper leicht vor', 'Ellbogen zeigen nach vorn und bleiben ruhig', 'Arme vollständig strecken, langsam tief in die Dehnung'], muscles: 'Trizeps (v. a. langer Kopf)' },
   pushdown: { view: 'side', hip: STAND, t: 10, a: -6, f: [108, 2], th: 6, th2: -6, hl: ['triceps'],
@@ -238,6 +242,47 @@ export const ANIM = {
   bentrow: { view: 'side', hip: [86, 116], t: 58, ankle: [104, 182], a: [6, -48], f: [6, 22], hl: ['back', 'reardelt'],
     back: [ground], front: [{ k: 'plate', at: 'W', r: 12 }],
     cue: ['Oberkörper ca. 45° vorgebeugt, Rücken gerade, Knie leicht gebeugt', 'Gewicht zum Bauchnabel ziehen, Ellbogen nah am Körper', 'Schulterblätter zusammen, kontrolliert absenken'], muscles: 'Oberer Rücken, Latissimus, hintere Schulter' },
+  arnold: { view: 'front', hip: [100, 130], seated: true, ua: [-24, 164], fa: [178, 178], hl: ['delt', 'triceps'],
+    back: [ground, { k: 'poly', pts: [[80, 62], [120, 62], [120, 136], [80, 136]], c: '#1d222d' }, seat(100, 134, 56)], front: [{ k: 'db', hands: ['WL', 'WR'] }],
+    cue: ['Start: Kurzhanteln vor dem Gesicht, Handflächen zu dir, Ellbogen vorn', 'Beim Hochdrücken die Arme nach außen öffnen und die Hände drehen', 'Oben Handflächen nach vorn – auf demselben Weg zurück'], muscles: 'Vordere & seitliche Schulter, Trizeps' },
+  frontraise: { view: 'side', hip: STAND, t: 2, a: [4, 92], f: [6, 94], th: 4, th2: -4, hl: ['delt'],
+    back: [ground], front: [{ k: 'db' }],
+    cue: ['Aufrecht stehen, Gewicht vor den Oberschenkeln', 'Arme fast gestreckt nach vorn bis Schulterhöhe heben', 'Langsam absenken, kein Schwung aus dem Rücken'], muscles: 'Vordere Schulter' },
+  facepull: { view: 'side', hip: STAND, t: [3, -3], hand: [[150, 56], [112, 46]], elbow: 'minY', th: 6, th2: -6, hl: ['reardelt', 'back'],
+    back: [ground, { k: 'line', a: [184, 20], b: [184, 186], w: 6 }], front: [{ k: 'rope', from: [180, 56] }],
+    cue: ['Seil am Kabelzug auf Kopfhöhe, Daumen zeigen nach hinten', 'Seil Richtung Stirn ziehen, Ellbogen hoch und weit nach außen', 'Hinten kurz halten, Schulterblätter zusammen'], muscles: 'Hintere Schulter, oberer Rücken, Rotatorenmanschette' },
+  revfly: { view: 'front', ua: [30, 92], fa: [34, 92], hl: ['delt', 'traps'],
+    back: [ground, { k: 'poly', pts: [[84, 58], [116, 58], [116, 120], [84, 120]], c: '#1d222d' }], front: [{ k: 'grip', hands: ['WL', 'WR'] }],
+    cue: ['Brust ans Polster, Griffe auf Schulterhöhe', 'Arme leicht gebeugt in einem Bogen weit nach hinten-außen führen', 'Schulterblätter zusammen, langsam zurück'], muscles: 'Hintere Schulter, oberer Rücken' },
+  uprightrow: { view: 'front', handR: [[123, 116], [119, 60]], elbow: 'minY', hl: ['delt', 'traps'],
+    back: [ground], front: [{ k: 'bar', ext: 10 }],
+    cue: ['Stange schulterbreit greifen, aufrecht stehen', 'Stange nah am Körper bis unter die Brust ziehen, Ellbogen führen', 'Ellbogen nicht über Schulterhöhe, langsam absenken'], muscles: 'Seitliche Schulter, Trapez' },
+  frenchpress: { view: 'side', hip: [104, 140], t: -90, a: 196, f: [196, 284], th: 92, sh: 2, th2: 92, sh2: 2, hl: ['triceps'],
+    back: [ground, { k: 'line', a: [36, 149], b: [116, 149], w: 8 }, { k: 'line', a: [52, 153], b: [52, 186], w: 5 }, { k: 'line', a: [104, 153], b: [104, 186], w: 5 }],
+    front: [{ k: 'plate', at: 'W', r: 6 }],
+    cue: ['Auf der Bank liegen, SZ-Stange mit gestreckten Armen über der Brust', 'Nur die Unterarme beugen – Stange Richtung Stirn senken', 'Oberarme bleiben ruhig, kraftvoll zurück strecken'], muscles: 'Trizeps' },
+  kickback: { view: 'side', hip: [86, 116], t: 58, ankle: [104, 182], a: -68, f: [6, -66], hl: ['triceps'],
+    back: [ground], front: [{ k: 'db' }],
+    cue: ['Oberkörper vorgebeugt, Oberarm eng am Körper und parallel zum Boden', 'Unterarm nach hinten strecken, bis der Arm gerade ist', 'Kurz halten, langsam zurück – Oberarm bleibt ruhig'], muscles: 'Trizeps' },
+  ohdb: { view: 'side', hip: [100, 113], t: 2, a: 172, f: [345, 182], th: 4, th2: -4, hl: ['triceps'],
+    back: [ground], front: [{ k: 'db' }],
+    cue: ['Kurzhantel mit beiden Händen über dem Kopf, Rumpf fest', 'Unterarme hinter den Kopf absenken, Ellbogen zeigen nach vorn', 'Arme wieder vollständig strecken'], muscles: 'Trizeps (v. a. langer Kopf)' },
+  legraise: { view: 'side', hip: [100, 118], t: [0, -10], hand: [104, 16], elbow: 'maxX', th: [2, 90], sh: [2, 90], th2: [2, 90], sh2: [2, 90], ft: [92, 180], hl: ['abs'],
+    back: [{ k: 'line', a: [60, 15], b: [150, 15], w: 4 }],
+    cue: ['An der Stange hängen, Schultern aktiv nach unten', 'Beine ohne Schwung nach vorn-oben heben, Becken einrollen', 'Langsam absenken, nicht pendeln'], muscles: 'Bauch, Hüftbeuger' },
+  hyperext: { view: 'side', hip: [104, 118], t: [140, 40], a: [-110, -10], f: [10, 110], toe: [52, 182], ft: -70, hl: ['back', 'glutes'],
+    back: [ground, { k: 'line', a: [113, 113], b: [104, 130], w: 8 }, { k: 'line', a: [102, 128], b: [86, 186], w: 5 }, { k: 'line', a: [70, 160], b: [56, 178], w: 6 }],
+    cue: ['Hüfte knapp über dem Polster, Füße fest eingehakt', 'Oberkörper mit geradem Rücken nach unten senken', 'Bis Oberkörper und Beine eine Linie bilden hochkommen – nicht überstrecken'], muscles: 'Unterer Rücken, Gesäß, Beinbeuger' },
+  russiantwist: { view: 'front', hip: [100, 140], seated: true, handBoth: [[66, 118], [134, 118]], hl: ['obliques'],
+    back: [ground], front: [{ k: 'plate', at: 'WR', r: 8 }],
+    cue: ['Sitzen, Oberkörper leicht zurückgelehnt, Füße angehoben', 'Hände zusammen und den Oberkörper abwechselnd nach links und rechts drehen', 'Rücken gerade, die Bewegung kommt aus der Taille'], muscles: 'Seitliche Bauchmuskeln, Bauch' },
+  calfstand: { view: 'side', hip: [[100, 110], [100, 103]], t: 0, a: 0, f: 0, th: 0, sh: 0, th2: 0, sh2: 0, ft: [86, 52], hl: ['calves'],
+    back: [ground], front: [{ k: 'db' }],
+    cue: ['Fußballen auf einer Erhöhung, Fersen frei', 'So hoch wie möglich auf die Zehenspitzen drücken', 'Langsam tief absenken bis zur Dehnung'], muscles: 'Waden' },
+  calfseat: { view: 'side', hip: [84, 140], t: 0, a: 20, f: 70, ankle: [[122, 178], [122, 171]], knee: 'minY', ft: [86, 50], hl: ['calves'],
+    back: [ground, seat(84, 140), { k: 'line', a: [84, 147], b: [84, 186], w: 5 }],
+    front: [{ k: 'pad', a: 'H', b: 'K', at: .85, side: -1 }],
+    cue: ['Polster auf den Oberschenkeln knapp über den Knien', 'Fersen so weit wie möglich anheben', 'Langsam absenken bis zur Dehnung'], muscles: 'Waden (v. a. Schollenmuskel)' },
   benchpress: { view: 'side', hip: [104, 140], t: -90, a: [-84, 180], f: [178, 180], th: 92, sh: 2, th2: 92, sh2: 2, hl: ['chest', 'triceps'],
     back: [ground, { k: 'line', a: [36, 149], b: [116, 149], w: 8 }, { k: 'line', a: [52, 153], b: [52, 186], w: 5 }, { k: 'line', a: [104, 153], b: [104, 186], w: 5 }],
     front: [{ k: 'db' }],
@@ -256,6 +301,11 @@ export const ANIM = {
 };
 // Zuordnung Übungsname → Animation (auch für eigene Übungen mit ähnlichem Namen)
 const MAP = [
+  [/arnold/i, 'arnold'], [/frontheben|front raise/i, 'frontraise'], [/face pull/i, 'facepull'], [/reverse (butterfly|fly)/i, 'revfly'],
+  [/aufrechtes rudern|upright/i, 'uprightrow'], [/french press|skull/i, 'frenchpress'], [/kickback/i, 'kickback'],
+  [/(trizeps|triceps).*(kurzhantel)|überkopf.*kurzhantel/i, 'ohdb'], [/beinheben|leg raise/i, 'legraise'], [/hyperext/i, 'hyperext'],
+  [/russian twist/i, 'russiantwist'], [/wadenheben stehend|standing calf/i, 'calfstand'], [/wadenheben sitzend|seated calf/i, 'calfseat'],
+  [/hammercurls? \(kurzhantel\)|kurzhantel.*hammer/i, 'curl'],
   [/crunch|bauchmaschine/i, 'crunches'], [/plank|unterarmstütz|seitstütz/i, 'plank'], [/liegestütz|push-?up/i, 'pushup'],
   [/klimmz|chin-?up|pull-?up/i, 'pullup'], [/dips/i, 'dips'], [/hip thrust|glute bridge/i, 'hipthrust'],
   [/kreuzheben|deadlift/i, 'deadlift'], [/ausfall|split squat|step-?up|lunge/i, 'lunge'], [/kniebeuge|squat/i, 'squat'],
