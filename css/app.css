@@ -265,7 +265,6 @@ details summary::-webkit-details-marker{display:none}
 .ach:not(.on){opacity:.75}
 .badge.on{animation:badgein .6s cubic-bezier(.2,.9,.3,1.4) both;filter:drop-shadow(0 4px 10px rgba(253,224,71,.18))}
 @keyframes badgein{from{transform:scale(.5) rotate(-20deg);opacity:0}}
-.fx-canvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60}
 .fx-xp{position:fixed;left:50%;top:calc(var(--safeT) + 70px);z-index:55;transform:translateX(-50%);font-weight:850;font-size:22px;color:#a3e635;text-shadow:0 4px 18px rgba(163,230,53,.5);pointer-events:none;animation:xpfloat 1.6s ease-out forwards}
 @keyframes xpfloat{0%{opacity:0;transform:translate(-50%,16px) scale(.8)}20%{opacity:1;transform:translate(-50%,0) scale(1.1)}100%{opacity:0;transform:translate(-50%,-50px) scale(1)}}
 .fx-overlay{position:fixed;inset:0;z-index:58;background:rgba(5,7,10,.72);display:grid;place-items:center;animation:fadein .25s ease}

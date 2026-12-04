@@ -16,23 +16,6 @@ export function badge(a, size = 64) {
 </svg>`;
 }
 
-/** Konfetti-Explosion */
-export function confetti({ count = 140, duration = 1800 } = {}) {
-  if (reduce()) return;
-  const c = document.createElement('canvas'); c.className = 'fx-canvas';
-  const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
-  c.width = W * dpr; c.height = H * dpr; document.body.appendChild(c);
-  const x = c.getContext('2d'); x.scale(dpr, dpr);
-  const cols = ['#a3e635', '#4ade80', '#60a5fa', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c'];
-  const ps = Array.from({ length: count }, () => ({ x: W / 2 + (Math.random() - .5) * 60, y: H * .38, vx: (Math.random() - .5) * 12, vy: -Math.random() * 13 - 4, r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3, w: 6 + Math.random() * 6, h: 3 + Math.random() * 4, c: cols[Math.random() * cols.length | 0] }));
-  const t0 = performance.now();
-  (function step(t) {
-    const k = (t - t0) / duration; x.clearRect(0, 0, W, H);
-    for (const p of ps) { p.vy += .32; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; x.save(); x.globalAlpha = Math.max(0, 1 - k * k); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); x.restore(); }
-    if (k < 1) requestAnimationFrame(step); else c.remove();
-  })(t0);
-}
-
 /** Schwebende Anzeige, z. B. „+30 XP“ */
 export function floatXP(n) {
   const el = document.createElement('div'); el.className = 'fx-xp'; el.textContent = `+${fk(n, 0)} XP`;
@@ -52,7 +35,7 @@ export function levelUp(level, title) {
       <div class="fx-kicker">Level-Aufstieg!</div><div class="fx-title">${esc(title)}</div>
       <div class="mute small">Du hast Level ${level} erreicht. Weiter so!</div><button class="btn primary sm mt">Stark!</button></div>`;
     const close = () => { el.classList.add('out'); setTimeout(() => { el.remove(); done(); }, 250); };
-    el.addEventListener('click', close); document.body.appendChild(el); confetti({ count: 180 });
+    el.addEventListener('click', close); document.body.appendChild(el);
     setTimeout(close, 4500);
   }); next();
 }
@@ -61,7 +44,7 @@ export function achievementToast(a) {
   queue.push(done => {
     const el = document.createElement('div'); el.className = 'fx-ach';
     el.innerHTML = `${badge(a, 52)}<div><div class="fx-kicker">Erfolg freigeschaltet · ${TIER_NAME[a.tier]}</div><b>${esc(a.title)}</b><div class="mute small">${esc(a.desc)}</div></div>`;
-    document.body.appendChild(el); if (a.tier >= 2) confetti({ count: 90 });
+    document.body.appendChild(el);
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); done(); }, 300); }, 3200);
   }); next();
 }
@@ -70,7 +53,7 @@ export function prBanner(exName, kg) {
   queue.push(done => {
     const el = document.createElement('div'); el.className = 'fx-ach fx-pr';
     el.innerHTML = `<div class="fx-prico">${icon('up')}</div><div><div class="fx-kicker">Neuer Rekord!</div><b>${esc(exName)}</b><div class="mute small">Geschätztes 1RM jetzt ${fk(kg, 1)} kg</div></div>`;
-    document.body.appendChild(el); confetti({ count: 120 });
+    document.body.appendChild(el);
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); done(); }, 300); }, 2800);
   }); next();
 }
