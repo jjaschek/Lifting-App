@@ -5,6 +5,10 @@ import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep }
 import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
 import { strengthCalc, workoutKcal, workoutDetail, bwOn } from '../energy.js';
+import { gameCard } from './gameui.js';
+import { bestE1rm } from '../game.js';
+import { prBanner } from '../fx.js';
+import { e1rm } from '../store.js';
 
 let showAll = false;
 export const title = () => S.active ? 'Training läuft' : 'Training';
@@ -35,6 +39,7 @@ function idleView() {
       <button class="btn ghost" style="margin:0;color:${CARDIO_COLOR};border-color:color-mix(in srgb,${CARDIO_COLOR} 40%,transparent)" data-act="cardioNew">${icon("flame")} Cardio</button></div>
     </div>
     <div class="strip">${strip}</div>
+    ${gameCard()}
     ${cardioSection()}
     <div class="sec">Letzte Krafttrainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
     ${list.length ? list.map(histCard).join('') : '<div class="card empty">Noch keine Trainings gespeichert.</div>'}`;
@@ -160,9 +165,18 @@ A.done = d => {
   }
   if (!(num(s.kg) >= 0) || !(parseInt(s.reps, 10) > 0)) { toast('Bitte Gewicht und Wiederholungen eintragen'); return; }
   s.done = true; save(); render();
+  if (!s.w) checkPR(en, s);
   const c = exById(en.exId)?.cfg;
   startRest(s.w ? 45 : (c?.rest || S.settings.rest));
 };
+/** Neuer Rekord? Vergleicht das geschätzte 1RM des Satzes mit allen früheren Einheiten */
+function checkPR(en, s) {
+  const best = bestE1rm(en.exId); if (best === undefined) return;   // erste Einheit zählt nicht als Rekord
+  const v = e1rm(num(s.kg), parseInt(s.reps, 10));
+  S.active.prs = S.active.prs || {};
+  const shown = S.active.prs[en.exId] || best;
+  if (v > shown + 0.01) { S.active.prs[en.exId] = v; save(); prBanner(exName(en.exId), v); }
+}
 A.finish = async () => {
   const a = S.active;
   const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...(s.w ? { w: true } : {}) })) })).filter(e => work(e.sets).length);

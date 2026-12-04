@@ -6,6 +6,7 @@ import { hydrateMedia } from './media.js';
 import { onImageFile } from './exsheets.js';
 import './anim.js';
 import { syncSupps } from './push.js';
+import { celebrate } from './views/gameui.js';
 import * as train from './views/train.js';
 import * as plan from './views/plan.js';
 import * as food from './views/food.js';
@@ -20,6 +21,7 @@ if (!TABS.some(t => t[0] === tab)) tab = 'train';
 
 $('nav').innerHTML = TABS.map(([k, l, ic]) => `<button data-tab="${k}">${icon(ic)}${l}</button>`).join('');
 
+let celT;
 function render() {
   const t = TABS.find(x => x[0] === tab), mod = t[3];
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -29,6 +31,7 @@ function render() {
   mountCharts($('#main'));
   hydrateMedia($('#main'));
   train.tick();
+  clearTimeout(celT); celT = setTimeout(() => { try { celebrate(); } catch (e) { console.error(e); } }, 450);
 }
 setRender(render);
 
