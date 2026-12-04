@@ -141,6 +141,7 @@ export const SUPPS = [
   { id: 'omega3', label: 'Omega-3', n: { kcal: 25, f: 25 / 9, good: 25 / 9 } },
   { id: 'magnesium', label: 'Magnesium', n: {} },
   { id: 'zinc', label: 'Zink', n: {} },
+  { id: 'vitd', label: 'Vitamin D', n: {} },
 ];
 export const suppOn = key => S.food.supp[key] || {};
 /** Tagessumme: Mahlzeiten + abgehakte Supplemente */
