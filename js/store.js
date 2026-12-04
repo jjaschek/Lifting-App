@@ -193,6 +193,12 @@ function normalize(d) {
   if (!Array.isArray(d.modeHist) || !d.modeHist.length) d.modeHist = [{ from: '2000-01-01', mode: 'maintain' }];
   d.cardio = Array.isArray(d.cardio) ? d.cardio : [];
   d.body = Object.assign({ height: null, age: null, sex: null }, d.body);
+  // ab v2.21: Schritte, Körpermaße, Mahlzeiten-Vorlagen, Deload
+  d.steps = d.steps && typeof d.steps === 'object' ? d.steps : {};
+  d.measures = Array.isArray(d.measures) ? d.measures : [];
+  d.templates = Array.isArray(d.templates) ? d.templates : [];
+  d.deloads = Array.isArray(d.deloads) ? d.deloads : [];
+  d.settings = Object.assign({ stepGoal: 10000, theme: 'dark', lastBackup: 0, reviewSeen: '' }, d.settings);
   d.mig = Array.isArray(d.mig) ? d.mig : [];
   for (const m of ADDED) {
     if (d.mig.includes(m.id)) continue;

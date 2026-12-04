@@ -4,9 +4,11 @@ import { S, save, replaceAll, MODES, modeOn, setModeFrom } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
+import { stepKey } from '../insights.js';
+import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush } from '../push.js';
 
-export const VERSION = '2.20';
+export const VERSION = '2.21';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -38,6 +40,15 @@ export function view() {
     </div>
     <div class="mute tiny" style="padding:0 4px">Für die Schätzung des Kalorienverbrauchs. Größe, Alter und Geschlecht bestimmen den Grundumsatz, der vom Cardio-Verbrauch abgezogen wird.</div>
 
+    <div class="sec">Schritte</div>
+    <div class="card" style="padding:2px 16px">
+      <div class="cfgrow"><span>Tagesziel</span><button class="valbtn" data-act="stepGoal">${fk(S.settings.stepGoal || 10000, 0)}</button></div>
+      <div class="cfgrow"><span>Automatisch per Kurzbefehl<small>${stepKey() ? 'eingerichtet' : 'aus'}</small></span><button class="valbtn" data-act="stepSetup">${stepKey() ? 'Ändern' : 'Einrichten'}</button></div>
+    </div>
+
+    <div class="sec">Darstellung</div>
+    <div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie iPhone']].map(([k, l]) => `<button class="${(S.settings.theme || 'dark') === k ? 'on' : ''}" data-act="themeSet" data-v="${k}">${l}</button>`).join('')}</div>
+
     <div class="sec">Ernährungsziele je Modus</div>
     <div class="seg">${Object.entries(MODES).map(([k, m]) => `<button class="${editMode === k ? 'on' : ''}" data-act="goalMode" data-v="${k}">${m.label}${active === k ? ' ●' : ''}</button>`).join('')}</div>
     <div class="card" style="padding:12px 16px 2px;border-color:color-mix(in srgb,${M.color} 40%,transparent)">
@@ -58,7 +69,8 @@ export function view() {
     <div class="mute tiny" style="padding:6px 4px 0">Pro Übung lässt sich die Pause im Plan-Tab einzeln festlegen.</div>
 
     <div class="sec">Datensicherung</div>
-    <div class="card"><div class="mute small mb">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, z. B. in iCloud Drive.</div>
+    <div class="card"><div class="mute small mb">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, z. B. in iCloud Drive: Backup exportieren → „In Dateien sichern“ → iCloud Drive.
+      <br><b style="color:var(--text)">Letztes Backup: ${S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString('de-DE') : 'noch nie'}</b>${S.settings.lastBackup ? '' : ''}. Lift erinnert dich im Training-Tab, wenn es älter als 7 Tage ist.</div>
       <button class="btn" data-act="export">Backup exportieren</button>
       <label class="btn" style="margin:0">Backup importieren<input type="file" id="importIn" accept="application/json,.json" hidden></label></div>
 
@@ -100,12 +112,15 @@ A.goalPad = d => {
 };
 A.goalMode = d => { editMode = d.v; render(); };
 A.goalActivate = () => { setModeFrom(dk(), editMode); render(); toast(MODES[editMode].label + ' ist ab heute aktiv'); };
+A.themeSet = d => { S.settings.theme = d.v; save(); applyTheme(); render(); };
 A.restDef = d => { S.settings.rest = +d.v; save(); render(); };
 A.export = async () => {
   const name = 'lift-backup-' + dk() + '.json';
   const file = new File([JSON.stringify(S)], name, { type: 'application/json' });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Lift Backup' }); return; } }
+  const done = () => { S.settings.lastBackup = Date.now(); save(); render(); toast('Backup erstellt'); };
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Lift Backup' }); done(); return; } }
   catch (e) { if (e && e.name === 'AbortError') return; }
+  done();
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 };

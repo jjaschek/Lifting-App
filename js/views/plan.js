@@ -4,7 +4,7 @@ import { S, save, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS 
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
 import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
 import { cardioOn } from './cardio.js';
-import { bodyMap, toVals, planCoverage, weekCoverage, coveredCount, muscleBars, MKEYS } from '../muscles.js';
+import { bodyMap, toVals, planCoverage, weekCoverage, coveredCount, muscleBars, MKEYS, MUSCLES, musclesFor } from '../muscles.js';
 
 let off = 0;
 export const title = () => 'Plan';
@@ -49,8 +49,30 @@ function weekCard() {
     <div class="mapbox">${bodyMap(toVals(c, 14), { h: 200 })}</div>
     <div class="row between mb"><b>${coveredCount(c)} von ${MKEYS.length} Muskelgruppen trainiert</b><span class="mute small">${ok} im Richtwert</span></div>
     ${muscleBars(c, { ref: 20, unit: 'Sätze pro Woche (laut Wochenplan)', target: WEEK_TARGET })}
-    <div class="mute tiny mt">Richtwert für Muskelaufbau: etwa 10–20 Sätze pro Muskelgruppe und Woche. Gezählt werden die Arbeitssätze der Pläne, die deinen Wochentagen zugeordnet sind.</div></div>`;
+    <div class="mute tiny mt">Richtwert für Muskelaufbau: etwa 10–20 Sätze pro Muskelgruppe und Woche. Gezählt werden die Arbeitssätze der Pläne, die deinen Wochentagen zugeordnet sind.</div>
+    ${gapHints(c)}</div>`;
 }
+/** Vorschläge für Muskelgruppen mit zu wenig Sätzen */
+function gapHints(c) {
+  const used = new Set(S.plans.flatMap(p => p.ex));
+  const gaps = MKEYS.filter(k => (c[k] || 0) < 6).sort((a, b) => (c[a] || 0) - (c[b] || 0)).slice(0, 4);
+  if (!gaps.length) return '';
+  const rows = gaps.map(k => {
+    const ex = S.exercises.filter(e => !e.hidden && !used.has(e.id) && musclesFor(e)[k] === 1).sort((a, b) => Object.keys(musclesFor(a)).length - Object.keys(musclesFor(b)).length).slice(0, 3);
+    if (!ex.length) return '';
+    return `<div class="gap"><div class="small"><b>${MUSCLES[k]}</b> <span class="mute">· ${fk(c[k] || 0, 1)} Sätze/Woche</span></div>
+      <div class="chips" style="margin-top:6px">${ex.map(e => `<button class="chip" data-act="gapAdd" data-id="${e.id}">${icon('plus')} ${esc(e.name)}</button>`).join('')}</div></div>`;
+  }).join('');
+  return rows ? `<div class="mute small" style="margin:16px 0 4px;font-weight:700">Lücken schließen</div><div class="mute tiny" style="margin-bottom:6px">Tippe auf eine Übung, um sie einem Plan hinzuzufügen.</div>${rows}` : '';
+}
+let gapEx = null;
+A.gapAdd = d => {
+  gapEx = d.id;
+  openSheet(() => `${sheetHead('Zu welchem Plan?')}
+    <div class="mute small mb">${esc(exName(gapEx))} hinzufügen zu:</div>
+    <div class="card list" style="padding:4px 14px">${S.plans.map(p => `<button class="li" data-act="gapPick" data-id="${p.id}"><span class="dot" style="--pc:${p.color}"></span><div class="t"><b>${esc(p.name)}</b><span>${p.ex.length} Übungen · ${WD.filter((_, i) => S.week[i] === p.id).join(', ') || 'keinem Tag zugeordnet'}</span></div>${icon('plus')}</button>`).join('')}</div>`);
+};
+A.gapPick = d => { const p = planById(d.id); if (p && !p.ex.includes(gapEx)) p.ex.push(gapEx); save(); closeSheet(); render(); toast(`${exName(gapEx)} zu ${p.name} hinzugefügt`); };
 function planCovHtml(p) {
   const c = planCoverage(p);
   return `<div class="mapbox">${bodyMap(toVals(c, 6), { h: 190 })}</div>

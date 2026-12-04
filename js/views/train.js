@@ -9,6 +9,8 @@ import { gameCard } from './gameui.js';
 import { bestE1rm } from '../game.js';
 import { prBanner } from '../fx.js';
 import { e1rm } from '../store.js';
+import { hintsCard, stepsCard } from './insightsui.js';
+import { deloadActive } from '../insights.js';
 
 let showAll = false;
 export const title = () => S.active ? 'Training läuft' : 'Training';
@@ -39,6 +41,8 @@ function idleView() {
       <button class="btn ghost" style="margin:0;color:${CARDIO_COLOR};border-color:color-mix(in srgb,${CARDIO_COLOR} 40%,transparent)" data-act="cardioNew">${icon("flame")} Cardio</button></div>
     </div>
     <div class="strip">${strip}</div>
+    ${hintsCard()}
+    ${stepsCard()}
     ${gameCard()}
     ${cardioSection()}
     <div class="sec">Letzte Krafttrainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
@@ -67,14 +71,15 @@ A.delW = async d => { if (await ask('Dieses Training löschen?', 'Löschen', tru
 const WARM = { 1: [[.6, 8]], 2: [[.5, 10], [.75, 5]], 3: [[.4, 10], [.6, 6], [.8, 3]], 4: [[.4, 10], [.55, 8], [.7, 5], [.85, 2]], 5: [[.4, 10], [.5, 8], [.6, 6], [.75, 4], [.85, 2]] };
 const roundTo = (v, step) => Math.max(0, Math.round(v / step) * step);
 function makeEntry(exId) {
-  const e = exById(exId), c = e.cfg, last = lastSets(exId), sug = suggestion(exId);
-  const K = sug?.kg ?? (last ? Math.max(...last.map(s => s.kg)) : c.kg);
+  const e = exById(exId), c = e.cfg, last = lastSets(exId), dl = !!deloadActive(), sug = dl ? null : suggestion(exId);
+  let K = sug?.kg ?? (last ? Math.max(...last.map(s => s.kg)) : c.kg);
+  if (dl && K) K = roundTo(K * .9, c.step);
   const warm = (WARM[c.warm] || []).map(([p, r]) => ({ kg: K ? fs(roundTo(K * p, c.step)) : '', reps: String(r), done: false, w: true, p }));
-  const sets = Array.from({ length: c.sets }, () => ({ kg: '', reps: '', done: false }));
+  const sets = Array.from({ length: dl ? Math.max(1, Math.ceil(c.sets / 2)) : c.sets }, () => ({ kg: '', reps: '', done: false }));
   return { exId, sets: warm.concat(sets) };
 }
 function start(planId, exIds) {
-  S.active = { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map(makeEntry) };
+  S.active = { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map(makeEntry), ...(deloadActive() ? { deload: true } : {}) };
   save(); render(); window.scrollTo(0, 0);
 }
 A.startPlan = d => { const p = planById(d.id); if (p) start(p.id, p.ex.filter(id => exById(id) && !exById(id).hidden)); };
@@ -85,9 +90,9 @@ A.startPick = d => { closeSheet(); if (d.id) A.startPlan(d); else start(null, []
 
 // ---------- Laufendes Training ----------
 function placeholder(en, wj) {
-  const c = exById(en.exId)?.cfg || {}, sug = suggestion(en.exId), last = lastSets(en.exId);
+  const c = exById(en.exId)?.cfg || {}, dl = !!S.active?.deload, sug = dl ? null : suggestion(en.exId), last = lastSets(en.exId);
   if (sug?.up) return { kg: sug.kg, reps: c.repMin };
-  if (last) { const s = last[Math.min(wj, last.length - 1)]; return { kg: s.kg, reps: s.reps }; }
+  if (last) { const s = last[Math.min(wj, last.length - 1)]; return { kg: dl && s.kg ? roundTo(s.kg * .9, c.step || 2.5) : s.kg, reps: s.reps }; }
   const prev = work(en.sets).slice(0, wj).reverse().find(x => x.kg !== '' && x.reps !== '');
   if (prev) return { kg: num(prev.kg), reps: parseInt(prev.reps, 10) };
   return { kg: c.kg, reps: c.repMin };
@@ -105,6 +110,7 @@ function activeView() {
   const total = a.entries.reduce((n, e) => n + work(e.sets).length, 0);
   return `<div class="livebar"><div><div class="mute small" style="font-weight:650">${esc(p?.name || 'Freies Training')} · läuft seit</div><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div></div>
       <div class="right"><div style="font-size:22px;font-weight:800">${done}/${total}</div><div class="mute tiny" style="font-weight:650">Arbeitssätze · ≈ ${fk(liveKcal(), 0)} kcal</div></div></div>
+    ${a.deload ? '<div class="card hint info" style="margin-top:0"><b>Deload-Training</b><span>Halbe Satzzahl und ca. 10 % weniger Gewicht. Locker bleiben – 3–4 Wiederholungen vor dem Muskelversagen aufhören.</span></div>' : ''}
     ${a.entries.length ? a.entries.map(exCard).join('') : '<div class="card empty">Füge deine erste Übung hinzu.</div>'}
     <button class="btn" data-act="addEx">${icon('plus')} Übung hinzufügen</button>
     <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
@@ -116,7 +122,7 @@ function liveKcal() {
 }
 function exCard(en, i) {
   const e = exById(en.exId) || { name: 'Gelöschte Übung', group: '', cfg: { sets: 0, repMin: 0, repMax: 0 } }, c = e.cfg;
-  const last = lastSets(en.exId), sug = suggestion(en.exId);
+  const last = lastSets(en.exId), sug = S.active?.deload ? null : suggestion(en.exId);
   let wi = 0, wj = 0;
   const rows = en.sets.map((s, si) => {
     const isW = !!s.w, lab = isW ? 'A' + (++wi) : String(++wj), ph = isW ? { kg: warmPh(en, s), reps: null } : placeholder(en, wj - 1);

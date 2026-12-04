@@ -7,13 +7,16 @@ import { line, bars, heat, hbars, donut } from '../charts.js';
 import { openBw } from './more.js';
 import { cardioOn, CARDIO_COLOR, CARDIO_TYPES } from './cardio.js';
 import { burnedOn, workoutKcal } from '../energy.js';
+import { stepsStats, checkinCard, measuresCard } from './insightsui.js';
 
 let seg = 'training', exSel = null;
 export const title = () => 'Statistik';
 const GCOL = { Brust: '#fb923c', 'Rücken': '#60a5fa', Schultern: '#facc15', Bizeps: '#34d399', Trizeps: '#22d3ee', Beine: '#c084fc', Core: '#f472b6', Sonstige: '#8a93a5' };
 
 export function view() {
-  return `<div class="seg">${[['training', 'Kraft'], ['cardio', 'Cardio'], ['body', 'Körper'], ['food', 'Ernährung']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="statSeg" data-v="${k}">${l}</button>`).join('')}</div>`
+  const pm = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+  return `<button class="reviewbtn" data-act="reviewOpen" data-y="${pm.getFullYear()}" data-m="${pm.getMonth()}">${icon('star')}<span><b>Monatsrückblick</b><small>Dein Monat als animierte Zusammenfassung</small></span>${icon('chevR')}</button>
+    <div class="seg">${[['training', 'Kraft'], ['cardio', 'Cardio'], ['body', 'Körper'], ['food', 'Ernährung']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="statSeg" data-v="${k}">${l}</button>`).join('')}</div>`
     + (seg === 'training' ? training() : seg === 'cardio' ? cardio() : seg === 'body' ? body() : food());
 }
 A.statSeg = d => { seg = d.v; render(); };
@@ -76,12 +79,14 @@ function body() {
   const d30 = ago(30), d7 = ago(7);
   const sign = v => v == null ? '–' : (v > 0 ? '+' : '') + fk(v, 1);
   return `<button class="btn primary" data-act="bwAdd">${icon('plus')} Gewicht eintragen</button>
+    ${checkinCard()}
     <div class="grid4">
       <div class="kpi"><span>Aktuell</span><b>${last ? fk(last.kg, 1) : '–'} <small>kg</small></b></div>
       <div class="kpi"><span>Ø 7 Tage</span><b>${avg7 ? fk(avg7, 1) : '–'} <small>kg</small></b></div>
       <div class="kpi"><span>Änderung 7 T</span><b>${sign(d7)} <small>kg</small></b></div>
       <div class="kpi"><span>Änderung 30 T</span><b>${sign(d30)} <small>kg</small></b></div></div>
     <div class="card"><h3>Körpergewicht · dicke Linie = 7-Tage-Schnitt</h3>${chart('bw', w => line(pts.slice(-90), { w, color: '#60a5fa', avg: 7 }))}</div>
+    ${measuresCard()}
     <div class="card"><h3>Einträge</h3><div class="list">${bw.slice(-14).reverse().map(b => `<div class="li"><div class="t"><b style="font-weight:600">${fromKey(b.d).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</b></div><span class="v">${fk(b.kg, 1)} kg</span><button class="ic plain" data-act="bwDel" data-d="${b.d}" aria-label="Löschen">${icon('x')}</button></div>`).join('') || '<div class="empty small">Noch keine Einträge</div>'}</div></div>`;
 }
 A.bwAdd = () => openBw();
@@ -111,12 +116,12 @@ function food() {
 // ---------- Cardio ----------
 function cardio() {
   const all = (S.cardio || []).slice().sort((a, b) => a.start - b.start);
-  if (!all.length) return `<div class="card empty">Noch keine Cardio-Einheiten. Trag sie im Training-Tab über „Cardio eintragen“ ein.</div>`;
+  if (!all.length) return stepsStats() + `<div class="card empty">Noch keine Cardio-Einheiten. Trag sie im Training-Tab über „Cardio eintragen“ ein.</div>`;
   const now = Date.now(), wk = all.filter(c => c.start > now - 7 * 864e5);
   const days = []; for (let i = 13; i >= 0; i--) { const d = addDays(new Date(), -i), k = dk(d), l = cardioOn(k); days.push({ d, k, min: l.reduce((a, c) => a + c.min, 0), km: l.reduce((a, c) => a + c.km, 0), b: burnedOn(k) }); }
   const sum = (l, k) => l.reduce((a, c) => a + (c[k] || 0), 0);
   const tm = all.filter(c => (c.type || 'treadmill') === 'treadmill');
-  return `<div class="grid4">
+  return stepsStats() + `<div class="grid4">
       <div class="kpi"><span>Einheiten · 7 T</span><b>${wk.length}</b></div>
       <div class="kpi"><span>Minuten · 7 T</span><b>${fk(sum(wk, 'min'), 0)}</b></div>
       <div class="kpi"><span>Laufband-Strecke · 7 T</span><b>${fk(sum(wk, 'km'), 1)} <small>km</small></b></div>

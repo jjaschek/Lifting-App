@@ -7,6 +7,10 @@ import { onImageFile } from './exsheets.js';
 import './anim.js';
 import { syncSupps } from './push.js';
 import { celebrate } from './views/gameui.js';
+import './views/review.js';
+import { applyTheme } from './theme.js';
+import { pullSteps } from './insights.js';
+applyTheme();
 import * as train from './views/train.js';
 import * as plan from './views/plan.js';
 import * as food from './views/food.js';
@@ -61,8 +65,10 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('lift-save-failed', () => toast('Speichern fehlgeschlagen – bitte Backup exportieren'));
 let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); syncSupps(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); syncSupps(); stepSync(); } });
 syncSupps();
+function stepSync() { pullSteps().then(n => { if (n > 0 && document.getElementById('modal').hidden) render(); }); }
+setTimeout(stepSync, 800);
 
 // ---- Updates: iOS lässt die App im Hintergrund weiterlaufen, daher selbst auf neue Versionen prüfen ----
 async function checkUpdate() {

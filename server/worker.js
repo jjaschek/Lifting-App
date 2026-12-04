@@ -1,6 +1,7 @@
 // Lift Push – kleiner Cloudflare Worker für die Supplement-Erinnerung
 //
-// Speichert pro Gerät nur: Push-Abo, Zeitzone, Uhrzeit und welche Supplemente heute noch fehlen.
+// Speichert pro Gerät nur: Push-Abo, Zeitzone, Uhrzeit und welche Supplemente heute noch fehlen,
+// außerdem (optional) die Schrittzahlen der letzten 90 Tage, die ein iOS-Kurzbefehl schickt.
 // Ein Cron-Trigger läuft stündlich; ist es beim Nutzer die eingestellte Stunde (z. B. 20 Uhr)
 // und ist nicht alles abgehakt, wird eine Push-Nachricht ohne Inhalt gesendet.
 // Der Service Worker der App holt sich dann die offene Liste und zeigt die Benachrichtigung.
@@ -56,6 +57,22 @@ export default {
         const sub = await env.LIFT.get('sub:' + id, 'json'); if (!sub) return json({ error: 'unknown' }, 404);
         const st = await env.LIFT.get('status:' + id, 'json');
         return json({ today: localNow(sub.tz).date, status: st });
+      }
+      // Schritte aus einem iOS-Kurzbefehl (läuft im Hintergrund) – die App holt sie beim Öffnen ab
+      if (req.method === 'GET' && (path === '/steps/put' || path === '/steps')) {
+        const key = url.searchParams.get('key'); if (!okId(key)) return json({ error: 'key' }, 400);
+        const days = (await env.LIFT.get('steps:' + key, 'json')) || {};
+        if (path === '/steps') return json({ days });
+        let raw = String(url.searchParams.get('n') || '').replace(/\s/g, '');
+        if (/^\d{1,3}([.,]\d{3})+$/.test(raw)) raw = raw.replace(/[.,]/g, '');   // Tausenderpunkt: „8.432“
+        const n = Math.round(Number(raw.replace(',', '.')));
+        if (!raw || !(n >= 0 && n < 200000)) return new Response('Fehler: Schrittzahl fehlt', { status: 400 });
+        let d = url.searchParams.get('d') || '';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) d = localNow('Europe/Berlin').date;
+        days[d] = n;
+        const keep = Object.keys(days).sort().slice(-90), out = {}; for (const k of keep) out[k] = days[k];
+        await env.LIFT.put('steps:' + key, JSON.stringify(out));
+        return new Response(`OK – ${n} Schritte für ${d} gespeichert`, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       }
       if (req.method !== 'POST') return json({ error: 'not found' }, 404);
       const body = await req.json().catch(() => ({}));
