@@ -51,5 +51,17 @@ const P = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   flame: '<path d="M12 21c4 0 7-2.7 7-7 0-4-3-6-4-9-1 2-2 3-3.5 3.5C11 7 10 5 10 3 7 5 5 9 5 14c0 4.3 3 7 7 7z"/>',
   scale: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 9a5 5 0 0 1 8 0l-3 3"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4M12 13v4M8.5 20h7M10 17h4"/>',
+  steps: '<path d="M8 3c2 0 3 2 3 4.5S10 12 8.5 12 6 10 6 7.5 6.5 3 8 3zM6.5 14.5h4l-.5 3a2 2 0 0 1-3.6.4zM16 8c1.5 0 2.5 1.6 2.5 3.8S17.6 16 16.4 16 14 14.3 14 12s.6-4 2-4zM14.4 18h3.8l-.4 2a1.8 1.8 0 0 1-3.2.2z"/>',
+  bolt: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  crown: '<path d="M3.5 8l4 4 4.5-6.5L16.5 12l4-4-1.8 10.5H5.3zM5.5 21h13"/>',
+  ruler: '<path d="M3.5 16.5L16.5 3.5l4 4L7.5 20.5zM7 13l2 2M10 10l2 2M13 7l2 2"/>',
+  pill: '<rect x="2.8" y="8.5" width="18.4" height="7" rx="3.5" transform="rotate(-40 12 12)"/><path d="M9.2 9.2l5.6 5.6"/>',
+  muscle: '<path d="M4.5 19.5c-.6-4.2 1.2-7.4 4.3-8.8L7.6 6.6l2.6-3 3.2 1.4-1.2 3.8c3.2-1.1 6.9.3 7.8 3.8.9 3.4-1.3 6.9-4.7 6.9z"/><path d="M10.5 15c1.6-1.4 4-1.6 5.6-.2"/>',
+  gift: '<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8.5V20M12 8.5C10 5 7 5 7 7s3 1.5 5 1.5zM12 8.5c2-3.5 5-3.5 5-1.5s-3 1.5-5 1.5z"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
 };
 export const icon = (n, fill) => `<svg viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;

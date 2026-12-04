@@ -2,17 +2,25 @@
 import { esc, icon, fk } from './util.js';
 
 const reduce = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TIER = { 1: ['#e0a96d', '#a8692f'], 2: ['#e5e9f0', '#9aa3b4'], 3: ['#fde047', '#d4a106'] };
-export const TIER_NAME = { 1: 'Bronze', 2: 'Silber', 3: 'Gold' };
+const TIER = { 1: ['#f0b47a', '#a8692f'], 2: ['#f1f5f9', '#94a3b8'], 3: ['#fde047', '#d97706'], 4: ['#a7f3d0', '#38bdf8'], 5: ['#f5d0fe', '#818cf8'] };
+export const TIER_NAME = { 1: 'Bronze', 2: 'Silber', 3: 'Gold', 4: 'Platin', 5: 'Diamant' };
 
-/** Abzeichen als SVG-Medaille (Sechseck) */
+/** Abzeichen als SVG-Medaille: Sechseck (Bronze–Gold), Achteck mit Strahlen (Platin), Stern-Diamant (Diamant) */
+const poly = (n, r, rot = -Math.PI / 2, r2) => Array.from({ length: n * (r2 ? 2 : 1) }, (_, i) => {
+  const t = (Math.PI * 2 / (n * (r2 ? 2 : 1))) * i + rot, rr = r2 && i % 2 ? r2 : r;
+  return (32 + rr * Math.cos(t)).toFixed(1) + ',' + (32 + rr * Math.sin(t)).toFixed(1);
+}).join(' ');
 export function badge(a, size = 64) {
-  const [c1, c2] = a.unlocked ? TIER[a.tier] : ['#2a303c', '#1d222d'], id = 'b' + a.id + size;
-  const pts = [0, 1, 2, 3, 4, 5].map(i => { const t = Math.PI / 3 * i - Math.PI / 2; return (32 + 28 * Math.cos(t)).toFixed(1) + ',' + (32 + 28 * Math.sin(t)).toFixed(1); }).join(' ');
-  return `<svg class="badge ${a.unlocked ? 'on' : ''}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
-    <polygon points="${pts}" fill="url(#${id})" stroke="${a.unlocked ? 'rgba(255,255,255,.35)' : '#323949'}" stroke-width="2"/>
-    <g transform="translate(20 20)" style="color:${a.unlocked ? '#1a1206' : '#5d6575'}">${icon(a.icon).replace('<svg ', '<svg width="24" height="24" ')}</g>
+  const on = a.unlocked, t = a.tier || 1, [c1, c2] = on ? TIER[t] : ['#2a303c', '#1d222d'], id = 'b' + a.id + size;
+  const shape = t === 5 ? poly(8, 29, -Math.PI / 2, 23) : t === 4 ? poly(8, 28, -Math.PI / 8) : poly(6, 28);
+  const ico = a.secret && !on ? 'lock' : a.icon;
+  const rays = on && t >= 4 ? `<g class="brays" stroke="${c1}" stroke-width="1.6" stroke-linecap="round" opacity=".7">${Array.from({ length: 8 }, (_, i) => { const r = Math.PI / 4 * i; return `<path d="M${(32 + 30.5 * Math.cos(r)).toFixed(1)},${(32 + 30.5 * Math.sin(r)).toFixed(1)} L${(32 + 34 * Math.cos(r)).toFixed(1)},${(32 + 34 * Math.sin(r)).toFixed(1)}"/>`; }).join('')}</g>` : '';
+  return `<svg class="badge ${on ? 'on t' + t : ''}" width="${size}" height="${size}" viewBox="-4 -4 72 72" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
+      <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    ${rays}<polygon points="${shape}" fill="url(#${id})" stroke="${on ? 'rgba(255,255,255,.45)' : '#323949'}" stroke-width="2"/>
+    ${on ? `<polygon points="${t === 5 ? poly(8, 22, -Math.PI / 2, 17.5) : t === 4 ? poly(8, 21.5, -Math.PI / 8) : poly(6, 21.5)}" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/><path d="M8,24 Q32,8 56,24 L56,14 Q32,-2 8,14 Z" fill="url(#${id}s)" opacity=".7"/>` : ''}
+    <g transform="translate(20 20)" style="color:${on ? (t >= 4 ? '#0f1830' : '#1a1206') : '#5d6575'}">${icon(ico).replace('<svg ', '<svg width="24" height="24" ')}</g>
 </svg>`;
 }
 
@@ -28,15 +36,17 @@ function next() {
   busy = true; const f = queue.shift(); f(() => { busy = false; setTimeout(next, 250); });
 }
 /** Großes Overlay: Level-Aufstieg */
-export function levelUp(level, title) {
+export function levelUp(level, title, rank, newRank) {
   queue.push(done => {
     const el = document.createElement('div'); el.className = 'fx-overlay';
-    el.innerHTML = `<div class="fx-card"><div class="fx-ring"><span>${level}</span></div>
-      <div class="fx-kicker">Level-Aufstieg!</div><div class="fx-title">${esc(title)}</div>
-      <div class="mute small">Du hast Level ${level} erreicht. Weiter so!</div><button class="btn primary sm mt">Stark!</button></div>`;
+    const c = rank ? rank.c : ['#a3e635', '#22d3ee'];
+    el.innerHTML = `<div class="fx-card" style="--r1:${c[0]};--r2:${c[1]}"><div class="fx-ring"><span>${level}</span></div>
+      <div class="fx-kicker">${level >= 100 ? 'Maximales Level!' : 'Level-Aufstieg!'}</div><div class="fx-title">${esc(title)}</div>
+      ${newRank ? `<div class="fx-rank">Neuer Rang: ${esc(rank.name)}</div>` : ''}
+      <div class="mute small">Du hast Level ${level}${level >= 100 ? ' von 100 – unfassbar' : ''} erreicht. Weiter so!</div><button class="btn primary sm mt">Stark!</button></div>`;
     const close = () => { el.classList.add('out'); setTimeout(() => { el.remove(); done(); }, 250); };
     el.addEventListener('click', close); document.body.appendChild(el);
-    setTimeout(close, 4500);
+    setTimeout(close, 5000);
   }); next();
 }
 /** Toast für ein freigeschaltetes Abzeichen */

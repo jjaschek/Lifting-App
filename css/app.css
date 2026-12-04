@@ -399,3 +399,40 @@ details summary::-webkit-details-marker{display:none}
 .gap .chip svg{width:14px;height:14px;flex:none}
 .mmap .mfib{fill:none;stroke:rgba(0,0,0,.32);stroke-width:.35;stroke-linecap:round;pointer-events:none}
 .mmap .msil{filter:drop-shadow(0 0 1.2px rgba(0,0,0,.6))}
+
+/* ---- Level 100, Ränge, Abzeichen-Stufen ---- */
+.xpbar.rk i{background:linear-gradient(90deg,var(--r1),var(--r2))}
+.rankname{background:linear-gradient(90deg,var(--r1),var(--r2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.gamecard{background:radial-gradient(120% 120% at 0% 0%,color-mix(in srgb,var(--r1) 12%,transparent),transparent 55%),var(--card)}
+.road{padding:14px 16px}
+.roadbar{position:relative;height:10px;border-radius:6px;background:var(--card3);margin:16px 4px 12px}
+.roadbar>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;animation:mbGrow 1.2s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
+.roadbar .stop{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--card3);border:2px solid var(--bg2)}
+.roadbar .stop.on{background:var(--c);box-shadow:0 0 8px var(--c)}
+.roadbar .me{position:absolute;top:50%;width:6px;height:22px;margin:-11px 0 0 -3px;border-radius:3px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.8);animation:mePulse 1.6s ease-in-out infinite}
+@keyframes mePulse{50%{box-shadow:0 0 2px rgba(255,255,255,.4)}}
+.roadranks{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center}
+.roadranks div{display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.45}
+.roadranks div.on{opacity:1}
+.roadranks i{width:18px;height:18px;border-radius:6px;transform:rotate(45deg);margin-bottom:4px}
+.roadranks b{font-size:11px}.roadranks span{font-size:9.5px;color:var(--mute)}
+.tiercount{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:10px}
+.tiercount div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:1px}
+.tiercount b{font-size:15px}.tiercount b small{font-size:10px;color:var(--mute);font-weight:600}.tiercount span{font-size:10px;color:var(--mute)}
+.catchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;margin:0 -2px;scrollbar-width:none}
+.catchips::-webkit-scrollbar{display:none}
+.catchips button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;font-weight:650;cursor:pointer}
+.catchips button small{opacity:.7;font-weight:600}
+.catchips button.on{background:var(--acc);color:var(--accink);border-color:transparent}
+.ach.secret{background:repeating-linear-gradient(135deg,var(--card),var(--card) 8px,var(--card2) 8px,var(--card2) 16px)}
+.ach.on em.t4{color:#5eead4}.ach.on em.t5{background:linear-gradient(90deg,#f5d0fe,#818cf8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ach.on:has(.badge.t5){border-color:rgba(167,139,250,.45);box-shadow:0 0 18px rgba(167,139,250,.15) inset}
+.ach.on:has(.badge.t4){border-color:rgba(94,234,212,.35)}
+.badge.on.t4{filter:drop-shadow(0 4px 12px rgba(56,189,248,.35))}
+.badge.on.t5{filter:drop-shadow(0 4px 14px rgba(167,139,250,.5))}
+.badge .brays{transform-origin:32px 32px;animation:raySpin 9s linear infinite}
+@keyframes raySpin{to{transform:rotate(360deg)}}
+.fx-card .fx-ring{background:conic-gradient(var(--r1,#a3e635),var(--r2,#22d3ee),var(--r1,#a3e635))}
+.fx-rank{display:inline-block;margin:2px 0 8px;padding:5px 12px;border-radius:999px;font-weight:800;font-size:13px;color:#0b0d12;background:linear-gradient(90deg,var(--r1),var(--r2))}
+@media (prefers-reduced-motion:reduce){.badge .brays,.roadbar .me{animation:none}}
+.ach.on em.t1{color:#f0b47a}.ach.on em.t2{color:#cbd5e1}.ach.on em.t3{color:#fde047}
