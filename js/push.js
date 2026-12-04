@@ -3,7 +3,7 @@
 import { S, SUPPS, suppOn } from './store.js';
 import { dk } from './util.js';
 
-export const PUSH_URL = '';   // wird nach der Einrichtung des Cloudflare Workers gesetzt
+export const PUSH_URL = 'https://lift-push.r7dyn4m2cy.workers.dev';   // Lift-Push-Server (Cloudflare Worker)
 const ID_KEY = 'lift.pushId', HOUR_KEY = 'lift.pushHour';
 
 export const pushId = () => { try { return localStorage.getItem(ID_KEY) || ''; } catch (e) { return ''; } };
