@@ -289,11 +289,24 @@ details summary::-webkit-details-marker{display:none}
 
 /* ---- Muskelkarte ---- */
 .mmap{display:block;margin:0 auto;overflow:visible}
-.mm .mo{transform-box:fill-box;transform-origin:center;animation:mmIn .7s cubic-bezier(.2,.8,.2,1) both,mmPulse 2.8s ease-in-out infinite;animation-delay:var(--d,0s),calc(var(--d,0s) + .8s)}
-@keyframes mmIn{from{opacity:0;transform:scale(.4)}}
-@keyframes mmPulse{50%{opacity:.62}}
-@media (prefers-reduced-motion:reduce){.mm .mo{animation:none}}
-.mapbox{background:#10131a;border-radius:18px;padding:12px 6px 6px;margin-bottom:12px;display:grid;place-items:center}
+.mmap .msil{fill:#1a1f29;stroke:#2a3140;stroke-width:.5}
+.mmap .mhead{fill:#1a1f29;stroke:#2a3140;stroke-width:.5}
+.mmap .mo0{fill:#2b3240;stroke:#11151c;stroke-width:.55;stroke-linejoin:round}
+.mmap .mon{fill:#222833;stroke:#11151c;stroke-width:.45}
+.mmap .mo1{stroke:rgba(20,6,10,.55);stroke-width:.5;stroke-linejoin:round}
+.mmap .mosh{pointer-events:none}
+.mmap .mlab{font-size:8.5px;fill:#7d879a;font-family:inherit;letter-spacing:.06em;text-transform:uppercase}
+.mmap [data-act]{cursor:pointer}
+.mm .mo{transform-box:fill-box;transform-origin:center;animation:mmIn .75s cubic-bezier(.2,.9,.25,1.15) both;animation-delay:var(--d,0s)}
+.mm .mglow{animation:mmGlow 2.8s ease-in-out infinite;animation-delay:.6s}
+.mm .mshim{animation:mmShim 3.6s cubic-bezier(.45,0,.3,1) infinite;animation-delay:var(--d,1s)}
+@keyframes mmIn{0%{opacity:0;transform:scale(.55)}60%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes mmGlow{0%,100%{opacity:.25}50%{opacity:.85}}
+@keyframes mmShim{0%{transform:translateY(0)}55%,100%{transform:translateY(250px)}}
+.mmap:not(.mm) .mglow{opacity:.5}
+@media (prefers-reduced-motion:reduce){.mm .mo,.mm .mshim{animation:none}.mm .mshim{display:none}.mm .mglow{animation:none;opacity:.5}}
+[data-theme=light] .mmap .mlab{fill:#8a93a5}
+.mapbox{background:radial-gradient(120% 80% at 50% 30%,#171c26,#0c0f15);border:1px solid rgba(255,255,255,.04);border-radius:18px;padding:14px 6px 8px;margin-bottom:12px;display:grid;place-items:center}
 .mbars{display:flex;flex-direction:column;gap:7px}
 .mbar{display:grid;grid-template-columns:118px 1fr 34px;align-items:center;gap:8px;font-size:13px}
 .mbar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -305,9 +318,10 @@ details summary::-webkit-details-marker{display:none}
 .mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .mchips span{font-size:12px;padding:4px 9px;border-radius:999px;background:var(--card3);color:var(--mute)}
 .mchips span.p{background:rgba(255,77,94,.2);color:#ff8c97;font-weight:700}
-.mchips span.s{background:rgba(255,77,94,.08);color:#ff9aa3}
+.mchips span.s{background:rgba(255,122,56,.14);color:#ffae7a}
 .mleg{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--mute);margin-top:4px}
-.mleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:#ff4d5e}
+.mleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:#ff3456;box-shadow:0 0 6px rgba(255,52,86,.7)}
+.mleg i.s{background:#ff7a38;box-shadow:0 0 6px rgba(255,122,56,.6)}
 .pcov{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border-radius:14px;background:#10131a;width:100%;border:0;color:inherit;text-align:left;font:inherit;cursor:pointer}
 .pcov .t{flex:1;min-width:0}.pcov .t b{display:block;font-size:14px}.pcov .t span{font-size:12px;color:var(--mute)}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -383,3 +397,5 @@ details summary::-webkit-details-marker{display:none}
 .morehints{display:block;width:100%;margin:-4px 0 12px;padding:9px;border:1px dashed var(--line);border-radius:14px;background:none;color:var(--mute);font:inherit;font-size:13px;font-weight:650;cursor:pointer}
 .gap .chip{display:inline-flex;align-items:center;gap:4px}
 .gap .chip svg{width:14px;height:14px;flex:none}
+.mmap .mfib{fill:none;stroke:rgba(0,0,0,.32);stroke-width:.35;stroke-linecap:round;pointer-events:none}
+.mmap .msil{filter:drop-shadow(0 0 1.2px rgba(0,0,0,.6))}

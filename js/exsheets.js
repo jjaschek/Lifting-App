@@ -102,7 +102,7 @@ export function openExInfo(id) {
         ${e.img ? `<img data-media="${e.id}" alt="" style="max-width:100%;max-height:300px;border-radius:14px">` : k ? animSvg(k, 260) : '<div class="mute small">Keine Darstellung vorhanden</div>'}</div>
       <div class="card"><div class="row between"><h3 style="margin:0">Beanspruchte Muskeln</h3><button class="pill" style="border:0" data-act="musEdit" data-id="${e.id}">${e.mus ? 'Angepasst · ändern' : 'Anpassen'}</button></div>
         <div class="mapbox" style="margin:10px 0 6px">${bodyMap(musclesFor(e), { h: 190 })}</div>
-        <div class="mleg"><span><i></i>Hauptmuskel</span><span><i style="opacity:.5"></i>Hilfsmuskel</span></div>${muscleChips(e)}</div>
+        <div class="mleg"><span><i></i>Hauptmuskel</span><span><i class="s"></i>Hilfsmuskel</span></div>${muscleChips(e)}</div>
       ${d ? `<div class="card list" style="padding:2px 14px">${d.cue.map((c, i) => `<div class="li"><b style="color:var(--acc);width:20px">${i + 1}</b><div class="t" style="white-space:normal"><span style="white-space:normal;color:var(--text);font-size:14.5px">${esc(c)}</span></div></div>`).join('')}</div>` : ''}
       <div class="grid2"><label class="btn sm" style="margin:0">Eigenes Bild/GIF<input type="file" id="imgIn" data-ex="${e.id}" accept="image/*" hidden></label>
         ${e.img ? '<button class="btn sm danger" data-act="imgDel">Eigenes Bild entfernen</button>' : `<button class="btn sm" data-act="visPick" data-id="${e.id}">Animation wählen</button>`}</div>
@@ -119,8 +119,8 @@ A.musEdit = d => {
     const e = exById(musId); if (!e) return '';
     const m = musclesFor(e);
     return `${sheetHead('Muskeln anpassen')}
-      <div class="mapbox">${bodyMap(m, { h: 170, anim: false })}</div>
-      <div class="mute small mb">Tippe auf einen Muskel: aus → Hilfsmuskel → Hauptmuskel.</div>
+      <div class="mapbox">${bodyMap(m, { h: 230, anim: false, tap: true })}</div>
+      <div class="mute small mb">Tippe direkt auf die Figur oder unten auf einen Muskel: aus → Hilfsmuskel → Hauptmuskel.</div>
       <div class="mgrid">${MKEYS.map(k => `<button class="${m[k] === 1 ? 'p' : m[k] ? 's' : ''}" data-act="musTog" data-k="${k}">${MUSCLES[k]}<small>${m[k] === 1 ? 'Hauptmuskel' : m[k] ? 'Hilfsmuskel' : '–'}</small></button>`).join('')}</div>
       ${e.mus ? '<button class="btn ghost mt" data-act="musReset">Automatische Zuordnung wiederherstellen</button>' : ''}`;
   });

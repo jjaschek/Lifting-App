@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline-fähig. Bei Updates die Versionsnummer erhöhen.
 const PUSH_URL = 'https://lift-push.r7dyn4m2cy.workers.dev';   // Lift-Push-Server (Cloudflare Worker)
-const CACHE = 'lift-v2.21';
+const CACHE = 'lift-v2.22';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './js/energy.js', './js/views/cardio.js', './js/push.js', './js/game.js', './js/fx.js', './js/muscles.js', './js/insights.js', './js/theme.js', './js/views/insightsui.js', './js/views/review.js', './js/views/gameui.js', './vendor/zxing-browser.min.js',

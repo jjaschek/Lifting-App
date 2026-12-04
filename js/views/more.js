@@ -8,7 +8,7 @@ import { stepKey } from '../insights.js';
 import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush } from '../push.js';
 
-export const VERSION = '2.21';
+export const VERSION = '2.22';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
