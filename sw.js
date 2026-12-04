@@ -1,14 +1,15 @@
 // Service Worker: macht die App offline-fähig. Bei Updates die Versionsnummer erhöhen.
-const CACHE = 'lift-v2.13';
+const PUSH_URL = '';   // Lift-Push-Server (Cloudflare Worker)
+const CACHE = 'lift-v2.14';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './js/energy.js', './js/views/cardio.js', './vendor/zxing-browser.min.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './js/energy.js', './js/views/cardio.js', './js/push.js', './vendor/zxing-browser.min.js',
   './js/views/train.js', './js/views/plan.js', './js/views/food.js', './js/views/stats.js', './js/views/more.js',
   './icon-180.png', './icon-192.png', './icon-512.png',
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
   self.skipWaiting();
 });
 self.addEventListener('activate', e => {
@@ -26,4 +27,32 @@ self.addEventListener('fetch', e => {
       return r;
     }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
   );
+});
+
+// ---- Supplement-Erinnerung ----
+self.addEventListener('push', e => {
+  e.waitUntil((async () => {
+    let body = 'Hast du heute deine Supplemente genommen?';
+    try {
+      const r = await (await caches.open('lift-meta')).match('push-id');
+      const id = r && await r.text();
+      if (id && PUSH_URL) {
+        const j = await (await fetch(PUSH_URL + '/status?id=' + encodeURIComponent(id), { cache: 'no-store' })).json();
+        const st = j.status;
+        if (st && st.date === j.today && st.missing.length) body = 'Noch nicht abgehakt: ' + st.missing.join(', ');
+        else if (!st || st.date !== j.today) body = 'Heute noch keine Supplemente abgehakt.';
+        else body = 'Alle Supplemente sind abgehakt 👍';
+      }
+    } catch (err) {}
+    await self.registration.showNotification('Lift · Supplemente', { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'supp', renotify: true, data: { url: './?tab=food' } });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const url = new URL('./?tab=food', self.registration.scope).href;
+    const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) { try { await c.navigate(url); } catch (x) {} return c.focus(); }
+    return clients.openWindow(url);
+  })());
 });

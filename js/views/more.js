@@ -4,8 +4,9 @@ import { S, save, replaceAll, MODES, modeOn, setModeFrom } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
+import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush } from '../push.js';
 
-export const VERSION = '2.13';
+export const VERSION = '2.14';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -45,6 +46,7 @@ export function view() {
       ${GOALS.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="goalPad" data-k="${k}">${fk(g[k], 0)} ${u}</button></div>`).join('')}</div>
     <div class="mute tiny" style="padding:0 4px">Aus deinen Makros ergeben sich ${fk(kFromMacros, 0)} kcal${Math.abs(kFromMacros - g.kcal) > 100 ? ' – das weicht von deinem Kalorienziel ab.' : '.'}</div>
 
+    ${PUSH_URL ? pushCard() : ''}
     <div class="sec">Internetsuche für Lebensmittel</div>
     <div class="card"><div class="row between"><div><b>Tavily</b><div class="mute small">${getKey() ? 'Eingerichtet · Schlüssel nur auf diesem Gerät' : 'Nicht eingerichtet'}</div></div>
       <button class="btn sm" style="width:auto" data-act="keyOpen">${getKey() ? 'Ändern' : 'Einrichten'}</button></div>
@@ -62,6 +64,24 @@ export function view() {
 
     <div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL) · Barcode: ZXing (Apache 2.0)</div>`;
 }
+function pushCard() {
+  const on = !!pushId(), h = pushHour();
+  let inner;
+  if (on) inner = `<div class="row between"><div><b>Aktiv</b><div class="mute small">Täglich um ${h}:00 Uhr, wenn ein Supplement noch nicht abgehakt ist</div></div></div>
+      <div class="chips mt">${[18, 19, 20, 21, 22].map(x => `<button class="chip ${x === h ? 'on' : ''}" data-act="pushHour" data-v="${x}">${x}:00</button>`).join('')}</div>
+      <div class="grid2 mt"><button class="btn sm" data-act="pushTest">Test senden</button><button class="btn sm danger" data-act="pushOff">Ausschalten</button></div>`;
+  else if (!isStandalone()) inner = `<div class="mute small">Öffne Lift über das Icon auf dem Home-Bildschirm (nicht in Safari), um Erinnerungen einzuschalten. Benötigt iOS 16.4 oder neuer.</div>`;
+  else if (!pushSupported()) inner = `<div class="mute small">Dieses Gerät unterstützt keine Benachrichtigungen für Web-Apps (iOS 16.4 oder neuer nötig).</div>`;
+  else inner = `<div class="mute small mb">Erinnert dich um ${h}:00 Uhr auf dem Sperrbildschirm, wenn du ein Supplement noch nicht abgehakt hast.</div><button class="btn primary sm" data-act="pushOn">Erinnerung einschalten</button>`;
+  return `<div class="sec">Supplement-Erinnerung</div><div class="card">${inner}</div>`;
+}
+A.pushOn = async () => {
+  try { await enablePush(); render(); toast('Erinnerung eingeschaltet'); }
+  catch (e) { toast(e.code === 'denied' ? 'Mitteilungen wurden nicht erlaubt – in den iPhone-Einstellungen unter Mitteilungen → Lift änderbar' : 'Einschalten hat nicht geklappt. Bitte erneut versuchen.'); }
+};
+A.pushOff = async () => { if (await ask('Supplement-Erinnerung ausschalten?', 'Ausschalten', true)) { await disablePush(); render(); toast('Erinnerung ausgeschaltet'); } };
+A.pushHour = async d => { try { await setPushHour(+d.v); render(); toast('Erinnerung um ' + d.v + ':00 Uhr'); } catch (e) { toast('Speichern hat nicht geklappt'); } };
+A.pushTest = async () => { try { const r = await testPush(); toast(r.pushStatus >= 200 && r.pushStatus < 300 ? 'Test gesendet – gleich sollte sie erscheinen' : 'Push-Dienst meldet Fehler ' + r.pushStatus); } catch (e) { toast('Test fehlgeschlagen'); } };
 A.bwOpen = () => openBw();
 A.bodyPad = d => {
   const cfg = { height: ['Körpergröße', 'cm', [-1, 1], 100, 250], age: ['Alter', 'Jahre', [-1, 1], 10, 110] }[d.k];

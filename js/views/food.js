@@ -6,6 +6,7 @@ import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
 import { webNutrition, getKey, setKey } from '../websearch.js';
 import { burnedOn } from '../energy.js';
+import { syncSupps } from '../push.js';
 
 export const MEALS = [['b', 'Frühstück'], ['l', 'Mittagessen'], ['d', 'Abendessen'], ['s', 'Snacks']];
 let day = dk();
@@ -69,7 +70,7 @@ A.suppToggle = d => {
   const m = S.food.supp[day] = S.food.supp[day] || {};
   m[d.id] = !m[d.id]; if (!m[d.id]) delete m[d.id];
   if (!Object.keys(m).length) delete S.food.supp[day];
-  save(); render();
+  save(); render(); syncSupps();
 };
 A.fday = d => { const nd = addDays(fromKey(day), +d.v); if (dk(nd) <= dk()) { day = dk(nd); render(); } };
 A.copyDay = () => {

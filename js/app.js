@@ -5,6 +5,7 @@ import { A, setRender, resetCharts, mountCharts, unlockAudio, closeSheet, toast 
 import { hydrateMedia } from './media.js';
 import { onImageFile } from './exsheets.js';
 import './anim.js';
+import { syncSupps } from './push.js';
 import * as train from './views/train.js';
 import * as plan from './views/plan.js';
 import * as food from './views/food.js';
@@ -12,7 +13,9 @@ import * as stats from './views/stats.js';
 import * as more from './views/more.js';
 
 const TABS = [['train', 'Training', 'dumbbell', train], ['plan', 'Plan', 'cal', plan], ['food', 'Ernährung', 'food', food], ['stats', 'Statistik', 'chart', stats], ['more', 'Mehr', 'dots', more]];
-let tab = S.active ? 'train' : (sessionStorage.getItem('lift.tab') || 'train');
+const qTab = new URLSearchParams(location.search).get('tab');
+let tab = S.active ? 'train' : (qTab || sessionStorage.getItem('lift.tab') || 'train');
+if (qTab) history.replaceState(null, '', location.pathname);
 if (!TABS.some(t => t[0] === tab)) tab = 'train';
 
 $('nav').innerHTML = TABS.map(([k, l, ic]) => `<button data-tab="${k}">${icon(ic)}${l}</button>`).join('');
@@ -55,7 +58,8 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('lift-save-failed', () => toast('Speichern fehlgeschlagen – bitte Backup exportieren'));
 let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); syncSupps(); } });
+syncSupps();
 
 // ---- Updates: iOS lässt die App im Hintergrund weiterlaufen, daher selbst auf neue Versionen prüfen ----
 async function checkUpdate() {
