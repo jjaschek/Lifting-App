@@ -90,14 +90,32 @@ function limb(A, B, w0, w1, o = {}) {
   for (let i = N; i >= 0; i--) pts.push(eb(i / N));
   const shape = `<path d="${pth(pts)}"/><circle cx="${f1(A[0])}" cy="${f1(A[1])}" r="${f1(w0 / 2)}"/><circle cx="${f1(B[0])}" cy="${f1(B[1])}" r="${f1(w1 / 2)}"/>`;
   let s = part(shape, shade(mix(A, B, .5), f, (w0 + w1) / 2 + (o.fb || 0) + (o.bb || 0), o.dark));
+  // Muskeln: Form, Definition (Trennlinie), Wölbungs-Glanz; rot, wenn beansprucht
+  const em = t => mix(ef(t), eb(t), .5);
   for (const m of o.mus || []) {
-    const E1 = m.side === 'b' ? eb : ef, E2 = m.side === 'b' ? ef : eb, K = 9, out = [], inn = [];
+    const K = 10, out = [], inn = [];
     for (let i = 0; i <= K; i++) {
-      const t = m.t0 + (m.t1 - m.t0) * i / K, u = Math.sin(Math.PI * i / K), P = E1(t), Q = E2(t), k = m.c * (.3 + .7 * u);
-      out.push(P); inn.push([P[0] + (Q[0] - P[0]) * k, P[1] + (Q[1] - P[1]) * k]);
+      const t = m.t0 + (m.t1 - m.t0) * i / K, u = Math.sin(Math.PI * i / K);
+      if (m.side === 'm') {   // Muskel in der Mitte der Gliedmaße
+        const P = ef(t), Q = eb(t), h = m.c / 2 * (.25 + .75 * u);
+        out.push(mix(P, Q, .5 - h)); inn.push(mix(P, Q, .5 + h));
+      } else {
+        const E1 = m.side === 'b' ? eb : ef, E2 = m.side === 'b' ? ef : eb, P = E1(t), Q = E2(t), k = m.c * (.3 + .7 * u);
+        out.push(mix(P, add(P, unit([Q[0] - P[0], Q[1] - P[1]]), .6), 1)); inn.push([P[0] + (Q[0] - P[0]) * k, P[1] + (Q[1] - P[1]) * k]);
+      }
     }
-    if (m.on) s += `<path d="${pth(out.concat(inn.reverse()))}" fill="${MUSCLE}"/>`;
-    else if (!o.dark && m.def !== false) s += `<path d="M${inn.slice(2, -2).map(p => f1(p[0]) + ',' + f1(p[1])).join('L')}" fill="none" stroke="rgba(10,13,19,.11)" stroke-width="1" stroke-linecap="round"/>`;
+    const lens = out.concat(inn.slice().reverse());
+    if (m.on) s += `<path d="${pth(lens)}" fill="${MUSCLE}"/>`;
+    else if (m.lo) s += `<path d="${pth(lens)}" fill="rgba(10,13,19,.09)"/>`;
+    if (o.dark || (m.nodef && !m.on)) continue;
+    // Definition: Trennlinie entlang der Innenkante (bei Mittel-Muskeln beidseitig)
+    const ln2 = arr => `<path d="M${arr.slice(1, -1).map(p => f1(p[0]) + ',' + f1(p[1])).join('L')}" fill="none" stroke="${m.on ? 'rgba(90,0,20,.55)' : 'rgba(10,13,19,.3)'}" stroke-width="${m.thin ? .7 : 1}" stroke-linecap="round"/>`;
+    s += ln2(inn); if (m.side === 'm') s += ln2(out);
+    // Glanz auf der Wölbung
+    if (!m.lo && !m.thin) {
+      const g = []; for (let i = 2; i <= 8; i++) { const a = out[i], b = inn[i]; g.push(mix(a, b, .35)); }
+      s += `<path d="M${g.map(p => f1(p[0]) + ',' + f1(p[1])).join('L')}" fill="none" stroke="#fff" stroke-width="${f1(Math.max(.8, (w0 + w1) * .05))}" stroke-linecap="round" opacity="${m.on ? .3 : .18}"/>`;
+    }
   }
   // Glanzlicht entlang der Lichtseite
   if (!o.dark) {
@@ -124,8 +142,7 @@ function shoe(A, T, dark) {
 function headSide(HD, u, fw) {
   const chin = add(add(HD, fw, 4.6), u, -6.2), jaw = add(add(HD, fw, -1), u, -6.5);
   const sh = `<ellipse cx="${f1(HD[0])}" cy="${f1(HD[1])}" rx="8.6" ry="9.4" transform="rotate(${f1(Math.atan2(u[1], u[0]) / R + 90)} ${f1(HD[0])} ${f1(HD[1])})"/><path d="${smooth([add(HD, fw, 7.5), chin, jaw, add(HD, fw, -2)])}"/>`;
-  const ear = add(add(HD, fw, -3.2), u, -1.2);
-  return part(sh, 'url(#aHead)') + `<ellipse cx="${f1(ear[0])}" cy="${f1(ear[1])}" rx="1.4" ry="2.3" fill="none" stroke="#a7b1c2" stroke-width="1" transform="rotate(${f1(Math.atan2(u[1], u[0]) / R + 90)} ${f1(ear[0])} ${f1(ear[1])})"/>`;
+  return part(sh, 'url(#aHead)');
 }
 
 /** Seitenansicht (Blick nach rechts) */
@@ -163,18 +180,35 @@ function side(d, p) {
   s += TM([[.6, 3.6], [.68, 9], [.77, 9.8], [.88, 8.2], [.95, 5.4], [.86, 2.8]], hl.has('chest'));
   s += TM([[.08, 4], [.1, 7.4], [.3, 6.6], [.5, 7.4], [.58, 6.4], [.5, 3.4], [.28, 3]], hl.has('abs'));
   s += TM([[.3, -5], [.42, -8.6], [.6, -9.8], [.82, -8.8], [.94, -7], [.86, -4.6], [.6, -5.4]], hl.has('back'));
+  const RL = (pts, a = .26) => `<path d="M${pts.map(([k, o]) => { const q = P(k, o); return f1(q[0]) + ',' + f1(q[1]); }).join('L')}" fill="none" stroke="${'rgba(10,13,19,' + a + ')'}" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>`;
+  s += RL([[.47, 3.6], [.47, 7.4]]) + RL([[.33, 3.4], [.33, 7]]) + RL([[.19, 3.4], [.19, 7.2]]) + RL([[.56, 3.2], [.08, 3.4]], .16);           // Bauch
+  s += RL([[.56, 7.6], [.6, 5.8], [.53, 6.6], [.57, 4.8], [.5, 5.6]], .22);                                                                  // Sägezahnmuskel
+  s += RL([[.3, 7.2], [.12, 5.2], [.02, 3]], .2) + RL([[.05, -6.2], [.3, -6.4], [.5, -6]], .2) + RL([[.72, -4], [.84, -6.6], [.93, -5.8]], .22); // V-Linie, Rückenstrecker, Schulterblatt
+  s += RL([[.99, -5], [.94, -8.2]], .22);
   s += headSide(HD, u, fw);
   // vorderes Bein
-  s += limb(H, K, 15, 10.4, { f: dn(th + 90), fb: 2.8, bb: 2, at: .38, mus: [{ side: 'f', t0: .1, t1: .92, c: .62, on: hl.has('quads') }, { side: 'b', t0: .12, t1: .9, c: .5, on: hl.has('hams') }] });
-  s += limb(K, A, 10, 6.6, { f: dn(sh + 90), fb: .4, bb: 3, at: .28, mus: [{ side: 'b', t0: .06, t1: .62, c: .66, on: hl.has('calves') }] });
+  const Q = hl.has('quads'), Hm = hl.has('hams'), Cv = hl.has('calves');
+  s += limb(H, K, 15, 10.4, { f: dn(th + 90), fb: 2.8, bb: 2, at: .38, mus: [
+    { side: 'f', t0: .08, t1: .9, c: .62, on: Q }, { side: 'f', t0: .55, t1: .97, c: .3, on: Q, thin: 1 },
+    { side: 'b', t0: .12, t1: .9, c: .5, on: Hm }, { side: 'b', t0: .25, t1: .85, c: .24, on: Hm, thin: 1, nodef: 1 }] });
+  s += limb(K, A, 10, 6.6, { f: dn(sh + 90), fb: .4, bb: 3, at: .28, mus: [
+    { side: 'b', t0: .05, t1: .62, c: .66, on: Cv }, { side: 'b', t0: .1, t1: .5, c: .34, on: Cv, thin: 1 },
+    { side: 'f', t0: .12, t1: .8, c: .28, lo: 1, thin: 1 }] });
+  const kc = mix(K, add(K, dn(th + 90), 1), 1); s += `<ellipse cx="${f1(kc[0] + dn(th + 90)[0] * 3)}" cy="${f1(kc[1] + dn(th + 90)[1] * 3)}" rx="3" ry="3.6" fill="none" stroke="rgba(10,13,19,.22)" stroke-width=".9"/>`;
   s += shoe(A, T);
   s += equipment(d.mid, J, 'side', p);
   // Arm mit Deltamuskel
-  s += limb(S, E, 10.6, 8.2, { f: dn(a + 90), fb: 2.4, bb: 2.6, at: .48, mus: [{ side: 'f', t0: .2, t1: .9, c: .6, on: hl.has('biceps') }, { side: 'b', t0: .14, t1: .86, c: .58, on: hl.has('triceps') }] });
-  s += limb(E, W, 8.4, 5.4, { f: dn(fa + 90), fb: 1.8, bb: 1.2, at: .24, mus: [{ side: 'f', t0: .04, t1: .62, c: .75, on: hl.has('forearm') }] });
+  const Bi = hl.has('biceps'), Tr = hl.has('triceps'), Fo = hl.has('forearm');
+  s += limb(S, E, 10.6, 8.2, { f: dn(a + 90), fb: 2.4, bb: 2.6, at: .48, mus: [
+    { side: 'f', t0: .2, t1: .9, c: .6, on: Bi }, { side: 'b', t0: .14, t1: .86, c: .58, on: Tr }, { side: 'b', t0: .2, t1: .62, c: .3, on: Tr, thin: 1 },
+    { side: 'f', t0: .62, t1: .98, c: .22, lo: 1, thin: 1 }] });
+  s += limb(E, W, 8.4, 5.4, { f: dn(fa + 90), fb: 1.8, bb: 1.2, at: .24, mus: [
+    { side: 'f', t0: .03, t1: .62, c: .7, on: Fo }, { side: 'b', t0: .05, t1: .5, c: .42, on: Fo, thin: 1, nodef: 1 }] });
   s += hand(E, W);
   const dC = mix(S, E, .12), da = Math.atan2(E[1] - S[1], E[0] - S[0]) / R;
   s += part(`<ellipse cx="${f1(dC[0])}" cy="${f1(dC[1])}" rx="8.2" ry="6.6" transform="rotate(${f1(da)} ${f1(dC[0])} ${f1(dC[1])})"/>`, shade(dC, dn(a + 90), 13));
+  { const n2 = dn(a + 90), q1 = add(dC, n2, 2.6), q2 = add(dC, n2, -2.4), e1 = add(mix(S, E, .28), n2, 1), tip = mix(S, E, .3);
+    s += `<path d="M${f1(add(q1, unit([E[0] - S[0], E[1] - S[1]]), -5)[0])},${f1(add(q1, unit([E[0] - S[0], E[1] - S[1]]), -5)[1])} Q${f1(q1[0])},${f1(q1[1])} ${f1(tip[0])},${f1(tip[1])} M${f1(add(q2, unit([E[0] - S[0], E[1] - S[1]]), -5)[0])},${f1(add(q2, unit([E[0] - S[0], E[1] - S[1]]), -5)[1])} Q${f1(q2[0])},${f1(q2[1])} ${f1(e1[0])},${f1(e1[1])}" fill="none" stroke="rgba(10,13,19,.22)" stroke-width=".9"/>`; }
   if (hl.has('delt') || hl.has('reardelt')) {
     const off = hl.has('reardelt') && !hl.has('delt') ? -2.2 : hl.has('delt') && !hl.has('reardelt') ? 1.6 : 0, mc = add(dC, dn(a + 90), off);
     s += `<ellipse cx="${f1(mc[0])}" cy="${f1(mc[1])}" rx="6.6" ry="${off ? 4.4 : 5.4}" fill="${MUSCLE}" transform="rotate(${f1(da)} ${f1(mc[0])} ${f1(mc[1])})"/>`;
@@ -211,8 +245,13 @@ function front(d, p) {
   // Beine
   for (const [H, K, A, side] of [[HL, KL, AL, -1], [HR, KR, AR, 1]]) {
     const out = [side, 0];
-    s += limb(H, K, seated ? 16 : 14.6, 10.4, { f: out, fb: 2.2, bb: 1.8, at: .36, mus: [{ side: 'f', t0: .08, t1: .7, c: .45, on: hl.has('abductors'), def: false }, { side: 'b', t0: .06, t1: .62, c: .5, on: hl.has('adductors'), def: false }] });
-    s += limb(K, A, 10, 6.8, { f: out, fb: 1.6, bb: 1.4, at: .3 });
+    const Qf = hl.has('quads');
+    s += limb(H, K, seated ? 16 : 14.6, 10.4, { f: out, fb: 2.2, bb: 1.8, at: .36, mus: [
+      { side: 'f', t0: .08, t1: .7, c: .42, on: hl.has('abductors'), nodef: 1 }, { side: 'b', t0: .06, t1: .6, c: .45, on: hl.has('adductors'), nodef: 1 },
+      ...(seated ? [] : [{ side: 'm', t0: .14, t1: .84, c: .42, on: Qf }, { side: 'b', t0: .62, t1: .96, c: .5, on: Qf, thin: 1 }])] });
+    s += `<ellipse cx="${f1(K[0])}" cy="${f1(K[1] + 1)}" rx="3.4" ry="3.8" fill="none" stroke="rgba(10,13,19,.22)" stroke-width=".9"/>`;
+    s += limb(K, A, 10, 6.8, { f: out, fb: 1.6, bb: 1.4, at: .3, mus: [
+      { side: 'f', t0: .06, t1: .55, c: .4, on: hl.has('calves'), thin: 1, nodef: 1 }, { side: 'b', t0: .06, t1: .5, c: .48, on: hl.has('calves'), thin: 1 }] });
     const T = [A[0] + side * 5, A[1] + 3];
     s += shoe(A, T);
   }
@@ -224,7 +263,14 @@ function front(d, p) {
   // Brust, Bauch als Relief
   const pec = sgn => [[C[0] + sgn * 1.2, SL[1] + 4], [C[0] + sgn * 14, SL[1] + 3], [C[0] + sgn * 16.5, SL[1] + 9], [C[0] + sgn * 13, SL[1] + 17], [C[0] + sgn * 1.2, SL[1] + 18.5]];
   for (const sg of [-1, 1]) s += hl.has('chest') ? `<path d="${smooth(pec(sg))}" fill="${MUSCLE}"/>` : `<path d="${smooth(pec(sg))}" fill="none" stroke="rgba(10,13,19,.18)" stroke-width="1"/>`;
-  s += `<path d="M${f1(C[0])},${f1(SL[1] + 20)} L${f1(C[0])},${f1(C[1] - 3)} M${f1(C[0] - 6.5)},${f1(C[1] - 27)} L${f1(C[0] + 6.5)},${f1(C[1] - 27)} M${f1(C[0] - 6.5)},${f1(C[1] - 18)} L${f1(C[0] + 6.5)},${f1(C[1] - 18)} M${f1(C[0] - 6)},${f1(C[1] - 9)} L${f1(C[0] + 6)},${f1(C[1] - 9)}" fill="none" stroke="rgba(10,13,19,.18)" stroke-width="1.1" stroke-linecap="round"/>`;
+  for (const sg of [-1, 1]) {   // Brust-Unterkante, Sixpack-Blöcke, Sägezahn, V-Linie
+    s += `<path d="M${f1(C[0] + sg * 2)},${f1(SL[1] + 18.6)} Q${f1(C[0] + sg * 10)},${f1(SL[1] + 20.5)} ${f1(C[0] + sg * 15.5)},${f1(SL[1] + 13)}" fill="none" stroke="rgba(10,13,19,.3)" stroke-width="1.2" stroke-linecap="round"/>`;
+    for (const [y0, y1] of [[22, 28.5], [29.5, 36], [37, 44]]) { const x0 = C[0] + sg * 1.1, x1 = C[0] + sg * (y0 > 35 ? 6.4 : 7); s += `<rect x="${f1(Math.min(x0, x1))}" y="${f1(SL[1] + y0)}" width="${f1(Math.abs(x1 - x0))}" height="${f1(y1 - y0)}" rx="2.2" fill="rgba(255,255,255,.16)" stroke="${hl.has('obliques') || hl.has('abs') ? 'rgba(90,0,20,.5)' : 'rgba(10,13,19,.26)'}" stroke-width=".9"/>`; }
+    s += `<path d="M${f1(C[0] + sg * 14)},${f1(SL[1] + 22)} l${f1(sg * -3)},1.6 M${f1(C[0] + sg * 14.4)},${f1(SL[1] + 26)} l${f1(sg * -3)},1.6 M${f1(C[0] + sg * 14.2)},${f1(SL[1] + 30)} l${f1(sg * -3)},1.6" stroke="rgba(10,13,19,.26)" stroke-width=".9" stroke-linecap="round"/>`;
+    s += `<path d="M${f1(C[0] + sg * 11.5)},${f1(C[1] - 12)} Q${f1(C[0] + sg * 8)},${f1(C[1] - 2)} ${f1(C[0] + sg * 3.5)},${f1(C[1] + 3.5)}" fill="none" stroke="rgba(10,13,19,.26)" stroke-width="1" stroke-linecap="round"/>`;
+    s += `<path d="M${f1(C[0] + sg * 3.4)},${f1(NK[1] - 2)} L${f1(C[0] + sg * 1.2)},${f1(SL[1])}" stroke="rgba(10,13,19,.22)" stroke-width=".9" stroke-linecap="round"/>`;
+  }
+  s += `<path d="M${f1(C[0])},${f1(SL[1] + 4)} L${f1(C[0])},${f1(C[1] - 2)}" stroke="rgba(10,13,19,.28)" stroke-width="1" stroke-linecap="round"/>`;
   if (hl.has('lats')) s += `<path d="${smooth([[SL[0] + 1, SL[1] + 11], [C[0] - 8, C[1] - 13], [SL[0] + 3.5, SL[1] + 31]])}" fill="${MUSCLE}"/><path d="${smooth([[SR[0] - 1, SR[1] + 11], [C[0] + 8, C[1] - 13], [SR[0] - 3.5, SR[1] + 31]])}" fill="${MUSCLE}"/>`;
   if (hl.has('obliques')) s += `<ellipse cx="${f1(C[0] - 11)}" cy="${f1(C[1] - 14)}" rx="4" ry="9" fill="${MUSCLE}"/><ellipse cx="${f1(C[0] + 11)}" cy="${f1(C[1] - 14)}" rx="4" ry="9" fill="${MUSCLE}"/><rect x="${f1(C[0] - 6)}" y="${f1(C[1] - 31)}" width="12" height="26" rx="3.5" fill="${MUSCLE}" opacity=".55"/>`;
   if (hl.has('traps')) s += `<path d="${smooth([[C[0] - 4, NK[1] - 1], [SL[0] + 3, SL[1] - .5], [C[0] - 3, SL[1] + 3]])}" fill="${MUSCLE}"/><path d="${smooth([[C[0] + 4, NK[1] - 1], [SR[0] - 3, SR[1] - .5], [C[0] + 3, SR[1] + 3]])}" fill="${MUSCLE}"/>`;
@@ -234,12 +280,14 @@ function front(d, p) {
   // Arme mit Schultern
   for (const [S, E, W, side] of [[SL, EL, WL, -1], [SR, ER, WR, 1]]) {
     const out = [side, 0];
-    s += limb(S, E, 10.4, 8.2, { f: out, fb: 2, bb: 2, at: .45 });
-    s += limb(E, W, 8.2, 5.4, { f: out, fb: 1.4, bb: 1.2, at: .25 });
+    s += limb(S, E, 10.4, 8.2, { f: out, fb: 2, bb: 2, at: .45, mus: [{ side: 'm', t0: .22, t1: .9, c: .5, on: hl.has('biceps') }, { side: 'f', t0: .15, t1: .78, c: .32, on: hl.has('triceps'), thin: 1 }] });
+    s += limb(E, W, 8.2, 5.4, { f: out, fb: 1.4, bb: 1.2, at: .25, mus: [{ side: 'f', t0: .03, t1: .6, c: .55, on: hl.has('forearm') }, { side: 'b', t0: .05, t1: .45, c: .4, on: hl.has('forearm'), thin: 1, nodef: 1 }] });
     s += hand(E, W);
     const dc = [S[0] + side * 1.5, S[1] + 1];
     s += part(`<circle cx="${f1(dc[0])}" cy="${f1(dc[1])}" r="7.6"/>`, shade(dc, [side, 0], 15));
-    if (hl.has('delt')) s += `<circle cx="${f1(dc[0])}" cy="${f1(dc[1])}" r="6" fill="${MUSCLE}"/>`;
+    if (hl.has('delt')) s += `<circle cx="${f1(dc[0])}" cy="${f1(dc[1])}" r="6.2" fill="${MUSCLE}"/>`;
+    s += `<path d="M${f1(dc[0] - side * 2.4)},${f1(dc[1] - 5.6)} Q${f1(dc[0] - side * .6)},${f1(dc[1])} ${f1(dc[0] - side * 1.6)},${f1(dc[1] + 6)} M${f1(dc[0] + side * 2.6)},${f1(dc[1] - 5.2)} Q${f1(dc[0] + side * 1.4)},${f1(dc[1] + .5)} ${f1(dc[0] + side * 2.4)},${f1(dc[1] + 6)}" fill="none" stroke="${hl.has('delt') ? 'rgba(90,0,20,.55)' : 'rgba(10,13,19,.26)'}" stroke-width=".9" stroke-linecap="round"/>`;
+    s += `<path d="M${f1(dc[0] - 3.5)},${f1(dc[1] - 3.6)} Q${f1(dc[0])},${f1(dc[1] - 5.6)} ${f1(dc[0] + 3.5)},${f1(dc[1] - 3.6)}" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>`;
   }
   s += equipment(d.front, J, 'front', p);
   return s;
