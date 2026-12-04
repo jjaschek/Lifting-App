@@ -10,7 +10,7 @@ export const ANIM_LABEL = { bayesian: 'Bayesian Curl (Kabel)', preacher: 'Preach
 /** Bild der Übung: eigenes Bild/GIF > Animation > neutrales Symbol */
 export function exVisual(ex, size = 56) {
   if (!ex) return '';
-  const box = `width:${size}px;height:${size}px;flex:none;border-radius:${Math.round(size / 4)}px;background:#10131a;display:grid;place-items:center;overflow:hidden`;
+  const box = `width:${size}px;height:${size}px;flex:none;border-radius:${Math.round(size / 4)}px;background:radial-gradient(120% 90% at 50% 35%,#1a2030,#0b0e14);display:grid;place-items:center;overflow:hidden`;
   if (ex.img) return `<span class="exvis" style="${box}"><img data-media="${ex.id}" alt="" style="width:100%;height:100%;object-fit:cover"></span>`;
   const k = ex.anim === 'none' ? null : animFor(ex);
   return `<span class="exvis" style="${box}">${k ? animSvg(k, size - 4) : `<span style="color:var(--dim)">${icon('dumbbell')}</span>`}</span>`;
@@ -98,7 +98,7 @@ export function openExInfo(id) {
     const e = exById(infoId); if (!e) return '';
     const k = e.anim === 'none' ? null : animFor(e), d = k && ANIM[k];
     return `${sheetHead(e.name)}
-      <div style="display:grid;place-items:center;background:#10131a;border-radius:22px;padding:10px;margin-bottom:12px;min-height:240px">
+      <div class="animstage">
         ${e.img ? `<img data-media="${e.id}" alt="" style="max-width:100%;max-height:300px;border-radius:14px">` : k ? animSvg(k, 260) : '<div class="mute small">Keine Darstellung vorhanden</div>'}</div>
       <div class="card"><div class="row between"><h3 style="margin:0">Beanspruchte Muskeln</h3><button class="pill" style="border:0" data-act="musEdit" data-id="${e.id}">${e.mus ? 'Angepasst · ändern' : 'Anpassen'}</button></div>
         <div class="mapbox" style="margin:10px 0 6px">${bodyMap(musclesFor(e), { h: 190 })}</div>

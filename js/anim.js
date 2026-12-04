@@ -5,7 +5,7 @@
 
 const R = Math.PI / 180;
 const LEN = { torso: 50, neck: 6, head: 9, ua: 28, fa: 26, th: 36, sh: 36, foot: 12 };
-const BODY = '#c9d1de', BODY2 = '#8e98aa', MUSCLE = '#ff4d5e', EQ = '#6b7385', EQ2 = '#9aa3b4';
+const BODY = '#d4dbe7', BODY2 = '#7f8a9e', MUSCLE = '#ff4d5e', EQ = '#566074', EQ2 = '#a6afc0', RIM = '#0a0d13';
 const v = (x, p) => Array.isArray(x) ? x[0] + (x[1] - x[0]) * p : x;
 const dn = a => [Math.sin(a * R), Math.cos(a * R)];
 const add = (P, d, l) => [P[0] + d[0] * l, P[1] + d[1] * l];
@@ -30,8 +30,8 @@ function ik(P, Q, l1, l2, pick) {
 
 /** Hantel quer zur Blickrichtung (Seitenansicht: Scheibe; Frontansicht: Stange mit zwei Scheiben) */
 function dumbbell(P, view) {
-  if (view === 'side') return dot(P, 6.5, EQ) + dot(P, 3, EQ2);
-  return ln([P[0] - 8, P[1]], [P[0] + 8, P[1]], 3, EQ2) + `<rect x="${f1(P[0] - 11)}" y="${f1(P[1] - 6)}" width="5" height="12" rx="1.5" fill="${EQ}"/><rect x="${f1(P[0] + 6)}" y="${f1(P[1] - 6)}" width="5" height="12" rx="1.5" fill="${EQ}"/>`;
+  if (view === 'side') return `<circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="7" fill="url(#aMetal)" stroke="${RIM}" stroke-width="1.2"/>` + dot(P, 2.6, '#c3cad6');
+  return ln([P[0] - 8, P[1]], [P[0] + 8, P[1]], 3, '#b8c0cd') + `<rect x="${f1(P[0] - 12)}" y="${f1(P[1] - 6.5)}" width="5.5" height="13" rx="1.8" fill="url(#aMetal)" stroke="${RIM}" stroke-width="1"/><rect x="${f1(P[0] + 6.5)}" y="${f1(P[1] - 6.5)}" width="5.5" height="13" rx="1.8" fill="url(#aMetal)" stroke="${RIM}" stroke-width="1"/>`;
 }
 function equipment(list, J, view, p) {
   let s = '';
@@ -43,7 +43,7 @@ function equipment(list, J, view, p) {
     else if (e.k === 'rope') { const W = J.W; s += ln(e.from, [W[0] - 2, W[1]], 1.6, EQ2) + ln(e.from, [W[0] + 2, W[1] + 2], 1.6, EQ2) + dot(e.from, 5, EQ) + dot(e.from, 2, '#0a0c10'); }
     else if (e.k === 'bar') { const A = J[e.h1 || 'WL'], B = J[e.h2 || 'WR']; s += ln([A[0] - (e.ext || 8), A[1]], [B[0] + (e.ext || 8), B[1]], 3.5, EQ); if (e.up) s += ln([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], e.up, 1.6, EQ2) + dot(e.up, 5, EQ); }
     else if (e.k === 'db') for (const h of e.hands || ['W']) s += dumbbell(J[h], view);
-    else if (e.k === 'plate') { const P = J[e.at || 'W']; s += dot(P, e.r || 12, EQ) + dot(P, (e.r || 12) * .3, EQ2); }
+    else if (e.k === 'plate') { const P = J[e.at || 'W'], r = e.r || 12; s += `<circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="${r}" fill="url(#aMetal)" stroke="${RIM}" stroke-width="1.4"/><circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="${(r * .72).toFixed(1)}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1"/>` + dot(P, r * .26, '#c3cad6'); }
     else if (e.k === 'grip') for (const h of e.hands || ['W']) s += dot(J[h], 4, EQ);
     else if (e.k === 'pad') { // Polster quer an einem Segment (z. B. Unterschenkel)
       const A = J[e.a], B = J[e.b], P = mix(A, B, e.at ?? .85), d = [B[0] - A[0], B[1] - A[1]], l = Math.hypot(...d) || 1, n = [-d[1] / l, d[0] / l], o = e.side || 1;
@@ -77,7 +77,8 @@ function side(d, p) {
   // hinteres Bein
   s += ln(H, K2, 10, BODY2) + ln(K2, A2, 9, BODY2) + ln(A2, T2, 6, BODY2);
   // Rumpf + Kopf
-  s += ln(H, S, 20, BODY) + ln(S, N, 8, BODY) + dot(HD, LEN.head, BODY);
+  const P = (B, k, o) => add(mix(H, S, k), fw, o);
+  s += ln(S, N, 8, BODY) + poly([P(H, 0, -9), P(H, .28, -8.6), P(H, .62, -10.2), P(H, .97, -8.4), P(H, 1.02, 0), P(H, .97, 7.4), P(H, .74, 10.4), P(H, .4, 7.2), P(H, .02, 8)], BODY, `stroke="${BODY}" stroke-width="4" stroke-linejoin="round"`) + dot(HD, LEN.head, BODY);
   if (hl.has('chest')) s += ln(add(mix(H, S, .62), fw, 6), add(mix(H, S, .9), fw, 6), 9, MUSCLE);
   if (hl.has('abs')) s += ln(add(mix(H, S, .15), fw, 6), add(mix(H, S, .55), fw, 6), 7, MUSCLE);
   if (hl.has('back')) s += ln(add(mix(H, S, .45), fw, -6), add(mix(H, S, .92), fw, -6), 9, MUSCLE);
@@ -131,7 +132,8 @@ function front(d, p) {
     if (hl.has('adductors')) s += ln(add(mix(H, K, .1), [-side, 0], 3.5), add(mix(H, K, .95), [-side, 0], 3.5), 5, MUSCLE);
   }
   // Rumpf
-  s += poly([[SL[0] - 3, SL[1] - 2], [SR[0] + 3, SR[1] - 2], [HR[0] + 4, C[1] + 4], [HL[0] - 4, C[1] + 4]], BODY, 'stroke="' + BODY + '" stroke-width="6" stroke-linejoin="round"');
+  s += poly([[SL[0] - 4, SL[1] - 1.5], [SR[0] + 4, SR[1] - 1.5], [SR[0] + 1.5, SR[1] + 19], [C[0] + 11.5, C[1] - 13], [HR[0] + 5, C[1] + 3], [HL[0] - 5, C[1] + 3], [C[0] - 11.5, C[1] - 13], [SL[0] - 1.5, SL[1] + 19]], BODY, 'stroke="' + BODY + '" stroke-width="5" stroke-linejoin="round"');
+  s += `<path d="M${f1(C[0] - 14)},${f1(SL[1] + 15)} Q${f1(C[0])},${f1(SL[1] + 21)} ${f1(C[0] + 14)},${f1(SL[1] + 15)} M${f1(C[0])},${f1(SL[1] + 19)} L${f1(C[0])},${f1(C[1] - 6)} M${f1(C[0] - 6)},${f1(C[1] - 26)} L${f1(C[0] + 6)},${f1(C[1] - 26)} M${f1(C[0] - 6)},${f1(C[1] - 17)} L${f1(C[0] + 6)},${f1(C[1] - 17)}" fill="none" stroke="rgba(10,13,19,.22)" stroke-width="1.3" stroke-linecap="round"/>`;
   s += ln(NK, [C[0], SL[1]], 9, BODY) + dot(HD, LEN.head, BODY);
   if (hl.has('chest')) s += `<ellipse cx="${f1(C[0] - 8)}" cy="${f1(SL[1] + 11)}" rx="8" ry="6" fill="${MUSCLE}"/><ellipse cx="${f1(C[0] + 8)}" cy="${f1(SL[1] + 11)}" rx="8" ry="6" fill="${MUSCLE}"/>`;
   if (hl.has('lats')) s += poly([[SL[0] + 1, SL[1] + 10], [C[0] - 7, C[1] - 12], [SL[0] + 4, SL[1] + 30]], MUSCLE) + poly([[SR[0] - 1, SR[1] + 10], [C[0] + 7, C[1] - 12], [SR[0] - 4, SR[1] + 30]], MUSCLE);
@@ -324,12 +326,48 @@ export function animFor(ex) {
   for (const [rx, k] of MAP) if (rx.test(ex.name)) return k;
   return null;
 }
-export function frame(key, p) {
+const DEFS = `<defs>
+  <linearGradient id="aMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9aa4b6"/><stop offset=".45" stop-color="#5b6578"/><stop offset="1" stop-color="#2c3340"/></linearGradient>
+  <radialGradient id="aHead" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="${BODY}"/><stop offset="1" stop-color="#9ea8ba"/></radialGradient>
+  <radialGradient id="aSpot" cx="50%" cy="42%" r="50%"><stop offset="0" stop-color="#2c3650" stop-opacity=".7"/><stop offset=".6" stop-color="#2c3650" stop-opacity=".25"/><stop offset="1" stop-color="#2c3650" stop-opacity="0"/></radialGradient>
+  <radialGradient id="aShadow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+  <filter id="aGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4.2"/></filter>
+</defs>`;
+const RE_LINE = /<line x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)" stroke="([^"]+)" stroke-width="([\d.]+)" stroke-linecap="round" ([^>]*)\/>/g;
+const RE_MUS = /<(line|circle|polygon|ellipse|rect)\b[^>]*#ff4d5e[^>]*\/>/g;
+/** Gliedmaßen als Röhren mit Kontur und Glanzlicht, Muskeln mit leuchtendem Kern */
+function stylize(s, p, big) {
+  const glow = big ? (s.match(RE_MUS) || []).join('') : '';
+  const heat = `rgb(255,${Math.round(92 - 40 * p)},${Math.round(104 - 14 * p)})`;
+  s = s.replace(RE_LINE, (m, x1, y1, x2, y2, c, w, extra) => {
+    w = +w;
+    const L = (cc, ww, ex = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${cc}" stroke-width="${ww.toFixed(1)}" stroke-linecap="round" ${ex}/>`;
+    if (c === BODY || c === BODY2) {
+      const o = (w * .17).toFixed(1), hi = c === BODY ? '#ffffff' : '#b7c0cf';
+      return L(RIM, w + 2.4) + L(c, w) + `<line x1="${(x1 - o).toFixed(1)}" y1="${(y1 - o).toFixed(1)}" x2="${(x2 - o).toFixed(1)}" y2="${(y2 - o).toFixed(1)}" stroke="${hi}" stroke-width="${(w * .3).toFixed(1)}" stroke-linecap="round" opacity="${c === BODY ? .45 : .25}"/>`;
+    }
+    if (c === MUSCLE) return L(heat, w) + L('#ffb3bd', w * .3, 'opacity=".55"');
+    if (c === EQ || c === EQ2) return L(RIM, w + 2, extra) + L(c, w, extra) + (w >= 3 ? L('rgba(255,255,255,.22)', w * .3, extra) : '');
+    return m;
+  });
+  s = s.replace(/fill="#ff4d5e"/g, `fill="${heat}"`);
+  // Kopf & Hände
+  s = s.replace(new RegExp(`<circle cx="([\\d.-]+)" cy="([\\d.-]+)" r="([\\d.]+)" fill="${BODY}"/>`, 'g'), (m, cx, cy, r) =>
+    `<circle cx="${cx}" cy="${cy}" r="${(+r + 1.2).toFixed(1)}" fill="${RIM}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#aHead)"/>`);
+  // Flächen (Rumpf vorne, Geräte)
+  s = s.replace(new RegExp(`<polygon points="([^"]+)" fill="${BODY}" stroke="${BODY}"`, 'g'), (m, pts) => `<polygon points="${pts}" fill="none" stroke="${RIM}" stroke-width="9" stroke-linejoin="round"/><polygon points="${pts}" fill="${BODY}" stroke="${BODY}"`);
+  if (glow) s += `<g filter="url(#aGlow)" opacity="${(.45 + .55 * p).toFixed(2)}" style="mix-blend-mode:screen">${glow.replace(/#ff4d5e/g, '#ff2d55')}</g>`;
+  return s;
+}
+export function frame(key, p, big = false) {
   const d = ANIM[key]; if (!d) return '';
-  return d.view === 'front' ? front(d, p) : side(d, p);
+  const raw = d.view === 'front' ? front(d, p) : side(d, p);
+  const hx = d.view === 'front' ? (d.hip ? vp(d.hip, p)[0] : 100) : vp(d.hip, p)[0];
+  const stage = `<ellipse cx="100" cy="96" rx="125" ry="118" fill="url(#aSpot)"/><ellipse cx="${f1(hx)}" cy="187" rx="38" ry="5" fill="url(#aShadow)"/>`;
+  return DEFS + stage + stylize(raw, p, big);
 }
 /** SVG-Platzhalter; der globale Takt zeichnet die Bewegung */
-export const animSvg = (key, size = 64, cls = '') => key ? `<svg class="anim ${cls}" data-anim="${key}" width="${size}" height="${size}" viewBox="20 8 160 182" aria-hidden="true">${frame(key, 0)}</svg>` : '';
+export const animSvg = (key, size = 64, cls = '') => key ? `<svg class="anim ${cls}" data-anim="${key}"${size >= 120 ? ' data-big="1"' : ''} width="${size}" height="${size}" viewBox="20 8 160 182" aria-hidden="true">${frame(key, 0, size >= 120)}</svg>` : '';
 
 // Globaler Animationstakt (~30 fps), Bewegung mit sanftem Ein- und Auslaufen und kurzer Pause an den Endpunkten
 let last = 0;
@@ -342,6 +380,11 @@ function loop(ts) {
   const tri = x < .5 ? x * 2 : 2 - x * 2;                 // 0 → 1 → 0
   const hold = Math.min(1, Math.max(0, (tri - .08) / .84));  // kurze Pausen an Start/Ende
   const p = reduce ? .5 : hold * hold * (3 - 2 * hold);
-  els.forEach(el => { el.innerHTML = frame(el.dataset.anim, p); });
+  const vh = window.innerHeight;
+  els.forEach(el => {
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > vh || !r.width) return;   // nur sichtbare Animationen zeichnen
+    el.innerHTML = frame(el.dataset.anim, p, !!el.dataset.big);
+  });
 }
 requestAnimationFrame(loop);
