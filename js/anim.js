@@ -68,15 +68,13 @@ const smooth = pts => {
   return s + 'Z';
 };
 let GU = 'a', GN = 0, GDEF = '';
-/** Verlauf quer zum Körperteil: hell auf der Lichtseite, dunkel auf der Schattenseite */
-function shade(M, n, w, dark) {
-  const s = dotp(n, LIGHT) >= 0 ? 1 : -1, P = add(M, n, s * w / 2), Q = add(M, n, -s * w / 2), id = `${GU}g${GN++}`;
-  const c = dark ? ['#a2acbd', '#737e93', '#454e5f'] : ['#ffffff', '#d3dae6', '#8a95a9'];
-  GDEF += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f1(P[0])}" y1="${f1(P[1])}" x2="${f1(Q[0])}" y2="${f1(Q[1])}"><stop offset="0" stop-color="${c[0]}"/><stop offset=".42" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></linearGradient>`;
-  return `url(#${id})`;
-}
-const part = (shape, fill) => `<g fill="${RIM}" stroke="${RIM}" stroke-width="2.6" stroke-linejoin="round">${shape}</g><g fill="${fill}">${shape}</g>`;
-/** Gliedmaße A→B mit Breiten w0/w1, Wölbung vorne (fb) und hinten (bb); mus: Muskelbereiche */
+// Stil wie die Muskelkarte: dunkle Silhouette, Muskelsegmente mit feinen Fugen, aktive Muskeln leuchten rot
+const SIL = '#1c212c', SILD = '#151920', EDGE = '#343c4d', OFFM = '#2f3646', OFFD = '#232833', SEP = '#0d1016';
+function shade(M, n, w, dark) { return dark ? SILD : SIL; }
+const part = (shape, fill, dark) => `<g fill="${dark ? SILD : EDGE}" stroke="${dark ? SILD : EDGE}" stroke-width="1.4" stroke-linejoin="round">${shape}</g><g fill="${fill}">${shape}</g>`;
+/** Muskelsegment: aus = dunkles Grau mit Fuge, an = rot (wird beim Zeichnen eingefärbt) */
+const seg = (d, on, dark) => `<path d="${d}" fill="${on ? MUSCLE : dark ? OFFD : OFFM}" stroke="${on ? 'rgba(20,6,10,.55)' : SEP}" stroke-width=".6" stroke-linejoin="round"/>`;
+/** Gliedmaße A→B mit Breiten w0/w1, Wölbung vorne (fb) und hinten (bb); mus: Muskelsegmente */
 function limb(A, B, w0, w1, o = {}) {
   const d = unit([B[0] - A[0], B[1] - A[1]]);
   let f = o.f ? unit(o.f) : [-d[1], d[0]];
@@ -89,60 +87,35 @@ function limb(A, B, w0, w1, o = {}) {
   for (let i = 0; i <= N; i++) pts.push(ef(i / N));
   for (let i = N; i >= 0; i--) pts.push(eb(i / N));
   const shape = `<path d="${pth(pts)}"/><circle cx="${f1(A[0])}" cy="${f1(A[1])}" r="${f1(w0 / 2)}"/><circle cx="${f1(B[0])}" cy="${f1(B[1])}" r="${f1(w1 / 2)}"/>`;
-  let s = part(shape, shade(mix(A, B, .5), f, (w0 + w1) / 2 + (o.fb || 0) + (o.bb || 0), o.dark));
-  // Muskeln: Form, Definition (Trennlinie), Wölbungs-Glanz; rot, wenn beansprucht
-  const em = t => mix(ef(t), eb(t), .5);
+  let s = part(shape, o.dark ? SILD : SIL, o.dark);
   for (const m of o.mus || []) {
+    if (m.nodef && !m.on) continue;
     const K = 10, out = [], inn = [];
     for (let i = 0; i <= K; i++) {
       const t = m.t0 + (m.t1 - m.t0) * i / K, u = Math.sin(Math.PI * i / K);
-      if (m.side === 'm') {   // Muskel in der Mitte der Gliedmaße
-        const P = ef(t), Q = eb(t), h = m.c / 2 * (.25 + .75 * u);
-        out.push(mix(P, Q, .5 - h)); inn.push(mix(P, Q, .5 + h));
-      } else {
+      if (m.side === 'm') { const P = ef(t), Q = eb(t), h = m.c / 2 * (.25 + .75 * u); out.push(mix(P, Q, .5 - h)); inn.push(mix(P, Q, .5 + h)); }
+      else {
         const E1 = m.side === 'b' ? eb : ef, E2 = m.side === 'b' ? ef : eb, P = E1(t), Q = E2(t), k = m.c * (.3 + .7 * u);
-        out.push(mix(P, add(P, unit([Q[0] - P[0], Q[1] - P[1]]), .6), 1)); inn.push([P[0] + (Q[0] - P[0]) * k, P[1] + (Q[1] - P[1]) * k]);
+        out.push(mix(P, Q, .07)); inn.push(mix(P, Q, k));
       }
     }
-    const lens = out.concat(inn.slice().reverse());
-    if (m.on) s += `<path d="${pth(lens)}" fill="${MUSCLE}"/>`;
-    else if (m.lo) s += `<path d="${pth(lens)}" fill="rgba(10,13,19,.09)"/>`;
-    if (o.dark || (m.nodef && !m.on)) continue;
-    // Definition: Trennlinie entlang der Innenkante (bei Mittel-Muskeln beidseitig)
-    const ln2 = arr => `<path d="M${arr.slice(1, -1).map(p => f1(p[0]) + ',' + f1(p[1])).join('L')}" fill="none" stroke="${m.on ? 'rgba(90,0,20,.55)' : 'rgba(10,13,19,.3)'}" stroke-width="${m.thin ? .7 : 1}" stroke-linecap="round"/>`;
-    s += ln2(inn); if (m.side === 'm') s += ln2(out);
-    // Glanz auf der Wölbung
-    if (!m.lo && !m.thin) {
-      const g = []; for (let i = 2; i <= 8; i++) { const a = out[i], b = inn[i]; g.push(mix(a, b, .35)); }
-      s += `<path d="M${g.map(p => f1(p[0]) + ',' + f1(p[1])).join('L')}" fill="none" stroke="#fff" stroke-width="${f1(Math.max(.8, (w0 + w1) * .05))}" stroke-linecap="round" opacity="${m.on ? .3 : .18}"/>`;
-    }
-  }
-  // Glanzlicht entlang der Lichtseite
-  if (!o.dark) {
-    const le = dotp(f, LIGHT) >= 0 ? ef : eb, hl = [];
-    for (let i = 2; i <= 8; i++) { const t = i / 10, P = le(t), Cn = mix(A, B, t); hl.push([P[0] + (Cn[0] - P[0]) * .28, P[1] + (Cn[1] - P[1]) * .28]); }
-    s += `<path d="M${hl.map(p => f1(p[0]) + ',' + f1(p[1])).join('L')}" fill="none" stroke="#fff" stroke-width="${f1(Math.max(1, (w0 + w1) * .07))}" stroke-linecap="round" opacity=".45"/>`;
+    s += seg(pth(out.concat(inn.slice().reverse())), m.on, o.dark);
   }
   return s;
 }
-/** Hand als Fäustling in Richtung des Unterarms */
 function hand(E, W, dark) {
   const d = unit([W[0] - E[0], W[1] - E[1]]), C = add(W, d, 1.5), ang = Math.atan2(d[1], d[0]) / R;
-  const sh = `<ellipse cx="${f1(C[0])}" cy="${f1(C[1])}" rx="5" ry="3.9" transform="rotate(${f1(ang)} ${f1(C[0])} ${f1(C[1])})"/>`;
-  return part(sh, dark ? '#7b869a' : 'url(#aHead)');
+  return part(`<ellipse cx="${f1(C[0])}" cy="${f1(C[1])}" rx="5" ry="3.9" transform="rotate(${f1(ang)} ${f1(C[0])} ${f1(C[1])})"/>`, dark ? OFFD : '#262c38', dark);
 }
-/** Schuh von Knöchel A zur Spitze T */
 function shoe(A, T, dark) {
   const d = unit([T[0] - A[0], T[1] - A[1]]); let n = [-d[1], d[0]]; if (n[1] < 0) n = [-n[0], -n[1]];
   const up = [-n[0], -n[1]];
   const pts = [add(add(A, d, -4), up, 3), add(add(A, d, -4.8), n, 2.4), add(add(T, d, 1.5), n, 2.4), add(add(T, d, 2), up, .6), add(mix(A, T, .55), up, 3.2), add(A, up, 4)];
-  return part(`<path d="${smooth(pts)}"/>`, dark ? '#4a5263' : '#2f3644') + `<path d="M${f1(add(add(A, d, -4.4), n, 2.4)[0])},${f1(add(add(A, d, -4.4), n, 2.4)[1])}L${f1(add(add(T, d, 1.6), n, 2.4)[0])},${f1(add(add(T, d, 1.6), n, 2.4)[1])}" stroke="#e2e8f0" stroke-width="1.3" opacity="${dark ? .3 : .55}"/>`;
+  return part(`<path d="${smooth(pts)}"/>`, dark ? SILD : '#222833', dark);
 }
-/** Kopf in der Seitenansicht: Schädel, Kinn, Ohr */
 function headSide(HD, u, fw) {
   const chin = add(add(HD, fw, 4.6), u, -6.2), jaw = add(add(HD, fw, -1), u, -6.5);
-  const sh = `<ellipse cx="${f1(HD[0])}" cy="${f1(HD[1])}" rx="8.6" ry="9.4" transform="rotate(${f1(Math.atan2(u[1], u[0]) / R + 90)} ${f1(HD[0])} ${f1(HD[1])})"/><path d="${smooth([add(HD, fw, 7.5), chin, jaw, add(HD, fw, -2)])}"/>`;
-  return part(sh, 'url(#aHead)');
+  return part(`<ellipse cx="${f1(HD[0])}" cy="${f1(HD[1])}" rx="8.6" ry="9.4" transform="rotate(${f1(Math.atan2(u[1], u[0]) / R + 90)} ${f1(HD[0])} ${f1(HD[1])})"/><path d="${smooth([add(HD, fw, 7.5), chin, jaw, add(HD, fw, -2)])}"/>`, SIL);
 }
 
 /** Seitenansicht (Blick nach rechts) */
@@ -167,30 +140,32 @@ function side(d, p) {
   const th2 = angOf(H, K2), sh2 = angOf(K2, A2), fa = angOf(E, W);
   let s = equipment(d.back, J, 'side', p);
   // hinteres Bein
-  s += limb(H, K2, 13.5, 9.5, { f: dn(th2 + 90), fb: 2.2, bb: 1.4, at: .38, dark: 1 }) + limb(K2, A2, 9, 6.2, { f: dn(sh2 + 90), fb: .3, bb: 2.4, at: .28, dark: 1 }) + shoe(A2, T2, 1);
-  // Rumpf: Gesäß, geformter Oberkörper, Hals, Kopf
+  s += limb(H, K2, 13.5, 9.5, { f: dn(th2 + 90), fb: 2.2, bb: 1.4, at: .38, dark: 1, mus: [{ side: 'f', t0: .1, t1: .9, c: .6, on: hl.has('quads') }, { side: 'b', t0: .12, t1: .9, c: .5, on: hl.has('hams') }] })
+    + limb(K2, A2, 9, 6.2, { f: dn(sh2 + 90), fb: .3, bb: 2.4, at: .28, dark: 1, mus: [{ side: 'b', t0: .06, t1: .62, c: .66, on: hl.has('calves') }, { side: 'f', t0: .12, t1: .8, c: .3 }] }) + shoe(A2, T2, 1);
+  // Rumpf: Silhouette, dann Muskelsegmente (Gesäß, Rücken, Brust, Bauch …)
   const P = (k, o) => add(mix(H, S, k), fw, o);
   const glC = add(add(H, fw, -4.2), u, -1.5);
-  s += part(`<circle cx="${f1(glC[0])}" cy="${f1(glC[1])}" r="8.6"/>`, shade(glC, fw, 17));
-  if (hl.has('glutes')) s += `<circle cx="${f1(glC[0] - fw[0] * .8)}" cy="${f1(glC[1] - fw[1] * .8)}" r="6.8" fill="${MUSCLE}"/>`;
+  const circ = (C, r, n = 14) => Array.from({ length: n }, (_, i) => add(C, [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)], r));
+  s += part(`<circle cx="${f1(glC[0])}" cy="${f1(glC[1])}" r="8.6"/>`, SIL);
   const torso = [P(0, -9.4), P(.25, -8.6), P(.6, -10.6), P(.9, -9.4), P(1.03, -4), P(1.03, 3.5), P(.92, 8), P(.75, 10.8), P(.55, 8.4), P(.32, 7.4), P(.05, 8.4)];
-  s += limb(add(S, u, -3), add(N, u, 2), 8.4, 7, { f: fw, dark: 0 });
-  s += part(`<path d="${smooth(torso)}"/>`, shade(mix(H, S, .55), fw, 21));
-  const TM = (pts, on) => on ? `<path d="${smooth(pts.map(([k, o]) => P(k, o)))}" fill="${MUSCLE}"/>` : `<path d="${smooth(pts.map(([k, o]) => P(k, o)))}" fill="none" stroke="rgba(10,13,19,.16)" stroke-width="1"/>`;
-  s += TM([[.6, 3.6], [.68, 9], [.77, 9.8], [.88, 8.2], [.95, 5.4], [.86, 2.8]], hl.has('chest'));
-  s += TM([[.08, 4], [.1, 7.4], [.3, 6.6], [.5, 7.4], [.58, 6.4], [.5, 3.4], [.28, 3]], hl.has('abs'));
-  s += TM([[.3, -5], [.42, -8.6], [.6, -9.8], [.82, -8.8], [.94, -7], [.86, -4.6], [.6, -5.4]], hl.has('back'));
-  const RL = (pts, a = .26) => `<path d="M${pts.map(([k, o]) => { const q = P(k, o); return f1(q[0]) + ',' + f1(q[1]); }).join('L')}" fill="none" stroke="${'rgba(10,13,19,' + a + ')'}" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>`;
-  s += RL([[.47, 3.6], [.47, 7.4]]) + RL([[.33, 3.4], [.33, 7]]) + RL([[.19, 3.4], [.19, 7.2]]) + RL([[.56, 3.2], [.08, 3.4]], .16);           // Bauch
-  s += RL([[.56, 7.6], [.6, 5.8], [.53, 6.6], [.57, 4.8], [.5, 5.6]], .22);                                                                  // Sägezahnmuskel
-  s += RL([[.3, 7.2], [.12, 5.2], [.02, 3]], .2) + RL([[.05, -6.2], [.3, -6.4], [.5, -6]], .2) + RL([[.72, -4], [.84, -6.6], [.93, -5.8]], .22); // V-Linie, Rückenstrecker, Schulterblatt
-  s += RL([[.99, -5], [.94, -8.2]], .22);
+  s += limb(add(S, u, -3), add(N, u, 2), 8.4, 7, { f: fw });
+  s += part(`<path d="${smooth(torso)}"/>`, SIL);
+  const TS = (pts, on) => seg(smooth(pts.map(([k, o]) => P(k, o))), on);
+  const TB = (k0, k1, o0, o1, on) => seg(pth([P(k0, o0), P(k0, o1), P(k1, o1), P(k1, o0)]), on);
+  s += seg(smooth(circ(add(glC, fw, -.6), 7.4)), hl.has('glutes'));
+  s += TS([[.04, -8.2], [.1, -5.4], [.36, -5.2], [.46, -7.6], [.3, -9]], hl.has('back'));                        // Rückenstrecker
+  s += TS([[.38, -4.2], [.46, -8.6], [.62, -9.9], [.82, -8.9], [.9, -6.6], [.78, -4], [.58, -3.4]], hl.has('back')); // Latissimus
+  s += TS([[.87, -3.2], [.94, -7.9], [1.0, -6.6], [1.02, -2.2], [.96, -1.2]], hl.has('back'));                    // oberer Rücken/Trapez
+  s += TS([[.6, 3.4], [.68, 9], [.77, 9.8], [.88, 8.2], [.95, 5.4], [.86, 2.4]], hl.has('chest'));                // Brust
+  s += TS([[.49, 3.8], [.55, 7.4], [.61, 6.6], [.59, 3.4]], false);                                              // Sägezahn
+  s += TS([[.12, -1.8], [.18, 2.8], [.48, 3], [.55, .6], [.5, -2.6], [.3, -3.4]], hl.has('abs'));                // seitliche Bauchmuskeln
+  for (const [k0, k1] of [[.07, .19], [.205, .325], [.34, .46], [.475, .57]]) s += TB(k0, k1, 3.8, k0 < .1 ? 7.6 : 7.1, hl.has('abs'));   // Sixpack
   s += headSide(HD, u, fw);
   // vorderes Bein
   const Q = hl.has('quads'), Hm = hl.has('hams'), Cv = hl.has('calves');
   s += limb(H, K, 15, 10.4, { f: dn(th + 90), fb: 2.8, bb: 2, at: .38, mus: [
     { side: 'f', t0: .08, t1: .9, c: .62, on: Q }, { side: 'f', t0: .55, t1: .97, c: .3, on: Q, thin: 1 },
-    { side: 'b', t0: .12, t1: .9, c: .5, on: Hm }, { side: 'b', t0: .25, t1: .85, c: .24, on: Hm, thin: 1, nodef: 1 }] });
+    { side: 'b', t0: .12, t1: .9, c: .5, on: Hm }, { side: 'b', t0: .25, t1: .85, c: .24, on: Hm, thin: 1 }] });
   s += limb(K, A, 10, 6.6, { f: dn(sh + 90), fb: .4, bb: 3, at: .28, mus: [
     { side: 'b', t0: .05, t1: .62, c: .66, on: Cv }, { side: 'b', t0: .1, t1: .5, c: .34, on: Cv, thin: 1 },
     { side: 'f', t0: .12, t1: .8, c: .28, lo: 1, thin: 1 }] });
@@ -203,16 +178,15 @@ function side(d, p) {
     { side: 'f', t0: .2, t1: .9, c: .6, on: Bi }, { side: 'b', t0: .14, t1: .86, c: .58, on: Tr }, { side: 'b', t0: .2, t1: .62, c: .3, on: Tr, thin: 1 },
     { side: 'f', t0: .62, t1: .98, c: .22, lo: 1, thin: 1 }] });
   s += limb(E, W, 8.4, 5.4, { f: dn(fa + 90), fb: 1.8, bb: 1.2, at: .24, mus: [
-    { side: 'f', t0: .03, t1: .62, c: .7, on: Fo }, { side: 'b', t0: .05, t1: .5, c: .42, on: Fo, thin: 1, nodef: 1 }] });
+    { side: 'f', t0: .03, t1: .62, c: .7, on: Fo }, { side: 'b', t0: .05, t1: .5, c: .42, on: Fo, thin: 1 }] });
   s += hand(E, W);
   const dC = mix(S, E, .12), da = Math.atan2(E[1] - S[1], E[0] - S[0]) / R;
-  s += part(`<ellipse cx="${f1(dC[0])}" cy="${f1(dC[1])}" rx="8.2" ry="6.6" transform="rotate(${f1(da)} ${f1(dC[0])} ${f1(dC[1])})"/>`, shade(dC, dn(a + 90), 13));
-  { const n2 = dn(a + 90), q1 = add(dC, n2, 2.6), q2 = add(dC, n2, -2.4), e1 = add(mix(S, E, .28), n2, 1), tip = mix(S, E, .3);
-    s += `<path d="M${f1(add(q1, unit([E[0] - S[0], E[1] - S[1]]), -5)[0])},${f1(add(q1, unit([E[0] - S[0], E[1] - S[1]]), -5)[1])} Q${f1(q1[0])},${f1(q1[1])} ${f1(tip[0])},${f1(tip[1])} M${f1(add(q2, unit([E[0] - S[0], E[1] - S[1]]), -5)[0])},${f1(add(q2, unit([E[0] - S[0], E[1] - S[1]]), -5)[1])} Q${f1(q2[0])},${f1(q2[1])} ${f1(e1[0])},${f1(e1[1])}" fill="none" stroke="rgba(10,13,19,.22)" stroke-width=".9"/>`; }
-  if (hl.has('delt') || hl.has('reardelt')) {
-    const off = hl.has('reardelt') && !hl.has('delt') ? -2.2 : hl.has('delt') && !hl.has('reardelt') ? 1.6 : 0, mc = add(dC, dn(a + 90), off);
-    s += `<ellipse cx="${f1(mc[0])}" cy="${f1(mc[1])}" rx="6.6" ry="${off ? 4.4 : 5.4}" fill="${MUSCLE}" transform="rotate(${f1(da)} ${f1(mc[0])} ${f1(mc[1])})"/>`;
-  }
+  s += part(`<ellipse cx="${f1(dC[0])}" cy="${f1(dC[1])}" rx="8.2" ry="6.6" transform="rotate(${f1(da)} ${f1(dC[0])} ${f1(dC[1])})"/>`, SIL);
+  { const al = unit([E[0] - S[0], E[1] - S[1]]), n2 = dn(a + 90);
+    const elp = (C, rx, ry) => Array.from({ length: 14 }, (_, i) => { const t = i / 14 * 2 * Math.PI; return add(add(C, al, rx * Math.cos(t)), n2, ry * Math.sin(t)); });
+    s += seg(smooth(elp(add(add(dC, n2, -3.1), al, -.4), 6.2, 2.9)), hl.has('reardelt'));
+    s += seg(smooth(elp(add(add(dC, n2, 3.1), al, -.4), 6.2, 2.9)), hl.has('delt'));
+    s += seg(smooth(elp(add(dC, al, .8), 6.6, 2.4)), hl.has('delt')); }
   s += equipment(d.front, J, 'side', p);
   return s;
 }
@@ -247,47 +221,41 @@ function front(d, p) {
     const out = [side, 0];
     const Qf = hl.has('quads');
     s += limb(H, K, seated ? 16 : 14.6, 10.4, { f: out, fb: 2.2, bb: 1.8, at: .36, mus: [
-      { side: 'f', t0: .08, t1: .7, c: .42, on: hl.has('abductors'), nodef: 1 }, { side: 'b', t0: .06, t1: .6, c: .45, on: hl.has('adductors'), nodef: 1 },
+      { side: 'f', t0: .08, t1: .7, c: .42, on: hl.has('abductors') }, { side: 'b', t0: .06, t1: .6, c: .45, on: hl.has('adductors') },
       ...(seated ? [] : [{ side: 'm', t0: .14, t1: .84, c: .42, on: Qf }, { side: 'b', t0: .62, t1: .96, c: .5, on: Qf, thin: 1 }])] });
     s += `<ellipse cx="${f1(K[0])}" cy="${f1(K[1] + 1)}" rx="3.4" ry="3.8" fill="none" stroke="rgba(10,13,19,.22)" stroke-width=".9"/>`;
     s += limb(K, A, 10, 6.8, { f: out, fb: 1.6, bb: 1.4, at: .3, mus: [
-      { side: 'f', t0: .06, t1: .55, c: .4, on: hl.has('calves'), thin: 1, nodef: 1 }, { side: 'b', t0: .06, t1: .5, c: .48, on: hl.has('calves'), thin: 1 }] });
+      { side: 'f', t0: .06, t1: .55, c: .4, on: hl.has('calves'), thin: 1 }, { side: 'b', t0: .06, t1: .5, c: .48, on: hl.has('calves'), thin: 1 }] });
     const T = [A[0] + side * 5, A[1] + 3];
     s += shoe(A, T);
   }
-  // Rumpf (V-Form), Trapez, Hals, Kopf
+  // Rumpf (V-Form) als Silhouette, darauf Muskelsegmente
   const tor = [[SL[0] - 5, SL[1] - 1], [SR[0] + 5, SR[1] - 1], [SR[0] + 2.5, SR[1] + 20], [C[0] + 12, C[1] - 13], [HR[0] + 6, C[1] + 4], [HL[0] - 6, C[1] + 4], [C[0] - 12, C[1] - 13], [SL[0] - 2.5, SL[1] + 20]];
-  const neckB = [C[0], SL[1] - 1];
-  s += part(`<path d="${smooth([[C[0] - 4.2, NK[1] - 3], [C[0] + 4.2, NK[1] - 3], [SR[0] - 2, SR[1] - .5], [SL[0] + 2, SL[1] - .5]])}"/>`, shade(neckB, [1, 0], 18));
-  s += part(`<path d="${smooth(tor)}"/>`, shade([C[0], (SL[1] + C[1]) / 2], [1, 0], 40));
-  // Brust, Bauch als Relief
-  const pec = sgn => [[C[0] + sgn * 1.2, SL[1] + 4], [C[0] + sgn * 14, SL[1] + 3], [C[0] + sgn * 16.5, SL[1] + 9], [C[0] + sgn * 13, SL[1] + 17], [C[0] + sgn * 1.2, SL[1] + 18.5]];
-  for (const sg of [-1, 1]) s += hl.has('chest') ? `<path d="${smooth(pec(sg))}" fill="${MUSCLE}"/>` : `<path d="${smooth(pec(sg))}" fill="none" stroke="rgba(10,13,19,.18)" stroke-width="1"/>`;
-  for (const sg of [-1, 1]) {   // Brust-Unterkante, Sixpack-Blöcke, Sägezahn, V-Linie
-    s += `<path d="M${f1(C[0] + sg * 2)},${f1(SL[1] + 18.6)} Q${f1(C[0] + sg * 10)},${f1(SL[1] + 20.5)} ${f1(C[0] + sg * 15.5)},${f1(SL[1] + 13)}" fill="none" stroke="rgba(10,13,19,.3)" stroke-width="1.2" stroke-linecap="round"/>`;
-    for (const [y0, y1] of [[22, 28.5], [29.5, 36], [37, 44]]) { const x0 = C[0] + sg * 1.1, x1 = C[0] + sg * (y0 > 35 ? 6.4 : 7); s += `<rect x="${f1(Math.min(x0, x1))}" y="${f1(SL[1] + y0)}" width="${f1(Math.abs(x1 - x0))}" height="${f1(y1 - y0)}" rx="2.2" fill="rgba(255,255,255,.16)" stroke="${hl.has('obliques') || hl.has('abs') ? 'rgba(90,0,20,.5)' : 'rgba(10,13,19,.26)'}" stroke-width=".9"/>`; }
-    s += `<path d="M${f1(C[0] + sg * 14)},${f1(SL[1] + 22)} l${f1(sg * -3)},1.6 M${f1(C[0] + sg * 14.4)},${f1(SL[1] + 26)} l${f1(sg * -3)},1.6 M${f1(C[0] + sg * 14.2)},${f1(SL[1] + 30)} l${f1(sg * -3)},1.6" stroke="rgba(10,13,19,.26)" stroke-width=".9" stroke-linecap="round"/>`;
-    s += `<path d="M${f1(C[0] + sg * 11.5)},${f1(C[1] - 12)} Q${f1(C[0] + sg * 8)},${f1(C[1] - 2)} ${f1(C[0] + sg * 3.5)},${f1(C[1] + 3.5)}" fill="none" stroke="rgba(10,13,19,.26)" stroke-width="1" stroke-linecap="round"/>`;
-    s += `<path d="M${f1(C[0] + sg * 3.4)},${f1(NK[1] - 2)} L${f1(C[0] + sg * 1.2)},${f1(SL[1])}" stroke="rgba(10,13,19,.22)" stroke-width=".9" stroke-linecap="round"/>`;
+  s += part(`<path d="${smooth([[C[0] - 4.2, NK[1] - 3], [C[0] + 4.2, NK[1] - 3], [SR[0] - 2, SR[1] - .5], [SL[0] + 2, SL[1] - .5]])}"/>`, SIL);
+  s += part(`<path d="${smooth(tor)}"/>`, SIL);
+  const absOn = hl.has('abs') || hl.has('obliques');
+  for (const sg of [-1, 1]) {
+    const X = dx => C[0] + sg * dx, Y = dy => SL[1] + dy;
+    s += seg(smooth([[X(3.6), NK[1] - 1.5], [X(16), Y(-.8)], [X(9), Y(2.4)], [X(2.6), Y(2)]]), hl.has('traps'));                         // Trapez
+    s += seg(smooth([[X(1.2), Y(4)], [X(14), Y(3)], [X(16.5), Y(9)], [X(13), Y(17)], [X(1.2), Y(18.5)]]), hl.has('chest'));              // Brust
+    s += seg(smooth([[X(16.4), Y(10)], [X(17.2), Y(17)], [X(14.4), C[1] - 15], [X(13.4), C[1] - 21], [X(14.6), Y(13)]]), hl.has('lats')); // Latissimus
+    s += seg(pth([[X(13.6), Y(20.5)], [X(16), Y(21.6)], [X(15.8), Y(25)], [X(13.4), Y(24.4)]]), false) + seg(pth([[X(13.4), Y(25.6)], [X(15.7), Y(26.6)], [X(15.4), Y(30)], [X(13.2), Y(29.4)]]), false); // Sägezahn
+    s += seg(smooth([[X(8.4), Y(22)], [X(13), Y(31)], [X(12.4), C[1] - 11], [X(9), C[1] - .5], [X(7.4), C[1] - 7]]), absOn);              // seitliche Bauchmuskeln
+    for (const [y0, y1] of [[21.5, 28.5], [29.4, 36.4], [37.3, 44.2]]) s += seg(pth([[X(1.1), Y(y0)], [X(y0 > 35 ? 6.6 : 7), Y(y0)], [X(y0 > 35 ? 6.4 : 6.9), Y(y1)], [X(1.1), Y(y1)]]), absOn); // Sixpack
+    s += seg(smooth([[X(1.1), Y(45.2)], [X(6.4), Y(45.2)], [X(4.4), C[1] + 1.5], [X(1.1), C[1] + 3]]), absOn);
   }
-  s += `<path d="M${f1(C[0])},${f1(SL[1] + 4)} L${f1(C[0])},${f1(C[1] - 2)}" stroke="rgba(10,13,19,.28)" stroke-width="1" stroke-linecap="round"/>`;
-  if (hl.has('lats')) s += `<path d="${smooth([[SL[0] + 1, SL[1] + 11], [C[0] - 8, C[1] - 13], [SL[0] + 3.5, SL[1] + 31]])}" fill="${MUSCLE}"/><path d="${smooth([[SR[0] - 1, SR[1] + 11], [C[0] + 8, C[1] - 13], [SR[0] - 3.5, SR[1] + 31]])}" fill="${MUSCLE}"/>`;
-  if (hl.has('obliques')) s += `<ellipse cx="${f1(C[0] - 11)}" cy="${f1(C[1] - 14)}" rx="4" ry="9" fill="${MUSCLE}"/><ellipse cx="${f1(C[0] + 11)}" cy="${f1(C[1] - 14)}" rx="4" ry="9" fill="${MUSCLE}"/><rect x="${f1(C[0] - 6)}" y="${f1(C[1] - 31)}" width="12" height="26" rx="3.5" fill="${MUSCLE}" opacity=".55"/>`;
-  if (hl.has('traps')) s += `<path d="${smooth([[C[0] - 4, NK[1] - 1], [SL[0] + 3, SL[1] - .5], [C[0] - 3, SL[1] + 3]])}" fill="${MUSCLE}"/><path d="${smooth([[C[0] + 4, NK[1] - 1], [SR[0] - 3, SR[1] - .5], [C[0] + 3, SR[1] + 3]])}" fill="${MUSCLE}"/>`;
-  s += part(`<ellipse cx="${f1(HD[0])}" cy="${f1(HD[1])}" rx="8.2" ry="10"/>`, 'url(#aHead)');
-  s += `<ellipse cx="${f1(HD[0] - 8.2)}" cy="${f1(HD[1] + 1)}" rx="1.6" ry="2.6" fill="#9aa5b8"/><ellipse cx="${f1(HD[0] + 8.2)}" cy="${f1(HD[1] + 1)}" rx="1.6" ry="2.6" fill="#9aa5b8"/>`;
+  s += part(`<ellipse cx="${f1(HD[0])}" cy="${f1(HD[1])}" rx="8.2" ry="10"/>`, SIL);
   s += equipment(d.mid, J, 'front', p);
   // Arme mit Schultern
   for (const [S, E, W, side] of [[SL, EL, WL, -1], [SR, ER, WR, 1]]) {
     const out = [side, 0];
     s += limb(S, E, 10.4, 8.2, { f: out, fb: 2, bb: 2, at: .45, mus: [{ side: 'm', t0: .22, t1: .9, c: .5, on: hl.has('biceps') }, { side: 'f', t0: .15, t1: .78, c: .32, on: hl.has('triceps'), thin: 1 }] });
-    s += limb(E, W, 8.2, 5.4, { f: out, fb: 1.4, bb: 1.2, at: .25, mus: [{ side: 'f', t0: .03, t1: .6, c: .55, on: hl.has('forearm') }, { side: 'b', t0: .05, t1: .45, c: .4, on: hl.has('forearm'), thin: 1, nodef: 1 }] });
+    s += limb(E, W, 8.2, 5.4, { f: out, fb: 1.4, bb: 1.2, at: .25, mus: [{ side: 'f', t0: .03, t1: .6, c: .55, on: hl.has('forearm') }, { side: 'b', t0: .05, t1: .45, c: .4, on: hl.has('forearm'), thin: 1 }] });
     s += hand(E, W);
     const dc = [S[0] + side * 1.5, S[1] + 1];
-    s += part(`<circle cx="${f1(dc[0])}" cy="${f1(dc[1])}" r="7.6"/>`, shade(dc, [side, 0], 15));
-    if (hl.has('delt')) s += `<circle cx="${f1(dc[0])}" cy="${f1(dc[1])}" r="6.2" fill="${MUSCLE}"/>`;
-    s += `<path d="M${f1(dc[0] - side * 2.4)},${f1(dc[1] - 5.6)} Q${f1(dc[0] - side * .6)},${f1(dc[1])} ${f1(dc[0] - side * 1.6)},${f1(dc[1] + 6)} M${f1(dc[0] + side * 2.6)},${f1(dc[1] - 5.2)} Q${f1(dc[0] + side * 1.4)},${f1(dc[1] + .5)} ${f1(dc[0] + side * 2.4)},${f1(dc[1] + 6)}" fill="none" stroke="${hl.has('delt') ? 'rgba(90,0,20,.55)' : 'rgba(10,13,19,.26)'}" stroke-width=".9" stroke-linecap="round"/>`;
-    s += `<path d="M${f1(dc[0] - 3.5)},${f1(dc[1] - 3.6)} Q${f1(dc[0])},${f1(dc[1] - 5.6)} ${f1(dc[0] + 3.5)},${f1(dc[1] - 3.6)}" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>`;
+    s += part(`<circle cx="${f1(dc[0])}" cy="${f1(dc[1])}" r="7.6"/>`, SIL);
+    const el2 = (cx, rx, ry) => Array.from({ length: 14 }, (_, i) => { const t = i / 14 * 2 * Math.PI; return [cx + rx * Math.cos(t), dc[1] + .4 + ry * Math.sin(t)]; });
+    s += seg(smooth(el2(dc[0] - side * 1.9, 4.2, 6.4)), hl.has('delt')) + seg(smooth(el2(dc[0] + side * 2.1, 4.3, 6.7)), hl.has('delt'));
   }
   s += equipment(d.front, J, 'front', p);
   return s;
@@ -473,34 +441,29 @@ export function animFor(ex) {
 const DEFS = `<defs>
   <linearGradient id="aMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9aa4b6"/><stop offset=".45" stop-color="#5b6578"/><stop offset="1" stop-color="#2c3340"/></linearGradient>
   <radialGradient id="aHead" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="${BODY}"/><stop offset="1" stop-color="#9ea8ba"/></radialGradient>
-  <radialGradient id="aSpot" cx="50%" cy="42%" r="50%"><stop offset="0" stop-color="#2c3650" stop-opacity=".7"/><stop offset=".6" stop-color="#2c3650" stop-opacity=".25"/><stop offset="1" stop-color="#2c3650" stop-opacity="0"/></radialGradient>
+  <radialGradient id="aSpot" cx="50%" cy="40%" r="50%"><stop offset="0" stop-color="#1c2230" stop-opacity=".9"/><stop offset="1" stop-color="#1c2230" stop-opacity="0"/></radialGradient>
   <radialGradient id="aShadow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
-  <filter id="aGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4.2"/></filter>
+  <filter id="aGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.4"/></filter>
+  <radialGradient id="aMS" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient>
 </defs>`;
 const RE_LINE = /<line x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)" stroke="([^"]+)" stroke-width="([\d.]+)" stroke-linecap="round" ([^>]*)\/>/g;
 const RE_MUS = /<(line|circle|polygon|ellipse|rect|path)\b[^>]*#ff4d5e[^>]*\/>/g;
 /** Gliedmaßen als Röhren mit Kontur und Glanzlicht, Muskeln mit leuchtendem Kern */
 function stylize(s, p, big) {
   const glow = big ? (s.match(RE_MUS) || []).join('') : '';
-  const heat = `rgb(255,${Math.round(92 - 40 * p)},${Math.round(104 - 14 * p)})`;
+  const heat = `rgb(255,${Math.round(78 - 26 * p)},${Math.round(100 - 14 * p)})`;
+  // Geräte-Linien mit feiner Kontur
   s = s.replace(RE_LINE, (m, x1, y1, x2, y2, c, w, extra) => {
     w = +w;
     const L = (cc, ww, ex = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${cc}" stroke-width="${ww.toFixed(1)}" stroke-linecap="round" ${ex}/>`;
-    if (c === BODY || c === BODY2) {
-      const o = (w * .17).toFixed(1), hi = c === BODY ? '#ffffff' : '#b7c0cf';
-      return L(RIM, w + 2.4) + L(c, w) + `<line x1="${(x1 - o).toFixed(1)}" y1="${(y1 - o).toFixed(1)}" x2="${(x2 - o).toFixed(1)}" y2="${(y2 - o).toFixed(1)}" stroke="${hi}" stroke-width="${(w * .3).toFixed(1)}" stroke-linecap="round" opacity="${c === BODY ? .45 : .25}"/>`;
-    }
-    if (c === MUSCLE) return L(heat, w) + L('#ffb3bd', w * .3, 'opacity=".55"');
-    if (c === EQ || c === EQ2) return L(RIM, w + 2, extra) + L(c, w, extra) + (w >= 3 ? L('rgba(255,255,255,.22)', w * .3, extra) : '');
+    if (c === EQ || c === EQ2) return L(RIM, w + 1.4, extra) + L(c, w, extra) + (w >= 3 ? L('rgba(255,255,255,.18)', w * .3, extra) : '');
     return m;
   });
-  s = s.replace(/fill="#ff4d5e"/g, `fill="${heat}"`);
-  // Kopf & Hände
-  s = s.replace(new RegExp(`<circle cx="([\\d.-]+)" cy="([\\d.-]+)" r="([\\d.]+)" fill="${BODY}"/>`, 'g'), (m, cx, cy, r) =>
-    `<circle cx="${cx}" cy="${cy}" r="${(+r + 1.2).toFixed(1)}" fill="${RIM}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#aHead)"/>`);
-  // Flächen (Rumpf vorne, Geräte)
-  s = s.replace(new RegExp(`<polygon points="([^"]+)" fill="${BODY}" stroke="${BODY}"`, 'g'), (m, pts) => `<polygon points="${pts}" fill="none" stroke="${RIM}" stroke-width="9" stroke-linejoin="round"/><polygon points="${pts}" fill="${BODY}" stroke="${BODY}"`);
-  if (glow) s += `<g filter="url(#aGlow)" opacity="${(.45 + .55 * p).toFixed(2)}" style="mix-blend-mode:screen">${glow.replace(/#ff4d5e/g, '#ff2d55')}</g>`;
+  s = s.replace(/<path [^>]*stroke="#fff"[^>]*\/>/g, '').replace(/stroke="rgba\(10,13,19,[.\d]+\)"/g, `stroke="${SEP}"`);
+  // aktive Muskeln: rot + Lichtverlauf wie auf der Muskelkarte
+  s = s.replace(/<(path|circle|ellipse|polygon|rect)\b([^>]*?)fill="#ff4d5e"([^>]*)\/>/g, (m, tag, a, b) =>
+    `<${tag}${a}fill="${heat}"${b}/><${tag}${a}fill="url(#aMS)"${b.replace(/stroke="[^"]*"/, 'stroke="none"')}/>`);
+  if (glow) s = `<g filter="url(#aGlow)" opacity="${(.3 + .55 * p).toFixed(2)}">${glow.replace(/#ff4d5e/g, '#ff3456').replace(/stroke="[^"]*"/g, '')}</g>` + s;
   return s;
 }
 export function frame(key, p, big = false, uid = 'a') {
@@ -508,7 +471,7 @@ export function frame(key, p, big = false, uid = 'a') {
   GU = uid; GN = 0; GDEF = '';
   const raw = d.view === 'front' ? front(d, p) : side(d, p);
   const hx = d.view === 'front' ? (d.hip ? vp(d.hip, p)[0] : 100) : vp(d.hip, p)[0];
-  const stage = `<ellipse cx="100" cy="96" rx="125" ry="118" fill="url(#aSpot)"/><ellipse cx="${f1(hx)}" cy="187" rx="38" ry="5" fill="url(#aShadow)"/>`;
+  const stage = `<ellipse cx="${f1(hx)}" cy="187" rx="38" ry="5" fill="url(#aShadow)"/>`;
   return DEFS + `<defs>${GDEF}</defs>` + stage + stylize(raw, p, big);
 }
 /** SVG-Platzhalter; der globale Takt zeichnet die Bewegung */
