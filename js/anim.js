@@ -178,6 +178,13 @@ export const ANIM = {
   adductor: { view: 'front', hip: [100, 130], seated: true, ua: 20, fa: 10, th: [40, 6], sh: [14, 0], hl: ['adductors'],
     back: [ground, seat(100, 134, 64), { k: 'poly', pts: [[80, 66], [120, 66], [120, 136], [80, 136]], c: '#1d222d' }],
     cue: ['Aufrecht sitzen, Polster an der Innenseite der Knie', 'Beine kontrolliert zusammendrücken', 'Langsam öffnen bis zu einer angenehmen Dehnung'], muscles: 'Adduktoren (Oberschenkelinnenseite)' },
+  benchpress: { view: 'side', hip: [104, 140], t: -90, a: [-84, 180], f: [178, 180], th: 92, sh: 2, th2: 92, sh2: 2, hl: ['chest', 'triceps'],
+    back: [ground, { k: 'line', a: [36, 149], b: [116, 149], w: 8 }, { k: 'line', a: [52, 153], b: [52, 186], w: 5 }, { k: 'line', a: [104, 153], b: [104, 186], w: 5 }],
+    front: [{ k: 'db' }],
+    cue: ['Flach auf die Bank, Augen unter der Stange, Füße fest am Boden', 'Schulterblätter zusammen, Stange kontrolliert zur unteren Brust senken', 'Explosiv nach oben drücken, Ellbogen etwa 45° vom Körper'], muscles: 'Brust, vordere Schulter, Trizeps' },
+  crunches: { view: 'side', hip: [104, 178], t: [-82, -42], a: [112, 72], f: [232, 192], th: 148, sh: 22, th2: 148, sh2: 22, hl: ['abs'],
+    back: [ground, { k: 'line', a: [20, 186], b: [180, 186], w: 6, c: '#1d222d' }],
+    cue: ['Auf den Rücken legen, Beine angewinkelt, Füße am Boden', 'Oberkörper einrollen, bis die Schulterblätter abheben', 'Oben kurz anspannen, langsam zurück – Nacken locker lassen'], muscles: 'Gerader Bauchmuskel' },
   legpress: { view: 'side', hip: [70, 150], t: -62, a: 60, f: 100, th: [176, 136], sh: [96, 134], hl: ['quads', 'glutes'],
     back: [ground, { k: 'line', a: [76, 156], b: [30, 128], w: 8 }, { k: 'line', a: [62, 160], b: [62, 186], w: 5 }],
     front: [{ k: 'sled', dir: 135 }],
@@ -189,6 +196,7 @@ export const ANIM = {
 };
 // Zuordnung Übungsname → Animation (auch für eigene Übungen mit ähnlichem Namen)
 const MAP = [
+  [/crunch/i, 'crunches'], [/bankdr|bench press/i, 'benchpress'],
   [/bayes/i, 'bayesian'], [/preacher|scott/i, 'preacher'], [/hammer/i, 'hammercable'], [/(überkopf|overhead).*(trizeps|triceps)|(trizeps|triceps).*(überkopf|overhead)/i, 'tricepsoverhead'],
   [/trizeps|triceps|pushdown/i, 'pushdown'], [/seitheben.*kabel|lateral.*cable|cable.*lateral/i, 'lateralcable'], [/seitheben|lateral raise/i, 'lateraldb'],
   [/schulterdr|shoulder press|military/i, 'shoulderpress'], [/rudern|row/i, 'widerow'], [/pullover/i, 'pullover'], [/shrug/i, 'shrugs'], [/pulldown|latzug|lat cable/i, 'pulldown'],

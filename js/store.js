@@ -28,7 +28,11 @@ const EX = [
   ['Adduktoren', 'Beine', 0, 12, 20, 2.5],
   ['Beinpresse schräg', 'Beine', 2, 8, 12, 5],
   ['Calf Press', 'Beine', 1, 10, 15, 5],
+  ['Bankdrücken', 'Brust', 2, 6, 10, 2.5],
+  ['Crunches', 'Core', 0, 15, 25, 2.5],
 ];
+// Später ergänzte Übungen: werden bei bestehenden Daten einmalig hinzugefügt bzw. wieder eingeblendet
+const ADDED = [{ id: 'ex-2026-12-crunch-bench', names: ['Bankdrücken', 'Crunches'] }];
 const PLANS = [
   ['Push', '#fb923c', ['Incline Chest Press (Kurzhantel)', 'Brustpresse (Maschine)', 'Cable Chest Flys', 'Schulterdrücken (Maschine)', 'Seitheben Kurzhantel', 'Seitheben (Kabel)', 'Trizepsdrücken Überkopf (Kabel)', 'Trizepsdrücken V-Bar']],
   ['Pull', '#60a5fa', ['Lat Cable Pulldown', 'Breites Rudern (Maschine)', 'Cable Lat-Pullover', 'Shrugs (Kurzhantel)', 'Bayesian Cable Curls', 'Preacher Curls', 'Hammer Cable Curls']],
@@ -77,6 +81,17 @@ function normalize(d) {
   if (!Array.isArray(d.modeHist) || !d.modeHist.length) d.modeHist = [{ from: '2000-01-01', mode: 'maintain' }];
   d.cardio = Array.isArray(d.cardio) ? d.cardio : [];
   d.body = Object.assign({ height: null, age: null, sex: null }, d.body);
+  d.mig = Array.isArray(d.mig) ? d.mig : [];
+  for (const m of ADDED) {
+    if (d.mig.includes(m.id)) continue;
+    for (const name of m.names) {
+      const [, group, warm, repMin, repMax, step] = EX.find(x => x[0] === name);
+      let e = d.exercises.find(x => x.name.toLowerCase() === name.toLowerCase());
+      if (!e) { e = { id: uid(), name, group }; d.exercises.push(e); }
+      Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, ...(e.cfg || {}), warm, repMin, repMax, step, ...(name === 'Crunches' ? { kg: 0 } : {}) } });
+    }
+    d.mig.push(m.id);
+  }
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
   return d;
 }

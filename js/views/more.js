@@ -6,7 +6,7 @@ import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush } from '../push.js';
 
-export const VERSION = '2.16.1';
+export const VERSION = '2.17';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
