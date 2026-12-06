@@ -2,6 +2,7 @@
 import { esc, fk, uid, dk, addDays, longDate, icon, fromKey } from '../util.js';
 import { S, save } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, numpad, ask, toast } from '../ui.js';
+import { animSvg } from '../anim.js';
 import { anyCardioCalc, KICK_LEVELS, bwOn, hasBody, DEFAULT_KG } from '../energy.js';
 
 export const CARDIO_COLOR = '#f472b6';
@@ -40,6 +41,7 @@ function view() {
   const kgTxt = kg ? fk(kg, 1) + ' kg Körpergewicht' : DEFAULT_KG + ' kg (noch kein Gewicht eingetragen)';
   return `${sheetHead(editId ? 'Cardio bearbeiten' : 'Cardio eintragen')}
     <div class="seg">${Object.entries(CARDIO_TYPES).map(([k, l]) => `<button class="${c.type === k ? 'on' : ''}" data-act="cdType" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="cdanim">${animSvg(kick ? 'kickbox' : 'treadmill', 150)}</div>
     <div class="chips mb">${days.map((d, i) => `<button class="chip ${key === d ? 'on' : ''}" data-act="cdDay" data-d="${d}">${i === 0 ? 'Heute' : i === 1 ? 'Gestern' : longDate(fromKey(d)).split(',')[0]}</button>`).join('')}</div>
     <div class="card" style="padding:2px 16px">
       ${field('min', 'Dauer', fk(c.min, 0), 'min')}
@@ -92,7 +94,7 @@ export function cardioSection() {
   const list = sortedC(), shown = showAllC ? list : list.slice(0, 3);
   return `<div class="sec">Cardio ${list.length > 3 ? `<button data-act="toggleAllC">${showAllC ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
     ${shown.length ? `<div class="card list" style="padding:2px 14px">${shown.map(x => `<button class="li" data-act="cardioEdit" data-id="${x.id}">
-      <span class="dot" style="--pc:${CARDIO_COLOR}"></span>
+      <span class="exvis sm cdthumb">${animSvg(x.type === 'kickbox' ? 'kickbox' : 'treadmill', 40)}</span>
       <div class="t"><b>${esc(cardioLabel(x))}</b><span>${longDate(new Date(x.start))} · ${esc(cardioDetail(x))}</span></div>
       <span class="v" style="color:${CARDIO_COLOR}">${fk(x.kcal, 0)} kcal</span></button>`).join('')}</div>`
       : '<div class="card empty small ill-cardio">Noch keine Cardio-Einheiten. Trag Laufband oder Kickboxen über „Cardio“ ein.</div>'}`;

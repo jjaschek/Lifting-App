@@ -147,7 +147,7 @@ A.visPick = d => {
   const e = exById(d.id); if (!e) return;
   openSheet(() => `${sheetHead('Darstellung wählen')}
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
-      ${Object.keys(ANIM).map(k => `<button class="card" style="margin:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;${animFor(e) === k && e.anim !== 'none' ? 'border-color:var(--acc)' : ''}" data-act="visSet" data-id="${e.id}" data-k="${k}">${animSvg(k, 80)}<span class="tiny mute" style="text-align:center">${ANIM_LABEL[k]}</span></button>`).join('')}
+      ${Object.keys(ANIM).filter(k => !ANIM[k].cardio).map(k => `<button class="card" style="margin:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;${animFor(e) === k && e.anim !== 'none' ? 'border-color:var(--acc)' : ''}" data-act="visSet" data-id="${e.id}" data-k="${k}">${animSvg(k, 80)}<span class="tiny mute" style="text-align:center">${ANIM_LABEL[k]}</span></button>`).join('')}
     </div>
     <button class="btn ghost mt" data-act="visSet" data-id="${e.id}" data-k="none">Keine Animation</button>`);
 };

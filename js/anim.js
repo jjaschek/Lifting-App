@@ -6,7 +6,7 @@
 const R = Math.PI / 180;
 const LEN = { torso: 50, neck: 6, head: 9, ua: 28, fa: 26, th: 36, sh: 36, foot: 12 };
 const BODY = '#d4dbe7', BODY2 = '#7f8a9e', MUSCLE = '#ff4d5e', EQ = '#566074', EQ2 = '#a6afc0', RIM = '#0a0d13';
-const v = (x, p) => Array.isArray(x) ? x[0] + (x[1] - x[0]) * p : x;
+const v = (x, p) => typeof x === 'function' ? x(p) : Array.isArray(x) ? x[0] + (x[1] - x[0]) * p : x;
 const dn = a => [Math.sin(a * R), Math.cos(a * R)];
 const add = (P, d, l) => [P[0] + d[0] * l, P[1] + d[1] * l];
 const f1 = n => n.toFixed(1);
@@ -15,7 +15,7 @@ const dot = (P, r, c) => `<circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="${r}" fil
 const poly = (pts, c, extra = '') => `<polygon points="${pts.map(p => f1(p[0]) + ',' + f1(p[1])).join(' ')}" fill="${c}" ${extra}/>`;
 const mix = (A, B, k) => [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k];
 /** Punkt, der sich zwischen Start und Ende bewegt: [x,y] oder [[x,y],[x,y]] */
-const vp = (P, p) => Array.isArray(P[0]) ? mix(P[0], P[1], p) : P;
+const vp = (P, p) => typeof P === 'function' ? P(p) : Array.isArray(P[0]) ? mix(P[0], P[1], p) : P;
 /** Winkel eines Segments in der Gliedmaßen-Konvention (0° = nach unten, 90° = nach vorn) */
 const angOf = (A, B) => Math.atan2(B[0] - A[0], B[1] - A[1]) / R;
 /** Zwei-Gelenk-Kinematik: Gelenkpunkt zwischen P und Q (z. B. Knie zwischen Hüfte und Fuß).
@@ -44,6 +44,20 @@ function equipment(list, J, view, p) {
     else if (e.k === 'bar') { const A = J[e.h1 || 'WL'], B = J[e.h2 || 'WR']; s += ln([A[0] - (e.ext || 8), A[1]], [B[0] + (e.ext || 8), B[1]], 3.5, EQ); if (e.up) s += ln([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], e.up, 1.6, EQ2) + dot(e.up, 5, EQ); }
     else if (e.k === 'db') for (const h of e.hands || ['W']) s += dumbbell(J[h], view);
     else if (e.k === 'plate') { const P = J[e.at || 'W'], r = e.r || 12; s += `<circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="${r}" fill="url(#aMetal)" stroke="${RIM}" stroke-width="1.4"/><circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="${(r * .72).toFixed(1)}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1"/>` + dot(P, r * .26, '#c3cad6'); }
+    else if (e.k === 'belt') { // Laufband: Deck mit Laufrichtung nach hinten, Stütze und Konsole
+      s += poly([[36, 178], [166, 178], [172, 184], [30, 184]], '#1d222d') + ln([34, 178], [166, 178], 3, EQ);
+      const off = (p * 24) % 24; for (let x = 164 - off; x > 38; x -= 24) s += ln([x, 181], [Math.max(38, x - 9), 181], 1.4, 'rgba(166,175,192,.35)');
+      s += ln([162, 178], [150, 100], 5, EQ) + ln([150, 100], [134, 103], 4, EQ) + poly([[144, 92], [162, 96], [158, 104], [142, 100]], '#262c39') + dot([152, 97.5], 1.6, '#4ade80');
+    }
+    else if (e.k === 'bag') { // Sandsack, schwingt nach Treffern leicht nach
+      const ang = v(e.sway || 0, p), c = [e.at[0], 22];
+      s += ln([c[0] - 30, 14], [c[0] + 10, 14], 4, EQ) + ln([c[0], 14], c, 1.6, EQ2) + `<g transform="rotate(${f1(ang)} ${c[0]} ${c[1]})">` + ln(c, [c[0], 40], 1.6, EQ2)
+        + `<rect x="${c[0] - 13}" y="40" width="26" height="92" rx="9" fill="#262c39" stroke="${RIM}" stroke-width="1.4"/>`
+        + `<rect x="${c[0] - 13}" y="58" width="26" height="5" fill="#343c4d"/><rect x="${c[0] - 13}" y="110" width="26" height="5" fill="#343c4d"/>`
+        + `<rect x="${c[0] - 9}" y="44" width="5" height="84" rx="2.5" fill="rgba(255,255,255,.07)"/></g>`;
+    }
+    else if (e.k === 'glove') for (const h of e.hands || ['W']) { const P = J[h], dk2 = h === 'W2';
+      s += `<circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="6.4" fill="${dk2 ? '#232833' : '#3a4354'}" stroke="${RIM}" stroke-width="1.3"/>` + (dk2 ? '' : `<circle cx="${f1(P[0] - 1.6)}" cy="${f1(P[1] - 1.8)}" r="2.4" fill="rgba(255,255,255,.16)"/>`); }
     else if (e.k === 'grip') for (const h of e.hands || ['W']) s += dot(J[h], 4, EQ);
     else if (e.k === 'pad') { // Polster quer an einem Segment (z. B. Unterschenkel)
       const A = J[e.a], B = J[e.b], P = mix(A, B, e.at ?? .85), d = [B[0] - A[0], B[1] - A[1]], l = Math.hypot(...d) || 1, n = [-d[1] / l, d[0] / l], o = e.side || 1;
@@ -135,13 +149,17 @@ function side(d, p) {
   const [K, A, T] = leg(d.th, d.sh, d.ankle, d.toe, d.knee);
   const [K2, A2, T2] = leg(d.th2 ?? d.th, d.sh2 ?? d.sh, d.ankle2 ?? d.ankle, d.toe, d.knee2 ?? d.knee);
   const th = angOf(H, K), sh = angOf(K, A);
-  const J = { H, S, E, W, K, A, T };
+  let E2, W2; if (d.a2 !== undefined) { const a2 = v(d.a2, p); E2 = add(S, dn(a2), LEN.ua); W2 = add(E2, dn(v(d.f2 ?? d.a2, p)), LEN.fa); }
+  const J = { H, S, E, W, K, A, T, E2, W2 };
   const hl = new Set(d.hl || []);
   const th2 = angOf(H, K2), sh2 = angOf(K2, A2), fa = angOf(E, W);
   let s = equipment(d.back, J, 'side', p);
   // hinteres Bein
   s += limb(H, K2, 13.5, 9.5, { f: dn(th2 + 90), fb: 2.2, bb: 1.4, at: .38, dark: 1, mus: [{ side: 'f', t0: .1, t1: .9, c: .6, on: hl.has('quads') }, { side: 'b', t0: .12, t1: .9, c: .5, on: hl.has('hams') }] })
     + limb(K2, A2, 9, 6.2, { f: dn(sh2 + 90), fb: .3, bb: 2.4, at: .28, dark: 1, mus: [{ side: 'b', t0: .06, t1: .62, c: .66, on: hl.has('calves') }, { side: 'f', t0: .12, t1: .8, c: .3 }] }) + shoe(A2, T2, 1);
+  // hinterer Arm (z. B. Laufen, Kampfhaltung), liegt hinter dem Rumpf
+  if (E2) s += limb(S, E2, 9.6, 7.4, { f: dn(angOf(S, E2) + 90), fb: 2, bb: 2, at: .48, dark: 1, mus: [{ side: 'b', t0: .14, t1: .86, c: .5, on: hl.has('triceps') }] })
+    + limb(E2, W2, 7.8, 5, { f: dn(angOf(E2, W2) + 90), fb: 1.4, bb: 1, at: .24, dark: 1 }) + hand(E2, W2, 1);
   // Rumpf: Silhouette, dann Muskelsegmente (Gesäß, Rücken, Brust, Bauch …)
   const P = (k, o) => add(mix(H, S, k), fw, o);
   const glC = add(add(H, fw, -4.2), u, -1.5);
@@ -265,6 +283,27 @@ function front(d, p) {
 const STAND = [100, 110];
 const ground = { k: 'line', a: [30, 186], b: [170, 186], w: 2, c: '#262c39' };
 const seat = (x, y, w = 34) => ({ k: 'line', a: [x - w / 2, y + 7], b: [x + w / 2, y + 7], w: 7 });
+// Cardio: zyklische Bewegungen (p läuft 0 → 1 und springt zurück), cycle = Wiederholungen je Takt
+const TAU = 2 * Math.PI, clamp01 = x => Math.max(0, Math.min(1, x));
+const pulse = (p, a, b) => { const x = clamp01((p - a) / (b - a)); return Math.sin(Math.PI * x) ** 2; };   // 0 → 1 → 0, weich
+const runTh = o => p => 12 + 30 * Math.sin(TAU * p + o);
+const runSh = o => p => runTh(o)(p) - (18 + 74 * Math.max(0, Math.cos(TAU * p + o + .6)) ** 1.5);
+const KJ = p => pulse(p, .04, .3), KK = p => pulse(p, .4, .88), KE = p => pulse(p, .52, .8);
+export const CARDIO_ANIM = {
+  treadmill: { view: 'side', cardio: 1, cycle: 4, hip: p => [84, 107 + 2.2 * Math.cos(2 * TAU * p)], t: 9,
+    th: runTh(0), sh: runSh(0), th2: runTh(Math.PI), sh2: runSh(Math.PI),
+    a: p => -34 * Math.sin(TAU * p), f: p => 82 - 34 * Math.sin(TAU * p), a2: p => 34 * Math.sin(TAU * p), f2: p => 82 + 34 * Math.sin(TAU * p),
+    hl: ['quads', 'hams', 'calves', 'glutes'], back: [{ k: 'belt' }],
+    cue: ['Aufrecht laufen, Blick nach vorn', 'Kurze, lockere Schritte, Füße landen unter dem Körper', 'Arme locker im 90°-Winkel mitschwingen'], muscles: 'Beine, Gesäß, Herz-Kreislauf' },
+  kickbox: { view: 'side', cardio: 1, cycle: 1, hip: p => [92 - 6 * KK(p) + 3 * KJ(p), 115 - 3 * KK(p)], t: p => 4 + 8 * KJ(p) - 24 * KK(p),
+    a: p => 34 + 56 * KJ(p) - 10 * KK(p), f: p => 168 - 78 * KJ(p) - 20 * KK(p), a2: p => 22 - 46 * KK(p), f2: p => 160 - 80 * KK(p),
+    th: p => 16 + 70 * KK(p), sh: p => 16 + 70 * KK(p) - Math.max(6, 16 + 92 * KK(p) - 104 * KE(p)),
+    th2: p => -20 + 10 * KK(p), sh2: p => -10 + 6 * KK(p),
+    hl: ['delt', 'triceps', 'abs', 'quads', 'glutes'],
+    back: [{ k: 'line', a: [30, 186], b: [170, 186], w: 2, c: '#262c39' }, { k: 'bag', at: [158], sway: p => 7 * Math.exp(-((p - .18 + 1) % 1) * 9) * Math.sin(((p - .18 + 1) % 1) * 30) + 10 * Math.exp(-((p - .66 + 1) % 1) * 7) * Math.sin(((p - .66 + 1) % 1) * 26) }],
+    front: [{ k: 'glove', hands: ['W2', 'W'] }],
+    cue: ['Kampfhaltung: Hände an der Deckung, Kinn unten, Knie leicht gebeugt', 'Schläge aus der Hüfte, nach jedem Treffer sofort zurück in die Deckung', 'Beim Kick auf dem Standbein drehen und den Rumpf stabil halten'], muscles: 'Schultern, Rumpf, Beine, Herz-Kreislauf' },
+};
 export const ANIM = {
   bayesian: { view: 'side', hip: STAND, t: 6, a: -28, f: [-28, 128], th: 8, th2: -10, sh: 0, sh2: -10, hl: ['biceps'],
     back: [ground], front: [{ k: 'cable', from: [38, 176] }, { k: 'grip' }],
@@ -432,6 +471,7 @@ const MAP = [
   [/beinbeuger|leg curl/i, 'legcurl'], [/abdukt/i, 'abductor'], [/addukt|adukt/i, 'adductor'], [/calf|wade/i, 'calfpress'], [/beinpresse|leg press/i, 'legpress'],
   [/beinbeuger|leg curl/i, 'legcurl'], [/kabelcurl/i, 'hammercable'], [/curl/i, 'curl'],
 ];
+Object.assign(ANIM, CARDIO_ANIM);
 export function animFor(ex) {
   if (!ex) return null;
   if (ex.anim && ANIM[ex.anim]) return ex.anim;
@@ -472,7 +512,8 @@ export function frame(key, p, big = false, uid = 'a') {
   const raw = d.view === 'front' ? front(d, p) : side(d, p);
   const hx = d.view === 'front' ? (d.hip ? vp(d.hip, p)[0] : 100) : vp(d.hip, p)[0];
   const stage = `<ellipse cx="${f1(hx)}" cy="187" rx="38" ry="5" fill="url(#aShadow)"/>`;
-  const out = DEFS + `<defs>${GDEF}</defs>` + stage + stylize(raw, p, big);
+  // zyklische Cardio-Bewegung: Leuchten weich pulsieren lassen statt am Zyklusende zu springen
+  const out = DEFS + `<defs>${GDEF}</defs>` + stage + stylize(raw, d.cycle ? .5 - .5 * Math.cos(2 * Math.PI * p) : p, big);
   return big ? out : out.replace(RE_LITE, m => LITE[m]);
 }
 // Kleine Vorschaubilder (Listen, ~44–76 px): Silhouette und Geräte heller, damit die Figur auf dem
@@ -498,7 +539,8 @@ function loop(ts) {
   els.forEach(el => {
     const r = el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > vh || !r.width) return;   // nur sichtbare Animationen zeichnen
-    el.innerHTML = frame(el.dataset.anim, p, !!el.dataset.big, el.dataset.uid || 'a');
+    const d = ANIM[el.dataset.anim], q = d && d.cycle ? (reduce ? .2 : (x * d.cycle) % 1) : p;
+    el.innerHTML = frame(el.dataset.anim, q, !!el.dataset.big, el.dataset.uid || 'a');
   });
 }
 requestAnimationFrame(loop);

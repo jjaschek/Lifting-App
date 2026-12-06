@@ -773,3 +773,6 @@ body:has(#modal:not([hidden])) #toast.show{transform:translate(-50%,0)}
 .sheet{border-radius:28px 28px 0 0}
 .sh-h .ic{border-radius:50%}
 [data-theme=light] .ach em.prog{color:color-mix(in srgb,var(--acc) 62%,var(--text))}
+/* Cardio: Animation im Eintragen-Fenster und kleine Vorschau in der Liste */
+.cdanim{display:grid;place-items:center;height:156px;margin:0 0 12px;border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,#141923,#090b10);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.cdthumb{width:44px;height:44px;border-radius:12px;margin-right:2px}

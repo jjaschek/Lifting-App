@@ -16,7 +16,7 @@ TESTS = [
     # Ernährung, Websuche, Supplemente
     'web', 'tav', 'supp', 'nutri',
     # Cardio, Energie, Muskelkarte, Animationen
-    'kick', 'mus', 'perf',
+    'kick', 'mus', 'perf', 'cardioanim',
     # Gamification
     'game', 'lvl', 'lvup', 'ach',
     # Hinweise, Schritte, Rückblick, Vorlagen, Theme
