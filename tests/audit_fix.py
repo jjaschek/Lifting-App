@@ -33,11 +33,14 @@ async def main():
 
         # ---- 1 + 2: Speichern fehlgeschlagen → dauerhafter Balken; persist(); Entprellen; Speicheranzeige ----
         ctx, pg = await fresh(b, init="""window.__persist = 0; if (navigator.storage) navigator.storage.persist = () => { window.__persist++; return Promise.resolve(true); };
-          window.__writes = 0; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'lift.v1') { window.__writes++; if (window.__fail) throw new DOMException('voll', 'QuotaExceededError'); } return o.call(this, k, v); };""")
+          window.__writes = 0; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'lift.v1') { window.__writes++; if (window.__fail) throw new DOMException('voll', 'QuotaExceededError'); } return o.call(this, k, v); };
+          // Speicher-voll heißt seit der IndexedDB-Umstellung: auch IndexedDB kann nicht schreiben
+          const op = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (window.__fail && k === 'S') throw new DOMException('voll', 'QuotaExceededError'); return op.call(this, v, k); };
+          if (navigator.storage) navigator.storage.estimate = () => Promise.resolve(window.__est || { usage: 3e6, quota: 2e10 });""")
         assert await pg.evaluate('window.__persist') >= 1, 'persist() nicht angefordert'
         await pg.click('nav [data-tab=more]'); await pg.wait_for_timeout(200)
-        meter = await pg.locator('#storeMeter').inner_text(); print('Speicheranzeige:', meter.strip())
-        assert 'Belegt:' in meter and 'MB von ca. 5,0 MB' in meter, meter
+        await pg.wait_for_timeout(100); meter = await pg.locator('#storeMeter').inner_text(); print('Speicheranzeige:', meter.strip())
+        assert 'Lift-Daten:' in meter and 'frei für die App: ca. 20 GB' in meter, meter
         w0 = await pg.evaluate('window.__writes')
         for v in ['60', '90', '120', '150', '180']: await pg.click(f'[data-act=restDef][data-v="{v}"]')
         await pg.wait_for_timeout(500)
@@ -59,8 +62,8 @@ async def main():
         await pg.evaluate('window.__fail = false')
         await pg.click('[data-act=restDef][data-v="120"]'); await pg.wait_for_timeout(400)
         assert await pg.locator('#savebar').count() == 0, 'Balken bleibt nach erfolgreichem Speichern'
-        # Warnfarbe ab 70 %
-        await pg.evaluate("localStorage.setItem('fill', 'x'.repeat(3600000))"); await pg.click('nav [data-tab=train]'); await pg.click('nav [data-tab=more]')
+        # Warnfarbe, wenn der Gerätespeicher laut Browser zu ≥ 80 % belegt ist
+        await pg.evaluate("window.__est = { usage: 9e8, quota: 1e9 }"); await pg.click('nav [data-tab=train]'); await pg.click('nav [data-tab=more]'); await pg.wait_for_timeout(150)
         assert 'warn' in (await pg.locator('#storeMeter').get_attribute('class')), 'keine Warnfarbe ab 70 %'
         print('1/2 ok'); await ctx.close()
 

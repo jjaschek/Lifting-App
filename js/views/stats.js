@@ -96,7 +96,7 @@ A.bwDel = async d => { if (await ask('Eintrag löschen?', 'Löschen', true)) { S
 function food() {
   const days = []; for (let i = 13; i >= 0; i--) { const d = addDays(new Date(), -i), k = dk(d); days.push({ d, k, t: dayTotals(k), n: dayEntries(k).length }); }
   const logged = days.filter(x => x.n), last7 = days.slice(-7).filter(x => x.n), g = goalsFor(dk());
-  if (!logged.length) return '<div class="card empty">Sobald du Mahlzeiten einträgst, siehst du hier deine Auswertungen.</div>';
+  if (!logged.length) return '<div class="card empty ill-food">Sobald du Mahlzeiten einträgst, siehst du hier deine Auswertungen.</div>';
   const avg = k => last7.length ? last7.reduce((a, x) => a + x.t[k], 0) / last7.length : 0;
   const inGoal = last7.filter(x => { const gg = goalsFor(x.k); return Math.abs(x.t.kcal - gg.kcal) <= gg.kcal * .1; }).length;
   const aP = avg('p') * 4, aC = avg('c') * 4, aF = avg('f') * 9, tot = aP + aC + aF || 1;
@@ -116,7 +116,7 @@ function food() {
 // ---------- Cardio ----------
 function cardio() {
   const all = (S.cardio || []).slice().sort((a, b) => a.start - b.start);
-  if (!all.length) return stepsStats() + `<div class="card empty">Noch keine Cardio-Einheiten. Trag sie im Training-Tab über „Cardio eintragen“ ein.</div>`;
+  if (!all.length) return stepsStats() + `<div class="card empty ill-cardio">Noch keine Cardio-Einheiten. Trag sie im Training-Tab über „Cardio eintragen“ ein.</div>`;
   const now = Date.now(), wk = all.filter(c => c.start > now - 7 * 864e5);
   const days = []; for (let i = 13; i >= 0; i--) { const d = addDays(new Date(), -i), k = dk(d), l = cardioOn(k); days.push({ d, k, min: l.reduce((a, c) => a + c.min, 0), km: l.reduce((a, c) => a + c.km, 0), b: burnedOn(k) }); }
   const sum = (l, k) => l.reduce((a, c) => a + (c[k] || 0), 0);

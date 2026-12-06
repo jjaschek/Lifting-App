@@ -6,7 +6,7 @@ async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(); pg=await b.new_page(viewport={'width':390,'height':844})
         errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
-        await pg.goto('http://localhost:8781/')
+        await pg.goto('http://localhost:8781/'); await pg.wait_for_selector('nav button')   # Start lädt asynchron (IndexedDB)
         # bestehender Nutzer: Stand v2.17 (nur crunch-bench-Migration), eine alte ausgeblendete "Kniebeuge" mit Verlauf
         await pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('lift.v1'));
           const lib = new Set(['Kniebeuge','Plank','Klimmzüge','Hip Thrust']);
@@ -31,7 +31,9 @@ async def main():
         await pg.fill('[data-in=planExQ]', 'xyz'); print('leer:', await pg.locator('#planExList').inner_text())
         await pg.fill('[data-in=planExQ]', 'kniebeuge'); await pg.locator('[data-act=exCfgList]').first.click(); await pg.wait_for_timeout(400)
         await pg.screenshot(path='lib_cfg.png')
-        await pg.goto('http://localhost:8781/'); await pg.evaluate("localStorage.clear()"); await pg.reload(); await pg.wait_for_timeout(400)
+        await pg.goto('http://localhost:8781/'); await pg.wait_for_selector('nav button')
+        # neuer Nutzer: localStorage und IndexedDB-Speicher (lift-db) leeren
+        await pg.evaluate("() => new Promise(r => { localStorage.clear(); const q = indexedDB.deleteDatabase('lift-db'); q.onsuccess = q.onerror = q.onblocked = () => r(); })"); await pg.reload(); await pg.wait_for_timeout(400)
         st3 = await pg.evaluate("JSON.parse(localStorage.getItem('lift.v1'))"); print('Neuer Nutzer: Übungen', len([e for e in st3['exercises'] if not e.get('hidden')]), 'Pläne', len(st3['plans']))
         await pg.click('nav [data-tab=plan]'); await pg.wait_for_timeout(300); await pg.screenshot(path='lib_plan.png', full_page=False)
         print('ERR', errs); await b.close()

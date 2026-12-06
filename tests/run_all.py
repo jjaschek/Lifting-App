@@ -14,19 +14,25 @@ TESTS = [
     # Kern: Training, Pläne, Übungen
     'v2', 'v25', 'v26', 'exadd', 'lib', 'uni', 'port2',
     # Ernährung, Websuche, Supplemente
-    'web', 'tav', 'supp',
+    'web', 'tav', 'supp', 'nutri',
     # Cardio, Energie, Muskelkarte, Animationen
     'kick', 'mus', 'perf',
     # Gamification
     'game', 'lvl', 'lvup', 'ach',
     # Hinweise, Schritte, Rückblick, Vorlagen, Theme
     'feat', 'stepui',
-    # Push, Service Worker, Update
-    'pushui', 'swtest', 'upd',
-    # Speichern, mehrere Fenster, Bedienung per Tastatur
-    'sync',
+    # Push, Service Worker, Update, Pausenende-Push (App + Server-Mock)
+    'pushui', 'swtest', 'upd', 'restpush', 'worker',
+    # Trainings bearbeiten, Bilder im Backup
+    'wedit', 'imgbak',
+    # Speichern, mehrere Fenster, Bedienung per Tastatur; IndexedDB-Speicher mit localStorage-Spiegel
+    'sync', 'storage', 'storage_hang',
     # Befunde QA-Komplett-Check (Speichern, Import, Timer, Barrierefreiheit …)
     'audit_fix',
+    # Grafik-Runde 2 (Makro-Ringe, Diagrammwerte antippen, Leer-Illustrationen, Abzeichen, Rückblick)
+    'design2',
+    # QA-Befunde Runde 3 (ungesättigte Fette, Zeiträume/TDEE, Training bearbeiten, Bilder bei Import rückgängig)
+    'qafix3',
 ]
 
 

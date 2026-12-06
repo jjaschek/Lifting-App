@@ -1,9 +1,9 @@
 // Service Worker: macht die App offline-fähig. Bei Updates die Versionsnummer erhöhen.
 const PUSH_URL = 'https://lift-push.r7dyn4m2cy.workers.dev';   // Lift-Push-Server (Cloudflare Worker)
-const CACHE = 'lift-v2.29';
+const CACHE = 'lift-v2.30';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './js/energy.js', './js/views/cardio.js', './js/push.js', './js/game.js', './js/fx.js', './js/muscles.js', './js/insights.js', './js/theme.js', './js/views/insightsui.js', './js/views/review.js', './js/views/gameui.js', './vendor/zxing-browser.min.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './js/energy.js', './js/views/cardio.js', './js/push.js', './js/game.js', './js/fx.js', './js/muscles.js', './js/insights.js', './js/theme.js', './js/views/insightsui.js', './js/views/review.js', './js/views/gameui.js', './js/views/wedit.js', './vendor/zxing-browser.min.js',
   './js/views/train.js', './js/views/plan.js', './js/views/food.js', './js/views/stats.js', './js/views/more.js',
   './icon-180.png', './icon-192.png', './icon-512.png',
 ];
@@ -29,7 +29,9 @@ self.addEventListener('fetch', e => {
   );
 });
 
-// ---- Supplement-Erinnerung ----
+// ---- Push ohne Inhalt: Pausenende oder Supplement-Erinnerung ----
+// Der Server liefert über /status, worum es geht: push = Art des zuletzt gesendeten Pushs ('rest' | 'supp' | 'test'),
+// rest = Details der Satzpause. „Pause vorbei“ nur bei einem echten Pausen-Push.
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
     let body = 'Hast du heute deine Supplemente genommen?';
@@ -38,6 +40,9 @@ self.addEventListener('push', e => {
       const id = r && await r.text();
       if (id && PUSH_URL) {
         const j = await (await fetch(PUSH_URL + '/status?id=' + encodeURIComponent(id), { cache: 'no-store' })).json();
+        if (isRestPush(j)) {
+          return self.registration.showNotification('Pause vorbei – nächster Satz', { body: j.rest && j.rest.ex ? String(j.rest.ex) : 'Weiter geht’s!', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'rest', renotify: true, vibrate: [200, 100, 200], data: { url: './?tab=train' } });
+        }
         const st = j.status;
         if (st && st.date === j.today && st.missing.length) body = 'Noch nicht abgehakt: ' + st.missing.join(', ');
         else if (!st || st.date !== j.today) body = 'Heute noch keine Supplemente abgehakt.';
@@ -47,10 +52,20 @@ self.addEventListener('push', e => {
     await self.registration.showNotification('Lift · Supplemente', { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'supp', renotify: true, data: { url: './?tab=food' } });
   })());
 });
+/** Ist der gerade eingetroffene Push ein Pausen-Push? Neuer Server: Feld push. Ohne push, aber mit Sendezeit:
+ *  höchstens 20 s alt (Serveruhr). Älterer Server ohne beides: wie bisher anhand von rest. */
+function isRestPush(j) {
+  const r = j && j.rest;
+  // KV kann zwischen Standorten kurz veraltet sein → zusätzlich die Sendezeit der Pause prüfen (Durable Object ist konsistent)
+  if (j && 'push' in j) return j.push === 'rest' || !!(r && r.sent && (+j.now || Date.now()) - r.sent <= 20000);
+  if (!r) return false;
+  if (r.sent) return (+j.now || Date.now()) - r.sent <= 20000;
+  return true;
+}
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
-    const url = new URL('./?tab=food', self.registration.scope).href;
+    const url = new URL((e.notification.data && e.notification.data.url) || './?tab=food', self.registration.scope).href;
     const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of all) { try { await c.navigate(url); } catch (x) {} return c.focus(); }
     return clients.openWindow(url);

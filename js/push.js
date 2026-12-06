@@ -66,3 +66,36 @@ export function syncSupps(force = false) {
     }, force ? 0 : 600);
   });
 }
+
+// ---- Pausenende als Push (Sperrbildschirm) ----
+// Die App meldet nur Zeitpunkt + Übungsname der nächsten Übung; der Server schickt dann einen Push ohne Inhalt.
+const REST_KEY = 'lift.restPush', FEAT_KEY = 'lift.pushFeat';
+export const restPushOn = () => { try { return localStorage.getItem(REST_KEY) === '1'; } catch (e) { return false; } };
+export const setRestPush = on => { try { on ? localStorage.setItem(REST_KEY, '1') : localStorage.removeItem(REST_KEY); } catch (e) {} };
+/** Zuletzt bekannte Server-Funktionen (aus GET /features) */
+export const pushFeatures = () => { try { return JSON.parse(localStorage.getItem(FEAT_KEY)) || {}; } catch (e) { return {}; } };
+/** Funktionen beim Server abfragen; ältere Server ohne /features → keine Pausen-Pushes */
+export async function loadFeatures() {
+  if (!PUSH_URL) return {};
+  let f = {};
+  try { f = await api('/features'); } catch (e) { if (e.status !== 404) return pushFeatures(); }
+  const o = { rest: !!f.rest, precise: !!f.precise, at: Date.now() };
+  try { localStorage.setItem(FEAT_KEY, JSON.stringify(o)); } catch (e) {}
+  return o;
+}
+const restReady = () => !!(PUSH_URL && pushId() && restPushOn() && pushFeatures().rest);
+function restPost(path, body) {
+  // keepalive: Anfrage wird auch zugestellt, wenn die App gleich danach in den Hintergrund geht
+  return fetch(PUSH_URL + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: pushId(), t: Date.now(), ...body }) })
+    .then(r => { if (r.status === 404) return r.json().then(j => { if (j.error === 'unknown') { localStorage.removeItem(ID_KEY); shareWithSW(''); } }).catch(() => {}); }).catch(() => {});
+}
+/** Pausenende melden (ersetzt eine bereits gemeldete Pause) */
+export function scheduleRestPush(endMs, ex = '') {
+  if (!restReady() || !(endMs > Date.now())) return Promise.resolve();
+  return restPost('/rest', { at: Math.round(endMs), ex: String(ex).slice(0, 60) });
+}
+/** Gemeldete Pause stornieren (Abbruch, Training beendet) */
+export function cancelRestPush() {
+  if (!restReady()) return Promise.resolve();
+  return restPost('/rest/cancel', {});
+}

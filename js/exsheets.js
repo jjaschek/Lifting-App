@@ -35,7 +35,7 @@ function pickList() {
     h += `<div class="sec" style="margin-top:14px">${g}</div><div class="card list" style="padding:4px 14px">${list.map(e =>
       `<button class="li" data-act="exPick" data-id="${e.id}">${exVisual(e, 44)}<div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets}×${e.cfg.repMin}–${e.cfg.repMax}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufw.' : ''}</span></div>${icon('plus')}</button>`).join('')}</div>`;
   }
-  return h || '<div class="empty">Keine Übung gefunden</div>';
+  return h || '<div class="empty ill-search">Keine Übung gefunden</div>';
 }
 A.exQ = v => { pickQ = v; const l = document.getElementById('exList'); if (l) l.innerHTML = pickList(); };
 A.exPick = d => { const cb = pickCb; closeSheet(); cb && cb(d.id); };

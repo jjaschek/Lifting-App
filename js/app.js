@@ -1,5 +1,7 @@
 // Einstieg: Navigation, Ereignisse, Rendern
 import { $, icon } from './util.js';
+// store.js lädt den Zustand asynchron (IndexedDB, top-level await): alle folgenden Module – und damit
+// Theme, Push-/Schritte-Abgleich, Feiern und das erste Rendern – laufen erst nach dem Laden
 import * as store from './store.js';
 import { S } from './store.js';
 import { A, setRender, resetCharts, mountCharts, unlockAudio, closeSheet, toast } from './ui.js';
@@ -117,4 +119,6 @@ setTimeout(checkUpdate, 1500);
 setInterval(train.tick, 250);
 
 render();
+// Letztes Schreiben beim Schließen kam nicht mehr in der App-Datenbank an (nur ohne localStorage-Spiegel möglich)
+if (store.lostWrite) setTimeout(() => toast('Die letzten Eingaben vor dem Schließen wurden eventuell nicht gespeichert – bitte kurz prüfen.', { ms: 9000 }), 700);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,0 +1,21 @@
+# Wrangler-Konfiguration für den Lift-Push-Worker (siehe README.md, Variante A)
+# Einmalig: KV-Namespace-ID aus dem Cloudflare-Dashboard eintragen, dann im Ordner server/: npx wrangler deploy
+name = "lift-push"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+
+[[kv_namespaces]]
+binding = "LIFT"
+id = "HIER-KV-NAMESPACE-ID-EINTRAGEN"
+
+[triggers]
+crons = ["* * * * *"]
+
+# Durable Object für sekundengenaue Pausen-Pushes (SQLite-backed, Free-Plan)
+[[durable_objects.bindings]]
+name = "REST"
+class_name = "RestTimer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimer"]

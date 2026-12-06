@@ -1,5 +1,5 @@
 // Auswertungen & Hinweise: Schritte, Gewichtstrend (Diät-Check-in), Kraftverlauf, Deload, Backup
-import { S, save, sortedW, work, e1rm, setE1, exById, modeOn, workSetCount, volume, beatsPR } from './store.js';
+import { S, save, sortedW, work, e1rm, setE1, exById, modeOn, workSetCount, volume, beatsPR, dayEntries, dayTotals } from './store.js';
 import { dk, addDays, fromKey, monday } from './util.js';
 import { PUSH_URL } from './push.js';
 
@@ -38,8 +38,9 @@ export async function pullSteps(force = false) {
 }
 
 // ---------------- Gewichtstrend ----------------
-const avgIn = (from, to) => { const l = S.bw.filter(b => b.d >= from && b.d <= to); return l.length ? { v: l.reduce((a, b) => a + b.kg, 0) / l.length, n: l.length } : null; };
-/** Diät-Check-in: Ø der letzten 7 Tage gegen die 7 Tage davor */
+/** Ø-Gewicht in einem Zeitraum; t = Mittelwert der Datumsangaben (Tagesmitte, ms) für Abstände zwischen Zeiträumen */
+const avgIn = (from, to) => { const l = S.bw.filter(b => b.d >= from && b.d <= to); return l.length ? { v: l.reduce((a, b) => a + b.kg, 0) / l.length, n: l.length, t: l.reduce((a, b) => a + fromKey(b.d).getTime(), 0) / l.length } : null; };
+/** Diät-Check-in: Ø der letzten 7 Tage (heute bis vor 6 Tagen) gegen die 7 Tage davor (vor 7–13 Tagen) */
 export function weightCheck() {
   const t = dk(), a = avgIn(dk(addDays(new Date(), -6)), t), b = avgIn(dk(addDays(new Date(), -13)), dk(addDays(new Date(), -7)));
   const mode = modeOn(t);
@@ -50,7 +51,7 @@ export function weightCheck() {
     if (pct < -1) { level = 'warn'; msg = 'Du nimmst schneller ab als 1 % pro Woche – das erhöht das Risiko, Muskulatur zu verlieren. Etwas mehr essen (ca. +150–250 kcal) oder Protein hoch halten.'; }
     else if (pct <= -.4) msg = 'Gutes Tempo für einen Cut: 0,4–1 % pro Woche schützt die Muskulatur.';
     else if (pct < 0) { level = 'info'; msg = 'Langsamer Fortschritt. Wenn das zwei Wochen so bleibt, ca. 100–200 kcal weniger einplanen.'; }
-    else { level = 'info'; msg = 'Diese Woche keine Abnahme. Kurzfristige Schwankungen (Wasser, Salz) sind normal – beobachte den Trend.'; }
+    else { level = 'info'; msg = 'In den letzten 7 Tagen keine Abnahme. Kurzfristige Schwankungen (Wasser, Salz) sind normal – beobachte den Trend.'; }
   } else if (mode === 'bulk') {
     if (pct > .5) { level = 'warn'; msg = 'Du nimmst schneller zu als 0,5 % pro Woche – vermutlich mehr Fett als nötig. Etwas weniger essen.'; }
     else if (pct >= .1) msg = 'Gutes Tempo für einen Lean Bulk: 0,1–0,5 % pro Woche.';
@@ -60,6 +61,46 @@ export function weightCheck() {
     else msg = 'Gewicht stabil – passt zur Erhaltung.';
   }
   return { mode, ok: true, cur: a, prev: b, diff, pct, level, msg };
+}
+
+// ---------------- Bedarfsschätzung (TDEE) aus Gewichtstrend + gegessenen kcal ----------------
+export const KCAL_PER_KG = 7700;   // Energiebilanz: ≈ 7.700 kcal je kg Körpergewicht
+const r50 = v => Math.round(v / 50) * 50;
+/** Zeitraum 21 Tage (sonst 14): Ø-Gewicht der ersten 7 gegen Ø der letzten 7 Tage (Abstand = Abstand der Datumsmittel),
+ *  Essen = Ø aller Tage mit Einträgen (ohne heute, der Tag läuft noch). Ergebnis ist eine Schätzung. */
+export function tdeeEstimate() {
+  const t = new Date(), mode = modeOn(dk(t));
+  let r = null;
+  for (const len of [21, 14]) {
+    const start = addDays(t, -(len - 1));
+    const a = avgIn(dk(start), dk(addDays(start, 6))), b = avgIn(dk(addDays(t, -6)), dk(t));
+    const days = [];
+    for (let i = 1; i < len; i++) { const k = dk(addDays(t, -i)); if (dayEntries(k).length) days.push(dayTotals(k).kcal); }
+    r = { len, a, b, days, minDays: Math.ceil((len - 1) * .6) };
+    if (a && b && a.n >= 3 && b.n >= 3 && days.length >= r.minDays) break;
+    r.fail = true;
+  }
+  if (r.fail) {   // es fehlt etwas: anhand des kürzesten Zeitraums (14 Tage) sagen, was
+    const need = [];
+    if (r.days.length < r.minDays) need.push(`noch ${r.minDays - r.days.length} Tag${r.minDays - r.days.length === 1 ? '' : 'e'} mit Essenseinträgen (mind. ${r.minDays} der letzten ${r.len - 1} Tage, ohne heute)`);
+    if (!r.b || r.b.n < 3) need.push(`Gewicht: mind. 3 Einträge in den letzten 7 Tagen inkl. heute (bisher ${r.b ? r.b.n : 0})`);
+    if (!r.a || r.a.n < 3) need.push(`Gewicht: mind. 3 Einträge vor ${r.len - 7}–${r.len - 1} Tagen (bisher ${r.a ? r.a.n : 0})`);
+    return { ok: false, mode, need, foodDays: r.days.length };
+  }
+  // Abstand der beiden Zeiträume aus den tatsächlichen Datumsmittelwerten der Gewichtseinträge (nicht fest len − 7)
+  const span = Math.max(3, Math.round((r.b.t - r.a.t) / 864e5 * 10) / 10), kg = r.b.v, perDay = (r.b.v - r.a.v) / span;
+  const intake = r.days.reduce((s, v) => s + v, 0) / r.days.length;
+  const tdee = Math.round((intake - perDay * KCAL_PER_KG) / 10) * 10;
+  const odd = tdee < 1200 || tdee > 6000;
+  const wk = p => p / 100 * kg * KCAL_PER_KG / 7;   // kcal pro Tag für p % Körpergewicht pro Woche
+  const rec = { cut: Math.max(1200, r50(tdee - wk(.625))), maintain: r50(tdee), bulk: r50(tdee + wk(.25)) };
+  return { ok: true, mode, len: r.len, foodDays: r.days.length, intake, tdee, odd, kg, kgWk: perDay * 7, pctWk: perDay * 7 / kg * 100,
+    rec, cutRange: [r50(tdee - wk(.75)), r50(tdee - wk(.5))], target: rec[mode], goal: S.goalModes[mode].kcal };
+}
+/** Kalorienziel eines Modus setzen: Protein und Fett bleiben, Kohlenhydrate gleichen die Differenz aus */
+export function applyKcalGoal(mode, kcal) {
+  const g = S.goalModes[mode], dc = Math.round((kcal - g.kcal) / 4);
+  g.c = Math.max(0, g.c + dc); g.kcal = kcal; save(); return dc;
 }
 
 // ---------------- Kraftverlauf ----------------

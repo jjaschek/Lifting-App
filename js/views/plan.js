@@ -88,7 +88,7 @@ function exListHtml() {
       return `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${g} · ${list.length}</div><div class="card list" style="padding:2px 14px">${list.map(e =>
         `<button class="li" data-act="exCfgList" data-id="${e.id}">${exVisual(e, 46)}<div class="t"><b>${esc(e.name)}</b><span>${e.uni ? '<b class="unitag">L/R</b> ' : ''}${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} ${/plank|seitstütz/i.test(e.name) ? 'Sek.' : 'Wdh'}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : e.cfg.kg === 0 ? ' · Körpergewicht' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
     }).join('');
-  return h || '<div class="card empty">Keine Übung gefunden</div>';
+  return h || '<div class="card empty ill-search">Keine Übung gefunden</div>';
 }
 A.planExQ = v => { exQ = v; const l = document.getElementById('planExList'); if (l) l.innerHTML = exListHtml(); };
 A.wk = d => { off = +d.v === 0 ? 0 : off + +d.v; render(); };
@@ -130,7 +130,7 @@ A.planEdit = d => {
       <div class="card list" style="padding:2px 10px 2px 14px">${p.ex.map((id, i) => `<div class="li"><div class="t"><b>${esc(exName(id))}</b><span>${exById(id) ? exById(id).cfg.sets + ' × ' + exById(id).cfg.repMin + '–' + exById(id).cfg.repMax : ''}</span></div>
         <button class="ic plain" data-act="planMove" data-i="${i}" data-v="-1" aria-label="Nach oben">${icon('up')}</button>
         <button class="ic plain" data-act="planMove" data-i="${i}" data-v="1" aria-label="Nach unten">${icon('down')}</button>
-        <button class="ic plain" data-act="planRm" data-i="${i}" aria-label="Entfernen">${icon('x')}</button></div>`).join('') || '<div class="empty small">Noch keine Übungen</div>'}</div>
+        <button class="ic plain" data-act="planRm" data-i="${i}" aria-label="Entfernen">${icon('x')}</button></div>`).join('') || '<div class="empty small ill-plan">Noch keine Übungen</div>'}</div>
       <button class="btn" data-act="planAddEx">${icon('plus')} Übung hinzufügen</button>
       ${p.ex.length ? `<div class="card mt"><h3>Abgedeckte Muskeln</h3>${planCovHtml(p)}</div>` : ''}
       <button class="btn danger" data-act="planDel">${icon('trash')} Plan löschen</button>`;

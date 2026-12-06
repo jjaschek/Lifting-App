@@ -11,6 +11,8 @@ import { prBanner } from '../fx.js';
 import { e1rm } from '../store.js';
 import { hintsCard, stepsCard } from './insightsui.js';
 import { deloadActive } from '../insights.js';
+import { scheduleRestPush, cancelRestPush } from '../push.js';
+import { openWEdit } from './wedit.js';
 
 let showAll = false;
 export const title = () => S.active ? 'Training läuft' : 'Training';
@@ -56,7 +58,8 @@ function histCard(w) {
       <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ≈ ${fk(workoutKcal(w), 0)} kcal</div></div></summary>
     <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}</b><span>${work(e.sets).map(s => setTxt(s, fk)).join(' · ')}</span></div></div>`).join('')}</div>
     ${kcalNote(w)}
-    <button class="btn danger sm mt" data-act="delW" data-id="${w.id}">${icon('trash')} Training löschen</button></details>`;
+    <div class="grid2 mt"><button class="btn sm" style="margin:0" data-act="editW" data-id="${esc(w.id)}">${icon('edit')} Bearbeiten</button>
+    <button class="btn danger sm" style="margin:0" data-act="delW" data-id="${esc(w.id)}">${icon('trash')} Löschen</button></div></details>`;
 }
 function kcalNote(w) {
   const d = workoutDetail(w);
@@ -65,6 +68,7 @@ function kcalNote(w) {
     <div class="mute tiny">${fk(Math.round(d.min), 0)} min ${d.estimated ? '(aus Sätzen geschätzt)' : 'Trainingszeit'} · ${d.sets} Sätze inkl. Aufwärmen · ${fk(Math.round(d.vol), 0)} kg bewegt · Intensität ${fk(d.met, 1)} MET · ${d.known ? fk(d.bodyKg, 1) + ' kg Körpergewicht' : 'Standard 75 kg (kein Gewicht eingetragen)'} · Grundumsatz abgezogen</div></div>`;
 }
 A.toggleAll = () => { showAll = !showAll; render(); };
+A.editW = d => openWEdit(d.id);
 A.delW = async d => { if (await ask('Dieses Training löschen?', 'Löschen', true)) { S.workouts = S.workouts.filter(w => w.id !== d.id); save(); render(); } };
 
 // ---------- Training starten ----------
@@ -194,8 +198,18 @@ A.done = d => {
   s.done = true; save(); render();
   if (!s.w) checkPR(en, s);
   const c = exById(en.exId)?.cfg;
-  startRest(s.w ? 45 : (c?.rest || S.settings.rest));
+  startRest(s.w ? 45 : (c?.rest || S.settings.rest), nextLabel(+d.ei, +d.si));
 };
+/** Nächster offener Satz (für die Push-Nachricht am Pausenende), z. B. „Bankdrücken · Satz 3“ */
+function nextLabel(ei, si) {
+  const es = S.active.entries;
+  for (let i = ei; i < es.length; i++) {
+    const sets = es[i].sets, j = sets.findIndex((x, k) => (i > ei || k > si) && !x.done);
+    if (j >= 0) return `${exName(es[i].exId)} · ${sets[j].w ? 'Aufwärmsatz' : 'Satz ' + (sets.slice(0, j).filter(x => !x.w).length + 1)}`;
+  }
+  const o = es.find(e => e.sets.some(x => !x.done));
+  return o ? exName(o.exId) : '';
+}
 /** Neuer Rekord? Vergleicht das geschätzte 1RM des Satzes mit allen früheren Einheiten */
 function checkPR(en, s) {
   const best = bestE1rm(en.exId); if (best === undefined) return;   // erste Einheit zählt nicht als Rekord
@@ -218,15 +232,16 @@ A.discard = async () => { if (await ask('Training wirklich verwerfen? Alle Eintr
 
 // ---------- Pausentimer ----------
 // Ende der Pause liegt in S.active.rest – so übersteht der Timer einen Neustart der App
-let restEnd = 0, restLen = 90, beeped = false;
-function keepRest() { if (!S.active) return; if (restEnd) S.active.rest = { end: restEnd, len: restLen }; else delete S.active.rest; save(); }
-export function startRest(sec) { restLen = sec; restEnd = Date.now() + sec * 1000; beeped = false; keepRest(); tick(); }
-export function stopRest() { const had = restEnd || S.active?.rest; restEnd = 0; if (had) keepRest(); tick(); }
-A.restMinus = () => { restEnd = Math.max(Date.now() + 1000, restEnd - 15000); keepRest(); tick(); };
-A.restPlus = () => { restEnd += 15000; restLen += 15; beeped = false; keepRest(); tick(); };
+// Ist „Push bei Pausenende“ an, bekommt der Server bei jeder Änderung das neue Ende (bzw. die Stornierung)
+let restEnd = 0, restLen = 90, beeped = false, restEx = '';
+function keepRest() { if (!S.active) return; if (restEnd) S.active.rest = { end: restEnd, len: restLen, ...(restEx ? { ex: restEx } : {}) }; else delete S.active.rest; save(); }
+export function startRest(sec, ex = '') { restLen = sec; restEnd = Date.now() + sec * 1000; beeped = false; restEx = ex; keepRest(); scheduleRestPush(restEnd, restEx); tick(); }
+export function stopRest() { const had = restEnd || S.active?.rest; restEnd = 0; if (had) { keepRest(); cancelRestPush(); } tick(); }
+A.restMinus = () => { restEnd = Math.max(Date.now() + 1000, restEnd - 15000); keepRest(); scheduleRestPush(restEnd, restEx); tick(); };
+A.restPlus = () => { restEnd += 15000; restLen += 15; beeped = false; keepRest(); scheduleRestPush(restEnd, restEx); tick(); };
 A.restStop = () => stopRest();
 // Beim Laden fortsetzen (bereits abgelaufene Pause nicht erneut ansagen)
-if (S.active?.rest && +S.active.rest.end > 0) { restEnd = +S.active.rest.end; restLen = +S.active.rest.len || 90; beeped = restEnd <= Date.now(); }
+if (S.active?.rest && +S.active.rest.end > 0) { restEnd = +S.active.rest.end; restLen = +S.active.rest.len || 90; restEx = S.active.rest.ex || ''; beeped = restEnd <= Date.now(); }
 export function tick() {
   const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = dur(Date.now() - S.active.start);
   const r = document.getElementById('rest'); if (!r) return;

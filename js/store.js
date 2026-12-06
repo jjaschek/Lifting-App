@@ -1,4 +1,4 @@
-// Datenhaltung: alles liegt lokal im Gerät (localStorage), mit Migration von Version 1
+// Datenhaltung: alles liegt lokal im Gerät (IndexedDB, Spiegel in localStorage), mit Migration von Version 1
 import { uid, dk, fromKey, wdIdx } from './util.js';
 
 const KEY = 'lift.v1';
@@ -207,6 +207,8 @@ function normalize(d) {
   d.week = d.week || {}; d.overrides = d.overrides || {};
   d.food = Object.assign({ log: {}, foods: {}, recent: [], fav: [], supp: {} }, d.food);
   d.food.supp = d.food.supp || {};
+  // Schnelleinträge (nur kcal & Makros, Flag quick): Grammzahl ist nur Platzhalter (100), damit Umrechnungen je 100 g funktionieren
+  for (const l of Object.values(d.food.log || {})) if (Array.isArray(l)) for (const e of l) if (e && e.quick && !(e.g > 0)) e.g = 100;
   d.goals = Object.assign({ kcal: 2000, p: 140, c: 220, f: 70, fib: 30 }, d.goals);
   // Ernährungs-Modi (ab v2.5): eigene Ziele je Modus, Verlauf welcher Modus ab wann galt
   if (!d.goalModes) { d.goalModes = { cut: { ...d.goals }, maintain: { ...d.goals }, bulk: { ...d.goals } }; }
@@ -220,6 +222,8 @@ function normalize(d) {
   d.templates = Array.isArray(d.templates) ? d.templates : [];
   d.deloads = Array.isArray(d.deloads) ? d.deloads : [];
   d.settings = Object.assign({ stepGoal: 10000, theme: 'dark', lastBackup: 0, reviewSeen: '' }, d.settings);
+  // ab v2.30: eigene Übungsbilder im Backup mitsichern (Standard an)
+  if (typeof d.settings.backupImg !== 'boolean') d.settings.backupImg = true;
   d.mig = Array.isArray(d.mig) ? d.mig : [];
   for (const m of ADDED) {
     if (d.mig.includes(m.id)) continue;
@@ -234,63 +238,228 @@ function normalize(d) {
   // einseitig: links/rechts tracken – nur einmalig markieren, danach in den Übungseinstellungen abschaltbar
   if (!d.mig.includes('uni-flag-2026-12')) { for (const e of d.exercises) if (UNI_NAMES.has(e.name)) e.uni = true; d.mig.push('uni-flag-2026-12'); }
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
+  // ab v2.30: Speicher-Revision (Abgleich localStorage-Spiegel ↔ IndexedDB)
+  if (!Number.isFinite(d.srev)) d.srev = 0;
+  // Generations-ID (Zeitstempel.Zufall): neu bei frischem bzw. erstmals übernommenem Zustand. Ein frisch erzeugter
+  // Standardzustand gewinnt so beim Laden nie gegen einen bestehenden Bestand anderer Generation.
+  if (typeof d.gen !== 'string' || !d.gen) d.gen = Date.now().toString(36) + '.' + Math.random().toString(36).slice(2, 10);
   return d;
 }
 
-function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
-export let S = normalize(load());
+// ---- Speicher: IndexedDB (lift-db) ist primär, localStorage „lift.v1“ nur Spiegel, solange er hineinpasst ----
+const DB = 'lift-db', OS = 'state', BAK = KEY + '.bak';
+// Marker „wo liegen die Daten“ (klein, passt immer): { idb: true, srev, gen } – solange IndexedDB genutzt wird.
+// Fehlt beim Start der aktuelle Spiegel und ist IndexedDB nicht erreichbar, startet die App NICHT mit Standarddaten.
+const WHERE = KEY + '.where';
+const genT = g => typeof g === 'string' ? parseInt(g.split('.')[0], 36) || 0 : 0;
+let db = null;
+const hasIDB = () => { try { return typeof indexedDB !== 'undefined' && !!indexedDB; } catch (e) { return false; } };
+/** Datenbank öffnen; hängt sie (bekannter iOS-Fehler), nach 4 s ohne IndexedDB weiter */
+function openDB() {
+  return new Promise(res => {
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } else if (v) v.close(); };
+    setTimeout(() => fin(null), 4000);
+    const open = ver => {
+      const r = ver ? indexedDB.open(DB, ver) : indexedDB.open(DB);
+      r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains(OS)) r.result.createObjectStore(OS); };
+      r.onsuccess = () => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains(OS)) { const v = d.version + 1; d.close(); if (!ver) open(v); else fin(null); return; }   // DB ohne Store: anlegen
+        d.onversionchange = () => { d.close(); if (db === d) db = null; }; d.onclose = () => { if (db === d) db = null; }; fin(d);
+      };
+      r.onerror = () => fin(null);
+    };
+    try { open(0); } catch (e) { fin(null); }
+  });
+}
+/** Einzelwerte lesen (nie Fehler: [] ohne Datenbank, null bei Lesefehler) */
+function idbGet(keys) {
+  return new Promise(res => {
+    if (!db) return res([]);
+    try {
+      const os = db.transaction(OS, 'readonly').objectStore(OS), out = [];
+      keys.forEach((k, i) => { const r = k === '#bak' ? os.count('bak') : os.get(k); r.onsuccess = () => { out[i] = r.result; if (i === keys.length - 1) res(out); }; r.onerror = () => res(null); });
+    } catch (e) { res(null); }
+  });
+}
+/** Schreiben/Löschen in einer Transaktion (alles oder nichts); Ergebnis true/false */
+function idbWrite(puts, dels = []) {
+  return new Promise(res => {
+    if (!db) return res(false);
+    let tx;
+    try {
+      tx = db.transaction(OS, 'readwrite'); const os = tx.objectStore(OS);
+      tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false);
+      for (const [k, v] of puts) os.put(v, k);
+      for (const k of dels) os.delete(k);
+      if (typeof tx.commit === 'function') tx.commit();   // sofort festschreiben (wichtig beim Schließen/Neuladen der App)
+    } catch (e) { try { tx && tx.abort(); } catch (x) {} res(false); }
+  });
+}
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const readWhere = () => { try { const w = JSON.parse(lsGet(WHERE)); return w && w.idb === true ? w : null; } catch (e) { return null; } };
+/** Laden: Spiegel vorhanden → er gewinnt (er wird synchron geschrieben und ist nie älter als IndexedDB;
+ *  direkte Änderungen durch Tests, Import oder andere Fenster landen so ebenfalls). Ausnahmen: Spiegel gehört zu
+ *  einer anderen Generation als der Bestand in IndexedDB, oder Spiegel war abgeschaltet und der übrig gebliebene
+ *  Stand ist älter (srev) → IndexedDB. Ohne Spiegel → IndexedDB.
+ *  Ist IndexedDB nicht erreichbar, obwohl der Marker sagt, dass die Daten dort liegen, und gibt es keinen aktuellen
+ *  Spiegel: { blocked: true } – dann wird weder mit Standarddaten gestartet noch irgendetwas geschrieben. */
+async function load() {
+  const where = readWhere();
+  if (db) { try { db.close(); } catch (e) {} db = null; }
+  if (hasIDB()) db = await openDB();
+  const got = await idbGet(['meta', '#bak']);
+  const down = !db || got === null;   // IndexedDB hängt, fehlt oder liefert Fehler
+  const [meta, nBak] = got || [];
+  // Spiegel erst nach dem Warten lesen: ab hier läuft alles bis zur ersten Speicherung ohne Unterbrechung,
+  // eine direkte Änderung während des Starts (Test, anderes Fenster) wird also nicht überschrieben
+  let stale = null, orphan = null;
+  const fromLs = () => {
+    const ls = lsGet(KEY); if (ls == null) return null;
+    let d; try { d = JSON.parse(ls); } catch (e) { return null; }
+    if (!d || typeof d !== 'object') return null;
+    if (meta && typeof meta.gen === 'string' && typeof d.gen === 'string' && d.gen !== meta.gen) { orphan = d; return null; }   // andere Generation
+    // Übergang (Bestand noch ohne Generation): Zustand, der erst nach dem letzten IndexedDB-Schreiben entstand, ist kein Spiegel davon
+    if (meta && meta.mirror === false && !meta.gen && genT(d.gen) > (+meta.t || 0)) { orphan = d; return null; }
+    if (meta && meta.mirror === false && typeof d.srev === 'number' && d.srev < meta.srev) { stale = d; return null; }
+    if (down && where && !(d.gen === where.gen && +d.srev >= +where.srev)) { stale = d; return null; }   // Spiegel nicht aktuell
+    return d;
+  };
+  let d = fromLs(), lost = false;
+  if (!d && down && where) return { blocked: true };
+  if (!d && db && !down) {
+    const r = await idbGet(['S']);
+    if (r === null && where) return { blocked: true };
+    const str = r && r[0];
+    d = fromLs();   // während des Lesens direkt geschrieben?
+    if (!d && typeof str === 'string') {
+      try { const x = JSON.parse(str); if (x && typeof x === 'object') d = x; } catch (e) {}
+      // Marker neuer als IndexedDB: das letzte Schreiben lief beim Schließen noch und kam nicht mehr an
+      if (d && where && meta && where.gen === meta.gen && +where.srev > (+meta.srev || 0)) lost = true;
+    }
+  }
+  if (orphan && d && db && !down) { try { idbWrite([['orphan', JSON.stringify(orphan)]]); } catch (e) {} }   // verworfenen Stand zur Sicherheit aufheben
+  return { d: d || stale || orphan, meta: meta || null, where, lost, bak: lsGet(BAK) != null ? 'ls' : nBak > 0 ? 'idb' : '' };
+}
+/** Fehlerbildschirm, wenn die Daten gerade nicht erreichbar sind; löst erst bei „Erneut versuchen“ auf */
+function blockedScreen() {
+  return new Promise(res => {
+    const m = document.getElementById('main'); if (!m) return;
+    const t = document.getElementById('title'); if (t) t.textContent = 'Lift';
+    const nav = document.querySelector('nav'); if (nav) nav.style.display = 'none';   // leere Tab-Leiste ausblenden
+    if (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';   // Theme der Daten ist noch nicht geladen
+    m.innerHTML = `<div class="card" id="loadErr" role="alert" style="margin-top:28px;text-align:center;padding:22px 18px">
+      <svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true" style="margin:0 auto 10px;display:block;color:var(--acc)" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><ellipse cx="24" cy="12" rx="14" ry="5"/><path d="M10 12v24c0 2.8 6.3 5 14 5s14-2.2 14-5V12M10 24c0 2.8 6.3 5 14 5s14-2.2 14-5"/></svg>
+      <h2 style="margin:0 0 8px;font-size:19px">Daten nicht erreichbar</h2>
+      <p style="margin:0 0 6px;line-height:1.45">Deine Daten konnten gerade nicht geladen werden. Bitte die App schließen und neu öffnen.</p>
+      <p style="margin:0 0 18px;color:var(--mute);font-size:14px;line-height:1.4">Es wurde nichts verändert – deine Daten sind weiterhin gespeichert.</p>
+      <button class="btn primary" id="loadReload">Neu laden</button><button class="btn ghost" id="loadRetry">Erneut versuchen</button></div>`;
+    m.querySelector('#loadReload').onclick = () => location.reload();
+    m.querySelector('#loadRetry').onclick = () => { m.innerHTML = '<div class="spin"></div>'; if (nav) nav.style.display = ''; res(); };
+  });
+}
+let L = await load();
+while (L.blocked) { await blockedScreen(); L = await load(); }   // nichts speichern, solange die Daten nicht geladen sind
+/** Beim Start erkannt: letzte Eingaben vor dem Schließen kamen eventuell nicht mehr in IndexedDB an */
+export const lostWrite = !!L.lost;
+export let S = normalize(L.d);
 /** Änderungszähler: steigt bei jedem save() – Ansichten erkennen daran, ob sich Daten geändert haben */
 export let rev = 0;
+/** Speicher-Revision: steigt bei jedem Schreiben, liegt im Zustand und in den IndexedDB-Metadaten */
+let srev = Math.max(+S.srev || 0, +(L.meta && L.meta.srev) || 0, +(L.where && L.where.srev) || 0);
 let saveT = 0, saveFailed = false, lastLen = 0, lastStr = null;
-/** Sofort schreiben. Bei jedem Fehlschlag (z. B. Speicher voll) Ereignis auslösen, nach Erfolg Entwarnung. */
-export function flush() {
-  clearTimeout(saveT); saveT = 0;
-  try {
-    const str = JSON.stringify(S);
-    try { localStorage.setItem(KEY, str); }
-    catch (e) { if (!hasBackup()) throw e; dropBackup(); localStorage.setItem(KEY, str); }   // aktuelle Daten gehen vor der Import-Sicherung
-    lastLen = str.length; lastStr = str;
-    if (saveFailed) { saveFailed = false; window.dispatchEvent(new CustomEvent('lift-save-ok')); }
-    return true;
-  } catch (e) { saveFailed = true; window.dispatchEvent(new CustomEvent('lift-save-failed')); return false; }
+let mirror = true, mirrorFail = { len: 0, t: 0 };   // Spiegel aktiv? Wenn zu groß: nicht bei jeder Eingabe neu versuchen
+let bakLoc = L.bak;   // Import-Sicherung: '' | 'ls' | 'idb'
+const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lift-store') : null;
+/** Import-Sicherung aus localStorage nach IndexedDB verschieben (macht Platz für den Spiegel) */
+function bakToIdb() {
+  const b = lsGet(BAK); if (b == null || !db) return false;
+  idbWrite([['bak', b]]); try { localStorage.removeItem(BAK); } catch (e) {}
+  bakLoc = 'idb'; return true;
 }
+/** Marker synchron schreiben; passt er nicht mehr, zuerst den veralteten Spiegel opfern */
+function writeWhere(my) {
+  const s = JSON.stringify({ idb: true, srev: my, gen: S.gen });
+  try { localStorage.setItem(WHERE, s); return; } catch (e) {}
+  if (!mirror) { try { localStorage.removeItem(KEY); lastStr = null; localStorage.setItem(WHERE, s); } catch (e) {} }
+}
+/** Spiegel synchron schreiben; true bei Erfolg */
+function writeMirror(str) {
+  if (!mirror && db && str.length >= mirrorFail.len && Date.now() - mirrorFail.t < 60000) return false;
+  try { localStorage.setItem(KEY, str); mirror = true; return true; } catch (e) {}
+  // Platz schaffen: Import-Sicherung wandert nach IndexedDB (ohne IndexedDB: aktuelle Daten gehen vor der Sicherung)
+  if (bakLoc === 'ls') { if (!bakToIdb()) dropBackup(); try { localStorage.setItem(KEY, str); mirror = true; return true; } catch (e) {} }
+  mirror = false; mirrorFail = { len: str.length, t: Date.now() };
+  return false;
+}
+const failed = () => { saveFailed = true; window.dispatchEvent(new CustomEvent('lift-save-failed')); };
+const succeeded = () => { if (saveFailed) { saveFailed = false; window.dispatchEvent(new CustomEvent('lift-save-ok')); } };
+/** Sofort schreiben: Spiegel synchron, IndexedDB-Transaktion wird gestartet. Roter Hinweis nur, wenn gar nichts
+ *  gespeichert werden konnte (IndexedDB fehlgeschlagen und Spiegel voll); nach Erfolg Entwarnung. */
+function write(extra = []) {
+  clearTimeout(saveT); saveT = 0;
+  let str;
+  try { S.srev = ++srev; str = JSON.stringify(S); } catch (e) { failed(); return false; }
+  const lsOk = writeMirror(str);
+  lastLen = str.length; if (lsOk) lastStr = str;
+  if (!db) { lsOk ? succeeded() : failed(); return lsOk; }
+  const my = srev;
+  writeWhere(my);
+  idbWrite([...extra, ['S', str], ['meta', { srev: my, mirror: lsOk, t: Date.now(), gen: S.gen }]]).then(ok => {
+    if (ok || lsOk) succeeded(); else failed();
+    // Spiegel passt nicht mehr: veralteten Stand erst entfernen, wenn IndexedDB sicher geschrieben hat
+    if (ok && !lsOk && !mirror && my === srev) { try { localStorage.removeItem(KEY); } catch (e) {} lastStr = null; }
+    if (ok && !lsOk && bc) bc.postMessage({ srev: my });   // andere Fenster erfahren es sonst über das storage-Ereignis
+  });
+  return true;
+}
+export const flush = () => write();
 /** Speichern entprellt (250 ms): viele Eingaben kurz hintereinander serialisieren den Zustand nur einmal */
 export function save() { rev++; if (!saveT) saveT = setTimeout(flush, 250); return true; }
 export const savePending = () => !!saveT;
 export const saveOk = () => !saveFailed;
+/** Liegt der Spiegel in localStorage (false = Daten nur in IndexedDB, weil localStorage voll ist) */
+export const mirrorOn = () => mirror;
 // Beim Verlassen/Verbergen der App sofort schreiben, damit nichts verloren geht
 const flushNow = () => { if (saveT) flush(); };
 // Ein anderes Fenster (z. B. Safari neben der Home-Bildschirm-App) hat die Daten geändert → Hinweis zum Neuladen
-window.addEventListener('storage', e => { if (e.key === KEY && e.newValue != null && e.newValue !== lastStr) window.dispatchEvent(new CustomEvent('lift-external-change')); });
+const external = () => window.dispatchEvent(new CustomEvent('lift-external-change'));
+window.addEventListener('storage', e => { if (e.key === KEY && e.newValue != null && e.newValue !== lastStr) external(); });
+if (bc) bc.onmessage = e => { const r = e.data && +e.data.srev; if (r > 0 && r !== srev) { srev = Math.max(srev, r); external(); } };
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushNow(); });
 window.addEventListener('pagehide', flushNow);
 window.addEventListener('beforeunload', flushNow);
-/** Belegter lokaler Speicher (Zeichen ≈ Bytes; Browser erlauben meist ca. 5 Mio. Zeichen) */
-export function storageUsed() {
-  let n = 0;
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (k === KEY && lastLen && !saveT ? lastLen : k === BAK ? bakSize() : (localStorage.getItem(k) || '').length); } } catch (e) {}
-  return n;
+/** Speicherbelegung: Größe der Lift-Daten (Zeichen ≈ Bytes) und – falls der Browser es verrät – Belegung/Kontingent der Website */
+export async function storageInfo() {
+  let est = null;
+  try { if (navigator.storage && navigator.storage.estimate) est = await navigator.storage.estimate(); } catch (e) {}
+  return { data: lastLen, usage: est && +est.usage || 0, quota: est && +est.quota || 0, mirror, idb: !!db };
 }
-export const STORAGE_QUOTA = 5e6;
-const BAK = KEY + '.bak';
-let bakLen = null;   // Länge der Import-Sicherung (zwischengespeichert)
-const bakSize = () => { if (bakLen == null) { try { bakLen = (localStorage.getItem(BAK) || '').length; } catch (e) { bakLen = 0; } } return bakLen; };
-export const hasBackup = () => bakSize() > 0;
-/** Gesamten Zustand ersetzen (Import). Vorher alten Stand unter lift.v1.bak sichern. */
+export const hasBackup = () => !!bakLoc;
+/** Gesamten Zustand ersetzen (Import). Vorher alten Stand sichern: klein in lift.v1.bak (localStorage),
+ *  groß (> 1 Mio. Zeichen) in IndexedDB – dort in derselben Transaktion wie der neue Stand. */
 export function replaceAll(data) {
-  try { const b = JSON.stringify(S); localStorage.setItem(BAK, b); bakLen = b.length; } catch (e) { return false; }
-  S = normalize(data); rev++; return flush();
+  let b; try { b = JSON.stringify(S); } catch (e) { return false; }
+  let extra = [];
+  const toIdb = () => { if (!db) return false; extra = [['bak', b]]; try { localStorage.removeItem(BAK); } catch (e) {} bakLoc = 'idb'; return true; };
+  if (b.length > 1e6 && toIdb()) {}
+  else {
+    try { localStorage.setItem(BAK, b); bakLoc = 'ls'; if (db) idbWrite([], ['bak']); }
+    catch (e) { if (!toIdb()) return false; }
+  }
+  S = normalize(data); rev++; return write(extra);
 }
-/** Import rückgängig: gesicherten Stand zurückholen */
-export function restoreBackup() {
-  let d; try { d = JSON.parse(localStorage.getItem(BAK)); } catch (e) { d = null; }
-  if (!d) return false;
+/** Import rückgängig: gesicherten Stand zurückholen (asynchron, die Sicherung kann in IndexedDB liegen) */
+export async function restoreBackup() {
+  const str = bakLoc === 'ls' ? lsGet(BAK) : bakLoc === 'idb' ? ((await idbGet(['bak'])) || [])[0] : null;
+  let d; try { d = JSON.parse(str); } catch (e) { d = null; }
+  if (!d || typeof d !== 'object') return false;
   S = normalize(d); rev++;
   if (!flush()) return false;
-  try { localStorage.removeItem(BAK); } catch (e) {} bakLen = 0;
+  dropBackup();
   return true;
 }
-export function dropBackup() { try { localStorage.removeItem(BAK); } catch (e) {} bakLen = 0; }
+export function dropBackup() { try { localStorage.removeItem(BAK); } catch (e) {} if (db) idbWrite([], ['bak']); bakLoc = ''; }
 flush();
 try { navigator.storage?.persist?.()?.catch?.(() => {}); } catch (e) {}
 

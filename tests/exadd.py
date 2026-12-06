@@ -6,7 +6,7 @@ async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(); pg=await b.new_page(viewport={'width':390,'height':844})
         errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
-        await pg.goto('http://localhost:8780/')
+        await pg.goto('http://localhost:8780/'); await pg.wait_for_selector('nav button')   # Start lädt asynchron (IndexedDB)
         # Zustand wie bei dir: v2-Daten mit ausgeblendetem Bankdrücken (aus v1) und ohne Migration
         await pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('lift.v1'));
           s.exercises = s.exercises.filter(e => e.name !== 'Crunches'); const b = s.exercises.find(e => e.name === 'Bankdrücken');

@@ -38,6 +38,8 @@ export function gameCard() {
   </button>`;
 }
 
+/** Leitfarbe je Stufe (Bronze … Diamant) für Zähler-Balken */
+const TIER_COL = { 1: '#e2a06a', 2: '#cbd5e1', 3: '#facc15', 4: '#5eead4', 5: '#c4b5fd' };
 let achCat = 'Alle';
 /** Levelweg: Meilensteine bis Level 100 */
 function levelRoad(g) {
@@ -69,14 +71,14 @@ function achSheet() {
     <div class="sec">Serien</div>
     <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${tile('Aktiv', g.streaks.active, g.bestActive)}${tile('Supplemente', g.streaks.supp, g.bestSupp)}${tile('Ernährung', g.streaks.log, g.bestLog)}</div>
     <div class="sec">Abzeichen · ${g.unlocked} von ${g.ach.length}</div>
-    <div class="tiercount">${tiers.map(([t, n, all]) => `<div>${badge({ id: 'tc' + t, tier: t, icon: 'star', unlocked: n > 0 }, 30)}<b>${n}<small>/${all}</small></b><span>${TIER_NAME[t]}</span></div>`).join('')}</div>
+    <div class="tiercount">${tiers.map(([t, n, all]) => `<div class="${n ? 'on' : ''}" style="--tc:${TIER_COL[t]}">${badge({ id: 'tc' + t, tier: t, icon: 'star', unlocked: n > 0 }, 34, { shine: false })}<b>${n}<small>/${all}</small></b><span>${TIER_NAME[t]}</span><i><u style="width:${all ? (n / all * 100).toFixed(0) : 0}%"></u></i></div>`).join('')}</div>
     <div class="catchips">${cats.map(c => `<button class="${achCat === c ? 'on' : ''}" data-act="achCat" data-v="${c}">${c} <small>${catCount(c)}</small></button>`).join('')}</div>
-    <div class="achgrid">${sorted.map(a => {
+    <div class="achgrid">${sorted.map((a, i) => {
       const hide = a.secret && !a.unlocked;
-      return `<div class="ach ${a.unlocked ? 'on' : ''} ${hide ? 'secret' : ''}">${badge(a, 60)}
+      return `<div class="ach ${a.unlocked ? 'on' : ''} ${hide ? 'secret' : ''}">${badge(a, 60, { delay: a.unlocked ? +(.35 + Math.min(i, 14) * .09).toFixed(2) : 0 })}
       <b>${hide ? 'Geheim' : esc(a.title)}</b><span>${hide ? 'Wird verraten, sobald du es schaffst' : esc(a.desc)}</span>
-      ${a.unlocked ? `<em class="t${a.tier}">${TIER_NAME[a.tier]}</em>` : hide ? `<em>${TIER_NAME[a.tier]}</em>` : `<div class="xpbar sm"><i style="width:${Math.min(100, a.value / a.goal * 100).toFixed(0)}%"></i></div><em>${fk(Math.min(a.value, a.goal), a.goal < 10 && a.goal % 1 ? 1 : 0)} / ${fk(a.goal, a.goal % 1 ? 1 : 0)}</em>`}</div>`;
-    }).join('') || '<div class="card empty" style="grid-column:1/-1">Noch keine Abzeichen in dieser Kategorie.</div>'}</div>
+      ${a.unlocked ? `<em class="t${a.tier}">${TIER_NAME[a.tier]}</em>` : hide ? `<em>${TIER_NAME[a.tier]}</em>` : `<em class="prog">${fk(Math.min(a.value, a.goal), a.goal < 10 && a.goal % 1 ? 1 : 0)} / ${fk(a.goal, a.goal % 1 ? 1 : 0)}</em>`}</div>`;
+    }).join('') || '<div class="card empty ill-ach" style="grid-column:1/-1">Noch keine Abzeichen in dieser Kategorie.</div>'}</div>
     <details class="card mt"><summary><b>So sammelst du XP</b></summary><div class="list mt">${XP_RULES.map(([l, x]) => `<div class="li"><div class="t"><b style="font-weight:500">${l}</b></div><span class="v" style="color:var(--acc)">+${x}</span></div>`).join('')}</div>
       <div class="mute tiny mt">Bis Level 20 steigt der XP-Bedarf schnell, danach gleichmäßiger. Level 100 erreichst du nach etwa 300.000 XP – bei regelmäßigem Training und Tracking in rund 3–4 Jahren.</div></details>`;
 }

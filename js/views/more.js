@@ -1,14 +1,15 @@
 // Tab „Mehr“: Körpergewicht, Ziele, Einstellungen, Datensicherung
 import { fk, dk, icon, mmss, fromKey } from '../util.js';
-import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageUsed, STORAGE_QUOTA, MODES, modeOn, setModeFrom, NK } from '../store.js';
+import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageInfo, MODES, modeOn, setModeFrom, NK } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
 import { stepKey } from '../insights.js';
 import { applyTheme } from '../theme.js';
-import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush } from '../push.js';
+import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush, restPushOn, setRestPush, pushFeatures, loadFeatures } from '../push.js';
+import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.29';
+export const VERSION = '2.30';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -72,6 +73,8 @@ export function view() {
     <div class="card"><div class="mute small mb">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, z. B. in iCloud Drive: Backup exportieren → „In Dateien sichern“ → iCloud Drive.
       <br><b style="color:var(--text)">Letztes Backup: ${S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString('de-DE') : 'noch nie'}</b>${S.settings.lastBackup ? '' : ''}. Lift erinnert dich im Training-Tab, wenn es älter als 7 Tage ist.</div>
       ${storeMeter()}
+      <div class="cfgrow" style="padding:12px 0;margin-top:6px"><span>Bilder mitsichern<small>Eigene Übungsbilder/GIFs ins Backup aufnehmen</small></span>
+        <button class="tgl ${S.settings.backupImg ? 'on' : ''}" role="switch" aria-checked="${!!S.settings.backupImg}" aria-label="Bilder mitsichern" data-act="backupImgTgl"><i></i></button></div>
       <button class="btn" data-act="export">Backup exportieren</button>
       <label class="btn" style="margin:0">Backup importieren<input type="file" id="importIn" accept="application/json,.json" hidden></label>
       ${hasBackup() ? `<div class="mute tiny mt">Der Stand vor dem letzten Import ist noch gesichert.</div><div class="grid2"><button class="btn sm" data-act="importUndo">Import rückgängig</button><button class="btn sm" data-act="importBakDrop">Sicherung löschen</button></div>` : ''}</div>
@@ -83,12 +86,22 @@ function pushCard() {
   let inner;
   if (on) inner = `<div class="row between"><div><b>Aktiv</b><div class="mute small">Täglich um ${h}:00 Uhr, wenn ein Supplement noch nicht abgehakt ist</div></div></div>
       <div class="chips mt">${[18, 19, 20, 21, 22].map(x => `<button class="chip ${x === h ? 'on' : ''}" data-act="pushHour" data-v="${x}">${x}:00</button>`).join('')}</div>
-      <div class="grid2 mt"><button class="btn sm" data-act="pushTest">Test senden</button><button class="btn sm danger" data-act="pushOff">Ausschalten</button></div>`;
+      <div class="grid2 mt"><button class="btn sm" data-act="pushTest">Test senden</button><button class="btn sm danger" data-act="pushOff">Ausschalten</button></div>
+      ${restRow()}`;
   else if (!isStandalone()) inner = `<div class="mute small">Öffne Lift über das Icon auf dem Home-Bildschirm (nicht in Safari), um Erinnerungen einzuschalten. Benötigt iOS 16.4 oder neuer.</div>`;
   else if (!pushSupported()) inner = `<div class="mute small">Dieses Gerät unterstützt keine Benachrichtigungen für Web-Apps (iOS 16.4 oder neuer nötig).</div>`;
   else inner = `<div class="mute small mb">Erinnert dich um ${h}:00 Uhr auf dem Sperrbildschirm, wenn du ein Supplement noch nicht abgehakt hast.</div><button class="btn primary sm" data-act="pushOn">Erinnerung einschalten</button>`;
   return `<div class="sec">Supplement-Erinnerung</div><div class="card">${inner}</div>`;
 }
+/** Schalter „Push bei Pausenende“ – nur nutzbar, wenn der Server die Funktion meldet (GET /features) */
+let featAsked = false;
+function restRow() {
+  const f = pushFeatures(), ok = !!f.rest, on = ok && restPushOn();
+  if (!featAsked) { featAsked = true; loadFeatures().then(n => { if (!!n.rest !== ok) render(); }); }
+  return `<div class="cfgrow" style="padding:12px 0 2px;margin-top:10px;border-top:1px solid var(--line)"><span>Push bei Pausenende<small>${ok ? 'Meldet sich auf dem Sperrbildschirm, wenn die Satzpause vorbei ist' + (f.precise ? '' : ' (bis ca. 1 Minute später)') : 'Der Push-Server unterstützt das noch nicht (Server-Update nötig)'}</small></span>
+    <button class="tgl ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="Push bei Pausenende" data-act="restPushTgl" ${ok ? '' : 'disabled'}><i></i></button></div>`;
+}
+A.restPushTgl = () => { if (!pushFeatures().rest) return; setRestPush(!restPushOn()); render(); toast(restPushOn() ? 'Push bei Pausenende eingeschaltet' : 'Push bei Pausenende ausgeschaltet'); };
 A.pushOn = async () => {
   try { await enablePush(); render(); toast('Erinnerung eingeschaltet'); }
   catch (e) { toast(e.code === 'denied' ? 'Mitteilungen wurden nicht erlaubt – in den iPhone-Einstellungen unter Mitteilungen → Lift änderbar' : 'Einschalten hat nicht geklappt. Bitte erneut versuchen.'); }
@@ -116,9 +129,13 @@ A.goalMode = d => { editMode = d.v; render(); };
 A.goalActivate = () => { setModeFrom(dk(), editMode); render(); toast(MODES[editMode].label + ' ist ab heute aktiv'); };
 A.themeSet = d => { S.settings.theme = d.v; save(); applyTheme(); render(); };
 A.restDef = d => { S.settings.rest = +d.v; save(); render(); };
+A.backupImgTgl = () => { S.settings.backupImg = !S.settings.backupImg; save(); render(); };
 A.export = async () => {
   const name = 'lift-backup-' + dk() + '.json';
-  const file = new File([JSON.stringify(S)], name, { type: 'application/json' });
+  // Eigene Bilder (IndexedDB) als Base64 im Feld „media“ – nur im Backup, nie im localStorage
+  let media = [];
+  if (S.settings.backupImg) { try { media = await exportImages(); } catch (e) { media = []; } }
+  const file = new File([JSON.stringify(media.length ? { ...S, media } : S)], name, { type: 'application/json' });
   const done = () => { S.settings.lastBackup = Date.now(); save(); render(); toast('Backup erstellt'); };
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Lift Backup' }); done(); return; } }
   catch (e) { if (e && e.name === 'AbortError') return; }
@@ -126,11 +143,24 @@ A.export = async () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 };
-/** Speicherbedarf dezent anzeigen, ab 70 % in Warnfarbe */
+/** Speicherbedarf dezent anzeigen: Größe der Lift-Daten und freier Platz laut Browser (navigator.storage.estimate) */
+let storeEst = null;
+const fmtB = v => v >= 1e9 ? (v / 1e9).toLocaleString('de-DE', { maximumFractionDigits: v >= 1e10 ? 0 : 1 }) + ' GB' : (v / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
+const meterWarn = i => !!i && i.quota > 0 && (i.usage / i.quota >= .8 || i.quota - i.usage < 50e6);
+function meterHtml(i) {
+  const free = i.quota ? Math.max(0, i.quota - i.usage) : null, frac = i.quota ? i.usage / i.quota : 0, warn = meterWarn(i);
+  return `Lift-Daten: ${i.data < 5e4 ? 'unter 0,1 MB' : fmtB(i.data)}${free != null ? ` · frei für die App: ca. ${fmtB(free)}` : ''}${warn ? ' – Gerätespeicher fast voll, bitte ein Backup exportieren' : ''}
+    ${!i.mirror && i.idb ? '<div>Gespeichert in der App-Datenbank (Schnellspeicher voll – kein Problem).</div>' : ''}
+    ${i.quota ? `<div class="bar"><i style="width:${Math.min(100, Math.max(1, frac * 100)).toFixed(1)}%;background:var(--acc)"></i></div>` : ''}`;
+}
 function storeMeter() {
-  const used = storageUsed(), frac = used / STORAGE_QUOTA, mb = v => (v / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  return `<div class="storemeter mute tiny ${frac >= .7 ? 'warn' : ''}" id="storeMeter">Belegt: ${used < 5e4 ? 'unter 0,1' : mb(used)} MB von ca. ${mb(STORAGE_QUOTA)} MB${frac >= .7 ? ' – bitte bald ein Backup exportieren' : ''}
-    <div class="bar"><i style="width:${Math.min(100, frac * 100).toFixed(1)}%;background:var(--acc)"></i></div></div>`;
+  // asynchron nachladen und nur das Element aktualisieren (kein erneutes Rendern)
+  storageInfo().then(i => {
+    storeEst = i; const el = document.getElementById('storeMeter'); if (!el) return;
+    el.innerHTML = meterHtml(i); el.classList.toggle('warn', meterWarn(i));
+  }).catch(() => {});
+  const i = storeEst;
+  return `<div class="storemeter mute tiny ${meterWarn(i) ? 'warn' : ''}" id="storeMeter">${i ? meterHtml(i) : 'Speicher wird ermittelt …'}</div>`;
 }
 
 // ---------- Import: Struktur prüfen, kaputte Einträge verwerfen ----------
@@ -190,16 +220,20 @@ export async function importFile(f) {
     data = JSON.parse(await f.text());
     if (!isObj(data) || !Array.isArray(data.exercises) || !Array.isArray(data.workouts)) throw new Error('format');
   } catch (e) { toast('Datei ist kein gültiges Lift-Backup'); return; }
+  const media = Array.isArray(data.media) ? data.media : [];   // Bilder getrennt behandeln (gehören nicht in den Zustand)
+  delete data.media;
   let bad = 0;
   try { ({ data, bad } = sanitizeImport(data)); } catch (e) { toast('Datei ist kein gültiges Lift-Backup'); return; }
-  if (!(await ask(`Aktuelle Daten durch das Backup ersetzen? (${data.workouts.length} Trainings)${bad ? ` · ${bad} beschädigte Einträge werden übersprungen` : ''}`, 'Ersetzen', true))) return;
+  if (!(await ask(`Aktuelle Daten durch das Backup ersetzen? (${data.workouts.length} Trainings${media.length ? `, ${media.length} Bilder` : ''})${bad ? ` · ${bad} beschädigte Einträge werden übersprungen` : ''}`, 'Ersetzen', true))) return;
   if (!replaceAll(data)) { toast('Import abgebrochen – nicht genug Speicher für die Sicherung des alten Stands'); return; }
+  let imgs = 0;
+  try { imgs = await importImages(media); } catch (e) { imgs = 0; }   // sichert überschriebene Bilder (auch ohne Bilder: alte Bild-Sicherung verwerfen)
   render();
-  toast('Backup importiert' + (bad ? ` (${bad} beschädigte Einträge übersprungen)` : ''), { label: 'Rückgängig', act: 'importUndo' });
+  toast('Backup importiert' + (imgs ? ` · ${imgs} Bilder` : '') + (bad ? ` (${bad} beschädigte Einträge übersprungen)` : ''), { label: 'Rückgängig', act: 'importUndo' });
 }
 A.importUndo = async () => {
   if (!hasBackup()) { toast('Keine Sicherung vorhanden'); return; }
   if (!(await ask('Import rückgängig machen und den vorherigen Stand wiederherstellen?', 'Wiederherstellen'))) return;
-  if (restoreBackup()) { render(); toast('Vorheriger Stand wiederhergestellt'); } else toast('Wiederherstellen fehlgeschlagen');
+  if (await restoreBackup()) { let n = 0; try { n = await restoreImageBackup(); } catch (e) {} render(); toast('Vorheriger Stand wiederhergestellt' + (n ? ` · ${n} Bilder` : '')); } else toast('Wiederherstellen fehlgeschlagen');
 };
-A.importBakDrop = async () => { if (await ask('Sicherung vor dem Import löschen? Danach ist kein Rückgängig mehr möglich.', 'Löschen', true)) { dropBackup(); render(); } };
+A.importBakDrop = async () => { if (await ask('Sicherung vor dem Import löschen? Danach ist kein Rückgängig mehr möglich.', 'Löschen', true)) { dropBackup(); clearImageBackup(); render(); } };

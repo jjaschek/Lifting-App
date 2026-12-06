@@ -2,7 +2,7 @@
 import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2 } from '../util.js';
 import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
-import { ring, donut } from '../charts.js';
+import { ring, donut, mring } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
 import { webNutrition, getKey, setKey } from '../websearch.js';
 import { burnedOn } from '../energy.js';
@@ -47,27 +47,30 @@ export function view() {
     <div class="supps">${SUPPS.map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}">
       <span class="box">${on ? icon('check') : ''}</span><span class="sl">${x.label}${x.n.kcal ? `<small>+${x.n.kcal} kcal · ${fk(x.n.f, 1)} g Fett</small>` : ''}</span></button>`; }).join('')}</div>
     ${burn.total ? `<div class="mute tiny" style="margin:-4px 4px 12px">Verbrannt durch Sport (geschätzt): Kraft ≈ ${fk(burn.strength, 0)} · Cardio ≈ ${fk(burn.cardio, 0)} kcal – wird nicht von deinem Ziel abgezogen.</div>` : ''}
-    <div class="grid2 mb">
-      <div class="macro"><div class="mh"><span>Protein</span><span>${goalPct(t.p, g.p)}</span></div><div class="mv">${fk(Math.round(t.p), 0)} <small>/ ${fk(g.p, 0)} g</small></div>${bar(t.p, g.p, 'var(--prot)')}</div>
-      <div class="macro"><div class="mh"><span>Kohlenhydrate</span><span>${goalPct(t.c, g.c)}</span></div><div class="mv">${fk(Math.round(t.c), 0)} <small>/ ${fk(g.c, 0)} g</small></div>${bar(t.c, g.c, 'var(--carb)')}<div class="ms"><span>davon Zucker ${fk(Math.round(t.sug), 0)} g</span></div></div>
-      <div class="macro"><div class="mh"><span>Fett</span><span>${goalPct(t.f, g.f)}</span></div><div class="mv">${fk(Math.round(t.f), 0)} <small>/ ${fk(g.f, 0)} g</small></div>
-        <div class="bar stack"><i style="width:${g.f ? Math.min(100, t.good / g.f * 100) : 0}%;background:var(--good)"></i><i style="width:${g.f ? Math.min(100, t.bad / g.f * 100) : 0}%;background:var(--bad)"></i><i style="width:${g.f ? Math.max(0, Math.min(100, (t.f - t.good - t.bad) / g.f * 100)) : 0}%;background:#5d6575"></i></div>
-        <div class="ms"><span class="lg" style="--c:var(--good)">ungesättigt ${fk(Math.round(t.good), 0)} g</span><span class="lg" style="--c:var(--bad)">gesättigt ${fk(Math.round(t.bad), 0)} g</span></div></div>
-      <div class="macro"><div class="mh"><span>Ballaststoffe</span><span>${goalPct(t.fib, g.fib)}</span></div><div class="mv">${fk(Math.round(t.fib), 0)} <small>/ ${fk(g.fib, 0)} g</small></div>${bar(t.fib, g.fib, 'var(--fib)')}</div>
+    <div class="mrings">
+      ${macroRing('Protein', t.p, g.p, 'var(--prot)', 'mp')}
+      ${macroRing('Kohlenhydrate', t.c, g.c, 'var(--carb)', 'mc', [{ v: g.c ? t.sug / g.c : 0, color: 'color-mix(in srgb,var(--carb) 55%,var(--text))' }], `<span class="lg" style="--c:color-mix(in srgb,var(--carb) 55%,var(--text))">Zucker ${fk(Math.round(t.sug), 0)} g</span>`)}
+      ${macroRing('Fett', t.f, g.f, 'var(--fat)', 'mf', [{ v: g.f ? t.good / g.f : 0, color: 'var(--good)' }, { v: g.f ? t.bad / g.f : 0, color: 'var(--bad)' }], `<span class="lg" style="--c:var(--good)">ungesättigt ${fk(Math.round(t.good), 0)} g</span><span class="lg" style="--c:var(--bad)">gesättigt ${fk(Math.round(t.bad), 0)} g</span>`)}
     </div>
+    <div class="macro mrfib"><span class="mrw">${mring(g.fib ? t.fib / g.fib : 0, { size: 34, thick: 4.5, color: 'var(--fib)', key: 'mfib' })}</span>
+      <span class="grow"><b>Ballaststoffe</b><span class="mute"> ${fk(Math.round(t.fib), 0)} / ${fk(g.fib, 0)} g</span></span><span class="mpct">${goalPct(t.fib, g.fib)}</span></div>
 
     ${isToday && es.length ? restCard(t, g) : ''}
     ${MEALS.map(([m, name]) => {
       const list = es.filter(e => e.meal === m), k = list.reduce((a, e) => a + e.n.kcal, 0);
       return `<div class="card meal"><div class="mhd"><div><b>${name}</b><span>${fk(Math.round(k), 0)} kcal</span></div><button class="addbtn" data-act="foodAdd" data-m="${m}" aria-label="${name} hinzufügen">${icon('plus')}</button></div>
         ${list.length ? `<button class="plainlink tplbtn" data-act="tplSave" data-m="${m}">Als Vorlage speichern</button>` : ''}
-        ${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.portions > 1 ? fk(e.portions) + ' Portionen · ' : ''}${fk(e.g, 0)} g${e.brand ? ' · ' + esc(e.brand) : ''} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>` : ''}
+        ${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.portions > 1 ? fk(e.portions) + ' Portionen · ' : ''}${e.quick ? 'Schnelleintrag' : fk(e.g, 0) + ' g'}${e.brand ? ' · ' + esc(e.brand) : ''} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>` : ''}
       </div>`;
     }).join('')}
     ${es.length ? '' : `<button class="btn ghost" data-act="copyDay">Mahlzeiten vom Vortag übernehmen</button>`}
     <div class="mute tiny" style="padding:4px">„Gesättigt“ umfasst gesättigte Fettsäuren und Transfette. Fehlt beim Produkt die Angabe zu ungesättigten Fetten, wird sie aus Gesamtfett minus gesättigte Fette geschätzt.</div>`;
 }
 const goalPct = (v, g) => g ? Math.round(v / g * 100) + ' %' : '';
+/** Makro-Kachel mit Ring (Wert in der Mitte), optional Innenring + Legende */
+const macroRing = (label, v, goal, color, key, sub = null, legend = '') => `<div class="macro mr" style="--mc:${color}">
+  <div class="mrw">${mring(goal ? v / goal : 0, { size: 84, thick: 8, color, key, sub })}<div class="mrc"><b>${fk(Math.round(v), 0)}</b><span>/ ${fk(goal, 0)} g</span></div></div>
+  <div class="mh"><span>${label}</span><span class="mpct">${goalPct(v, goal)}</span></div>${legend ? `<div class="ms">${legend}</div>` : ''}</div>`;
 
 // ---------- Noch offen heute + Vorschläge aus eigenen Lebensmitteln ----------
 function restSuggestions(kLeft, pLeft) {
@@ -108,7 +111,7 @@ A.tplSave = d => {
     const list = dayEntries(day).filter(e => e.meal === tplMeal), k = list.reduce((a, e) => a + e.n.kcal, 0);
     return `${sheetHead('Als Vorlage speichern')}
       <input class="field mb" data-in="tplName" value="${esc(tplName)}" placeholder="Name, z. B. Skyr-Bowl" autocomplete="off">
-      <div class="card list" style="padding:2px 14px">${list.map(e => `<div class="li"><div class="t"><b>${esc(e.name)}</b><span>${fk(e.g, 0)} g</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></div>`).join('')}</div>
+      <div class="card list" style="padding:2px 14px">${list.map(e => `<div class="li"><div class="t"><b>${esc(e.name)}</b><span>${e.quick ? 'Schnelleintrag' : fk(e.g, 0) + ' g'}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></div>`).join('')}</div>
       <div class="mute small mb">${list.length} Lebensmittel · ${fk(Math.round(k), 0)} kcal</div>
       <button class="btn primary" data-act="tplSaveOk">Vorlage speichern</button>`;
   });
@@ -127,6 +130,75 @@ A.tplUse = d => {
 A.tplDel = async d => {
   const tp = S.templates.find(x => x.id === d.id);
   if (tp && await ask(`Vorlage „${tp.name}“ löschen?`, 'Löschen', true)) { S.templates = S.templates.filter(x => x !== tp); save(); refreshSheet(); }
+};
+// Vorlage bearbeiten: Entwurf, erst „Speichern“ übernimmt Name und Bestandteile
+let tplEd = null;
+A.tplEdit = d => {
+  const tp = S.templates.find(x => x.id === d.id); if (!tp) return;
+  tplEd = { id: tp.id, name: tp.name, items: tp.items.map(it => ({ ...it, n: { ...it.n } })) };
+  openSheet(() => {
+    const its = tplEd.items, k = its.reduce((a, it) => a + (it.n.kcal || 0), 0);
+    return `${sheetHead('Vorlage bearbeiten')}
+      <input class="field mb" data-in="tplEdName" value="${esc(tplEd.name)}" placeholder="Name der Vorlage" autocomplete="off" aria-label="Name der Vorlage">
+      ${its.length ? listCard(its.map((it, i) => `<div class="li"><div class="t"><b>${esc(it.name)}</b><span>${fk(Math.round(it.n.kcal || 0), 0)} kcal · P ${fk(Math.round(it.n.p || 0), 0)} g</span></div>
+        ${it.quick || !(it.g > 0) ? '<span class="mute tiny">Schnelleintrag</span>' : `<button class="valbtn" data-act="tplItemG" data-i="${i}" aria-label="Menge ${esc(it.name)}">${fk(it.g, 0)} g</button>`}
+        <button class="ic plain" data-act="tplItemDel" data-i="${i}" aria-label="${esc(it.name)} entfernen">${icon('x')}</button></div>`).join(''))
+        : '<div class="card empty small">Keine Lebensmittel mehr in der Vorlage.</div>'}
+      <div class="mute small mb">${its.length} Lebensmittel · ${fk(Math.round(k), 0)} kcal</div>
+      <button class="btn primary" data-act="tplEdSave">Speichern</button>
+      <button class="btn danger" data-act="tplEdDel">${icon('trash')} Vorlage löschen</button>`;
+  });
+};
+A.tplEdName = v => { tplEd.name = v; };
+A.tplItemG = d => {
+  const it = tplEd.items[+d.i]; if (!it) return;
+  numpad({ title: it.name + ' · Menge', value: it.g, unit: 'g', steps: [-10, 10], onOk: v => {
+    if (v != null && v > 0 && v <= 5000) { const f = v / it.g; for (const k in it.n) if (typeof it.n[k] === 'number') it.n[k] *= f; it.g = Math.round(v * 10) / 10; delete it.portions; }
+    else if (v != null) toast('Bitte eine Menge zwischen 0 und 5000 g eingeben');
+    refreshSheet();
+  } });
+};
+A.tplItemDel = d => { tplEd.items.splice(+d.i, 1); refreshSheet(); };
+A.tplEdSave = () => {
+  const tp = S.templates.find(x => x.id === tplEd.id), name = tplEd.name.trim(); if (!tp) return closeSheet();
+  if (!name) { toast('Bitte einen Namen eingeben'); return; }
+  if (!tplEd.items.length) { toast('Die Vorlage ist leer – lösche sie stattdessen'); return; }
+  tp.name = name; tp.items = tplEd.items; save(); closeSheet(); refreshSheet(); toast(`Vorlage „${name}“ gespeichert`);
+};
+A.tplEdDel = async () => {
+  const tp = S.templates.find(x => x.id === tplEd.id); if (!tp) return;
+  if (await ask(`Vorlage „${tp.name}“ löschen?`, 'Löschen', true)) { S.templates = S.templates.filter(x => x !== tp); save(); closeSheet(); refreshSheet(); toast('Vorlage gelöscht'); }
+};
+
+// ---------- Schnelleintrag: nur kcal & Makros, ohne Lebensmittel ----------
+const QK = [['kcal', 'Kalorien', 'kcal'], ['p', 'Protein', 'g'], ['c', 'Kohlenhydrate', 'g'], ['f', 'Fett', 'g']];
+let qk = null;
+function openQuick(entry) {
+  qk = { entry: entry || null, name: entry && entry.name !== 'Schnelleintrag' ? entry.name : '', n: Object.fromEntries(QK.map(([k]) => [k, entry ? entry.n[k] ?? null : null])) };
+  if (entry) meal = entry.meal;
+  openSheet(() => `${sheetHead(qk.entry ? 'Schnelleintrag bearbeiten' : 'Nur kcal & Makros')}
+    <input class="field mb" data-in="qkName" placeholder="Name (optional), z. B. Kantine" value="${esc(qk.name)}" autocomplete="off" aria-label="Name (optional)">
+    <div class="card" style="padding:2px 16px">${QK.map(([k, l, u]) => `<div class="cfgrow"><span>${l}${k === 'kcal' ? '' : '<small>optional</small>'}</span><button class="valbtn" data-act="qkPad" data-k="${k}">${qk.n[k] == null ? '–' : fk(qk.n[k], k === 'kcal' ? 0 : 1) + ' ' + u}</button></div>`).join('')}</div>
+    <div class="seg">${MEALS.map(([m, l]) => `<button class="${meal === m ? 'on' : ''}" data-act="mealSet" data-v="${m}">${l.replace('essen', '')}</button>`).join('')}</div>
+    <button class="btn primary" data-act="qkSave">${qk.entry ? 'Speichern' : 'Hinzufügen'}</button>
+    ${qk.entry ? `<button class="btn danger" data-act="qkDel">${icon('trash')} Eintrag löschen</button>` : ''}`);
+}
+A.quickAdd = () => openQuick(null);
+A.qkName = v => { qk.name = v; };
+A.qkPad = d => {
+  const [, l, u] = QK.find(x => x[0] === d.k);
+  numpad({ title: l, value: qk.n[d.k], unit: u, dec: d.k !== 'kcal', max: 4, onOk: v => { qk.n[d.k] = v; refreshSheet(); } });
+};
+A.qkSave = () => {
+  const n = qk.n; if (!(n.kcal > 0)) { toast('Bitte die Kalorien eingeben'); return; }
+  const nn = { kcal: n.kcal, p: n.p || 0, c: n.c || 0, f: n.f || 0, sug: 0, good: 0, bad: 0, fib: 0 }, name = qk.name.trim() || 'Schnelleintrag';
+  if (qk.entry) Object.assign(qk.entry, { name, meal, n: nn });
+  else (S.food.log[day] = S.food.log[day] || []).push({ id: uid(), meal, quick: true, name, g: 100, n: nn });
+  save(); closeAllSheets(); render(); toast(qk.entry ? 'Gespeichert' : `${name} hinzugefügt`);
+};
+A.qkDel = async () => {
+  if (!(await ask('Eintrag löschen?', 'Löschen', true))) return;
+  S.food.log[day] = dayEntries(day).filter(x => x !== qk.entry); save(); closeAllSheets(); render();
 };
 
 A.modeSet = async d => {
@@ -151,33 +223,74 @@ A.copyDay = () => {
 // ---------- Hinzufügen: Suche, Zuletzt, Favoriten ----------
 let meal = 'b', q = '', results = null, loading = false, err = '', tab = 'recent';
 const mealOfNow = () => { const h = new Date().getHours(); return h < 10 ? 'b' : h < 15 ? 'l' : h < 21 ? 'd' : 's'; };
-const foodItem = p => `<button class="li" data-act="foodPick" data-key="${esc(p.key)}"><div class="t"><b>${esc(p.name)}</b><span>${p.brand ? esc(p.brand) + ' · ' : ''}${p.n.kcal == null ? 'Nährwerte beim Antippen laden' : `${fk(Math.round(p.n.kcal), 0)} kcal · P ${fk(p.n.p ?? 0, 1)} · K ${fk(p.n.c ?? 0, 1)} · F ${fk(p.n.f ?? 0, 1)} je 100 g`}</span></div>${icon('chevR')}</button>`;
+const foodSub = p => `${p.brand ? esc(p.brand) + ' · ' : ''}${p.n.kcal == null ? 'Nährwerte beim Antippen laden' : `${fk(Math.round(p.n.kcal), 0)} kcal · P ${fk(p.n.p ?? 0, 1)} · K ${fk(p.n.c ?? 0, 1)} · F ${fk(p.n.f ?? 0, 1)} je 100 g`}`;
+const foodItem = p => `<button class="li" data-act="foodPick" data-key="${esc(p.key)}"><div class="t"><b>${esc(p.name)}</b><span>${foodSub(p)}</span></div>${icon('chevR')}</button>`;
+/** Zeile mit Zusatzknopf (Entfernen/Bearbeiten) – Antippen des Textes wählt das Lebensmittel */
+const foodRow = (p, extra) => `<div class="li"><button class="plainbtn t" style="text-align:left" data-act="foodPick" data-key="${esc(p.key)}"><b>${esc(p.name)}</b><span>${foodSub(p)}</span></button>${extra}</div>`;
+const isOwn = f => !!f && (!!f.own || String(f.key || '').startsWith('own:'));
+const ownList = () => Object.values(S.food.foods).filter(isOwn).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+const tplSum = (tp, k) => Math.round(tp.items.reduce((a, it) => a + ((it.n && it.n[k]) || 0), 0));
+const tplRow = (tp, local) => `<div class="li"><button class="plainbtn t" style="text-align:left" data-act="tplUse" data-id="${tp.id}"><b>${esc(tp.name)}</b><span>${local ? 'Vorlage · ' : ''}${tp.items.length} Lebensmittel · ${fk(tplSum(tp, 'kcal'), 0)} kcal · P ${fk(tplSum(tp, 'p'), 0)} g</span></button>${local ? '' : `<button class="ic plain" data-act="tplEdit" data-id="${tp.id}" aria-label="Vorlage ${esc(tp.name)} bearbeiten">${icon('edit')}</button>`}<button class="ic" data-act="tplUse" data-id="${tp.id}" aria-label="Eintragen">${icon('plus')}</button></div>`;
+const listCard = rows => `<div class="card list" style="padding:2px 14px">${rows}</div>`;
+
+// ---------- Offline-Suche: Zuletzt, Favoriten, eigene Lebensmittel und Vorlagen lokal filtern ----------
+/** Vergleichsform: klein, ohne Akzente, ß → ss, ae/oe/ue → a/o/u (so findet „Muesli“ auch „Müsli“) */
+export const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/([aou])e/g, '$1');
+export function localHits(term) {
+  const toks = fold(term).split(/\s+/).filter(Boolean); if (!toks.length) return { foods: [], tpls: [] };
+  const hit = s => { const h = fold(s); return toks.every(t => h.includes(t)); };
+  const keys = [...new Set([...S.food.fav, ...S.food.recent, ...ownList().map(f => f.key)])];
+  const foods = keys.map(k => S.food.foods[k]).filter(f => f && f.n && hit(f.name + ' ' + (f.brand || ''))).slice(0, 25);
+  return { foods, tpls: S.templates.filter(tp => hit(tp.name + ' ' + tp.items.map(it => it.name).join(' '))).slice(0, 10) };
+}
+const offline = () => navigator.onLine === false;
+function localBlock(term, compact, quiet = false) {
+  const h = localHits(term), n = h.foods.length + h.tpls.length;
+  const tip = quiet ? '' : offline() ? '<div class="mute tiny" style="margin:-4px 4px 10px">Offline – durchsucht werden nur deine gespeicherten Lebensmittel und Vorlagen.</div>'
+    : compact ? '' : '<div class="mute tiny" style="margin:-4px 4px 10px">Tippe auf die Lupe, um zusätzlich online zu suchen.</div>';
+  if (!n) return compact ? tip : `<div class="card empty small">Nichts Gespeichertes zu „${esc(term)}“.</div>${tip}`;
+  return `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Bei dir gespeichert</div>${listCard(h.foods.map(foodItem).join('') + h.tpls.map(tp => tplRow(tp, true)).join(''))}${tip}`;
+}
+function addBody() {
+  const term = q.trim(), back = '<button class="pill mb" style="border:0" data-act="foodClear">← Zuletzt & Favoriten</button>';
+  if (loading) return (term ? localBlock(term, true) : '') + '<div class="spin"></div>';
+  if (err) return back + localBlock(term, true, true) + `<div class="card empty small">${esc(err)}</div>`;
+  if (results) return back + localBlock(term, true) + (results.length
+    ? `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Open Food Facts</div>${listCard(results.map(foodItem).join(''))}${webCard(false)}` : webCard(true));
+  if (term) return localBlock(term, false);
+  const x = (k, l) => `<button class="ic plain" data-act="foodUnlist" data-key="${esc(k)}" data-l="${l}" aria-label="Aus ${l === 'fav' ? 'Favoriten' : 'Zuletzt'} entfernen">${icon('x')}</button>`;
+  const seg = [['recent', 'Zuletzt'], ['fav', 'Favoriten'], ['own', 'Eigene'], ['tpl', 'Vorlagen']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="foodTab" data-v="${k}">${l}</button>`).join('');
+  let list;
+  if (tab === 'tpl') list = S.templates.length ? listCard(S.templates.map(tp => tplRow(tp)).join(''))
+    : '<div class="card empty small">Noch keine Vorlagen. Trag eine Mahlzeit ein und tippe in der Mahlzeit auf „Als Vorlage speichern“ – danach kannst du sie hier mit einem Tipp eintragen.</div>';
+  else if (tab === 'own') { const l = ownList(); list = l.length ? listCard(l.map(f => foodRow(f, `<button class="ic plain" data-act="ownEdit" data-key="${esc(f.key)}" aria-label="${esc(f.name)} bearbeiten">${icon('edit')}</button>`)).join(''))
+    : '<div class="card empty small">Hier erscheinen Lebensmittel, die du selbst angelegt hast. Du kannst sie bearbeiten oder löschen.</div>'; }
+  else { const keys = (tab === 'recent' ? S.food.recent : S.food.fav).filter(k => S.food.foods[k]);
+    list = keys.length ? listCard(keys.map(k => foodRow(S.food.foods[k], x(k, tab))).join(''))
+      : `<div class="card empty small">${tab === 'recent' ? 'Hier erscheinen deine zuletzt gegessenen Lebensmittel.' : 'Markiere Lebensmittel mit dem Stern, um sie hier zu sammeln.'}</div>`; }
+  return `<div class="seg">${seg}</div>${list}`;
+}
+/** Nur den Inhaltsbereich neu zeichnen – das Suchfeld behält Fokus und Cursor */
+function updateBody() { const el = document.getElementById('foodBody'); if (el) el.innerHTML = addBody(); else refreshSheet(); }
 const found = {};
 A.foodAdd = d => {
   meal = d.m || mealOfNow(); q = ''; results = null; err = ''; loading = false;
   openSheet(() => {
     const name = (MEALS.find(m => m[0] === meal) || [])[1];
-    let body;
-    if (loading) body = '<div class="spin"></div>';
-    else if (err) body = `<div class="card empty">${esc(err)}</div>`;
-    else if (results) body = results.length
-      ? `<div class="card list" style="padding:2px 14px">${results.map(foodItem).join('')}</div>${webCard(false)}`
-      : webCard(true);
-    else {
-      const keys = (tab === 'recent' ? S.food.recent : S.food.fav).filter(k => S.food.foods[k]);
-      body = `<div class="seg"><button class="${tab === 'recent' ? 'on' : ''}" data-act="foodTab" data-v="recent">Zuletzt</button><button class="${tab === 'fav' ? 'on' : ''}" data-act="foodTab" data-v="fav">Favoriten</button><button class="${tab === 'tpl' ? 'on' : ''}" data-act="foodTab" data-v="tpl">Vorlagen</button></div>
-        ${tab === 'tpl' ? (S.templates.length ? `<div class="card list" style="padding:2px 14px">${S.templates.map(tp => `<div class="li"><button class="plainbtn t" style="text-align:left" data-act="tplUse" data-id="${tp.id}"><b>${esc(tp.name)}</b><span>${tp.items.length} Lebensmittel · ${fk(Math.round(tp.items.reduce((a, it) => a + it.n.kcal, 0)), 0)} kcal · P ${fk(Math.round(tp.items.reduce((a, it) => a + it.n.p, 0)), 0)} g</span></button><button class="ic plain" data-act="tplDel" data-id="${tp.id}" aria-label="Löschen">${icon('x')}</button><button class="ic" data-act="tplUse" data-id="${tp.id}" aria-label="Eintragen">${icon('plus')}</button></div>`).join('')}</div>`
-          : '<div class="card empty small">Noch keine Vorlagen. Trag eine Mahlzeit ein und tippe in der Mahlzeit auf „Als Vorlage speichern“ – danach kannst du sie hier mit einem Tipp eintragen.</div>')
-        : keys.length ? `<div class="card list" style="padding:2px 14px">${keys.map(k => foodItem(S.food.foods[k])).join('')}</div>` : `<div class="card empty small">${tab === 'recent' ? 'Hier erscheinen deine zuletzt gegessenen Lebensmittel.' : 'Markiere Lebensmittel mit dem Stern, um sie hier zu sammeln.'}</div>`}`;
-    }
     return `${sheetHead(name + ' hinzufügen')}
       <div class="searchrow"><input id="foodQ" class="field" data-in="foodQ" data-enter="foodSearch" placeholder="Lebensmittel suchen, z. B. Skyr" value="${esc(q)}" autocomplete="off" enterkeyhint="search"><button class="btn primary" data-act="foodSearch" aria-label="Suchen">${icon('search')}</button></div>
       <div class="grid2 mb"><button class="btn sm" data-act="scanStart">${icon('barcode')} Barcode scannen</button><button class="btn sm" data-act="ownFood">${icon('plus')} Selbst anlegen</button></div>
-      ${results ? '<button class="pill mb" style="border:0" data-act="foodClear">← Zuletzt & Favoriten</button>' : ''}
-      ${body}
+      <button class="btn sm quickbtn" style="margin-bottom:12px" data-act="quickAdd">${icon('bolt')} Nur kcal & Makros</button>
+      <div id="foodBody">${addBody()}</div>
       <div class="mute tiny mt">Nährwerte aus <b>Open Food Facts</b> (freie Datenbank, ODbL). Angaben können unvollständig sein.</div>`;
   });
 };
+A.foodUnlist = d => {
+  const l = d.l === 'fav' ? 'fav' : 'recent', f = S.food.foods[d.key];
+  S.food[l] = S.food[l].filter(k => k !== d.key); save(); updateBody();
+  toast(`${f ? f.name : 'Eintrag'} aus ${l === 'fav' ? 'Favoriten' : 'Zuletzt'} entfernt`);
+};
+A.ownEdit = d => { const f = S.food.foods[d.key]; if (f) openOwn(f.code || '', '', null, f); };
 /** Internetsuche nach Nährwerten: die App sucht selbst (Tavily) und schlägt einen Eintrag vor */
 const webUrl = term => 'https://www.google.com/search?q=' + encodeURIComponent(term + ' Nährwerte pro 100 g');
 function webCard(empty) {
@@ -191,16 +304,21 @@ function webCard(empty) {
   </div>`;
 }
 A.ownFromQuery = () => openOwn('', (q || '').trim());
-A.foodQ = v => { q = v; };
+A.foodQ = v => { q = v; if (!loading) { results = null; err = ''; } updateBody(); };   // sofort lokal filtern
 A.foodTab = d => { tab = d.v; refreshSheet(); };
-A.foodClear = () => { results = null; err = ''; refreshSheet(); };
+A.foodClear = () => { results = null; err = ''; q = ''; refreshSheet(); };
 A.foodSearch = async () => {
-  if (!q.trim()) return;
+  if (!q.trim() || loading) return;
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
-  loading = true; err = ''; refreshSheet();
-  try { results = await searchFoods(q); results.forEach(p => found[p.key] = p); }
-  catch (e) { err = navigator.onLine === false ? 'Keine Internetverbindung – die Suche braucht Internet.' : 'Die Datenbank antwortet gerade nicht. Bitte gleich nochmal versuchen.'; }
-  loading = false; refreshSheet();
+  if (offline()) { results = null; err = 'Keine Internetverbindung – angezeigt werden nur deine gespeicherten Treffer.'; refreshSheet(); return; }
+  const asked = q;
+  loading = true; err = ''; results = null; refreshSheet();
+  let res = null;
+  try { res = await searchFoods(asked); res.forEach(p => found[p.key] = p); }
+  catch (e) { err = offline() ? 'Keine Internetverbindung – angezeigt werden nur deine gespeicherten Treffer.' : 'Die Datenbank antwortet gerade nicht. Bitte gleich nochmal versuchen.'; }
+  loading = false;
+  if (q !== asked) { err = ''; updateBody(); return; }   // inzwischen weitergetippt: Ergebnis gehört zur alten Eingabe
+  results = res; updateBody();
 };
 A.foodPick = d => openAmount(found[d.key] || S.food.foods[d.key]);
 
@@ -248,13 +366,15 @@ A.gramsPad = () => numpad({ title: 'Eigene Menge in Gramm', value: '', unit: 'g'
 A.gramsSet = d => { grams = +d.v; pc = 0; refreshSheet(); };
 A.portionAdd = () => { pc = pc + 1; grams = Math.round(pc * cur.serving * 10) / 10; refreshSheet(); };
 A.mealSet = d => { meal = d.v; refreshSheet(); };
+// Beim Bearbeiten eines Eintrags trägt cur die Nährwerte des Eintrags – das gespeicherte Lebensmittel nicht damit überschreiben
+const keepFood = () => { const k = cur.key; if (!editEntry || !S.food.foods[k]) { const { _entry, ...p } = cur; S.food.foods[k] = _entry ? p : cur; } return k; };
 A.favToggle = () => {
-  const k = cur.key; S.food.foods[k] = cur;
+  const k = keepFood();
   S.food.fav = S.food.fav.includes(k) ? S.food.fav.filter(x => x !== k) : [k, ...S.food.fav];
   save(); refreshSheet();
 };
 A.amountSave = () => {
-  const k = cur.key; S.food.foods[k] = cur;
+  const k = keepFood();
   S.food.recent = [k, ...S.food.recent.filter(x => x !== k)].slice(0, 40);
   const n = scaleN(cur.n, grams);
   if (editEntry) { Object.assign(editEntry, { key: k, g: grams, meal, n }); if (pc) editEntry.portions = pc; else delete editEntry.portions; }
@@ -264,7 +384,11 @@ A.amountSave = () => {
 };
 A.entryEdit = d => {
   const e = dayEntries(day).find(x => x.id === d.id); if (!e) return;
-  const prod = S.food.foods[e.key] || { key: e.key || 'own:' + uid(), name: e.name, brand: e.brand, n: Object.fromEntries(Object.entries(e.n).map(([k, v]) => [k, v * 100 / e.g])) };
+  if (e.quick) return openQuick(e);
+  const per100 = Object.fromEntries(Object.entries(e.n).map(([k, v]) => [k, v * 100 / e.g])), f = S.food.foods[e.key];
+  // Nährwerte immer aus dem Eintrag: ein später bearbeitetes Lebensmittel ändert alte Einträge nicht
+  const prod = f ? { ...f, name: e.name, brand: e.brand, n: Object.fromEntries(Object.keys({ ...f.n, ...per100 }).map(k => [k, f.n[k] == null && !per100[k] ? null : per100[k] ?? 0])), _entry: true }
+    : { key: e.key || 'own:' + uid(), name: e.name, brand: e.brand, n: per100 };
   openAmount(prod, e);
 };
 A.entryDel = async () => {
@@ -275,12 +399,14 @@ A.entryDel = async () => {
 // ---------- Eigenes Lebensmittel ----------
 let own = null;
 const OWN = [['kcal', 'Kalorien', 'kcal'], ['p', 'Protein', 'g'], ['c', 'Kohlenhydrate', 'g'], ['sug', 'davon Zucker', 'g'], ['f', 'Fett', 'g'], ['bad', 'davon gesättigte Fette', 'g'], ['fib', 'Ballaststoffe', 'g']];
-export function openOwn(code = '', name = '', web = null) {
+export function openOwn(code = '', name = '', web = null, edit = null) {
   own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null }, good: null, web };
+  if (edit) Object.assign(own, { name: edit.name || '', brand: edit.brand || '', code: edit.code || '', serving: edit.serving || null, good: edit.n.good ?? null, editKey: edit.key,
+    n: Object.fromEntries(OWN.map(([k]) => [k, edit.n[k] ?? null])) });
   if (web) applyCand(web.cands[web.i]);
   openSheet(() => {
     const w = own.web, c = w && w.cands[w.i];
-    return `${sheetHead(w ? 'Aus dem Internet – bitte prüfen' : 'Eigenes Lebensmittel')}
+    return `${sheetHead(w ? 'Aus dem Internet – bitte prüfen' : own.editKey ? 'Lebensmittel bearbeiten' : 'Eigenes Lebensmittel')}
     ${w ? `<div class="card" style="border-color:rgba(163,230,53,.35)">
         <div class="mute tiny" style="font-weight:700">QUELLE</div>
         <div style="font-weight:700;margin:2px 0">${esc(c.host)}</div>
@@ -294,8 +420,9 @@ export function openOwn(code = '', name = '', web = null) {
     <div class="mute small" style="font-weight:700;margin:4px 4px 6px">Nährwerte je 100 g</div>
     <div class="card" style="padding:2px 16px">${OWN.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="ownPad" data-k="${k}">${own.n[k] == null ? '–' : fk(own.n[k], 1) + ' ' + u}</button></div>`).join('')}
       <div class="cfgrow"><span>Portionsgröße<small>optional</small></span><button class="valbtn" data-act="ownPad" data-k="serving">${own.serving ? fk(own.serving) + ' g' : '–'}</button></div></div>
-    <button class="btn primary" data-act="ownSave">${w ? icon('check') + ' Werte stimmen – speichern' : 'Speichern & Menge wählen'}</button>
-    ${w ? '<button class="btn danger" data-act="closeSheet">Verwerfen</button>' : ''}`;
+    <button class="btn primary" data-act="ownSave">${w ? icon('check') + ' Werte stimmen – speichern' : own.editKey ? 'Änderungen speichern' : 'Speichern & Menge wählen'}</button>
+    ${w ? '<button class="btn danger" data-act="closeSheet">Verwerfen</button>' : ''}
+    ${own.editKey ? `<button class="btn danger" data-act="ownDel">${icon('trash')} Lebensmittel löschen</button><div class="mute tiny">Bereits eingetragene Mahlzeiten bleiben beim Bearbeiten und Löschen unverändert.</div>` : ''}`;
   });
 }
 function applyCand(c) {
@@ -308,13 +435,26 @@ A.ownName = v => { own.name = v; };
 A.ownBrand = v => { own.brand = v; };
 A.ownPad = d => {
   const def = d.k === 'serving' ? ['Portionsgröße', 'g'] : OWN.find(o => o[0] === d.k).slice(1);
-  numpad({ title: def[0] + (d.k === 'serving' ? '' : ' je 100 g'), value: d.k === 'serving' ? own.serving : own.n[d.k], unit: def[1], onOk: v => { if (d.k === 'serving') own.serving = v; else { own.n[d.k] = v; if (d.k === 'f' || d.k === 'bad') own.good = null; } refreshSheet(); } });
+  numpad({ title: def[0] + (d.k === 'serving' ? '' : ' je 100 g'), value: d.k === 'serving' ? own.serving : own.n[d.k], unit: def[1], onOk: v => { if (d.k === 'serving') own.serving = v; else { if ((d.k === 'f' || d.k === 'bad') && v !== own.n[d.k]) own.good = null; own.n[d.k] = v; } refreshSheet(); } });
 };
 A.ownSave = () => {
   if (!own.name.trim() || own.n.kcal == null) { toast('Bitte mindestens Name und Kalorien angeben'); return; }
-  const n = { ...own.n }; n.good = own.good != null && own.web ? Math.min(own.good, n.f ?? own.good) : (n.f != null && n.bad != null ? Math.max(0, n.f - n.bad) : null);
-  const prod = { key: own.code ? 'off:' + own.code : 'own:' + uid(), code: own.code, name: own.name.trim(), brand: own.brand.trim(), n, serving: own.serving, full: true };
+  // ungesättigte Fette: übernommener Wert (Web/bisheriger Eintrag) bleibt, solange Fett und gesättigte Fette unverändert sind
+  // (beim Ändern von f oder bad wird own.good verworfen); sonst neu berechnen: max(0, f − bad)
+  const n = { ...own.n }; n.good = own.good != null && (own.web || own.editKey) ? Math.min(own.good, n.f ?? own.good) : (n.f != null && n.bad != null ? Math.max(0, n.f - n.bad) : null);
+  const f = own.editKey && S.food.foods[own.editKey];
+  if (f) {   // bearbeiten: Schlüssel bleibt, Tagebuch-Einträge behalten ihre gespeicherten Nährwerte
+    Object.assign(f, { name: own.name.trim(), brand: own.brand.trim(), n: { ...f.n, ...n }, serving: own.serving, own: true });
+    save(); closeSheet(); refreshSheet(); toast('Gespeichert'); return;
+  }
+  const prod = { key: own.code ? 'off:' + own.code : 'own:' + uid(), code: own.code, name: own.name.trim(), brand: own.brand.trim(), n, serving: own.serving, full: true, own: true };
   S.food.foods[prod.key] = prod; save(); closeSheet(); openAmount(prod);
+};
+A.ownDel = async () => {
+  const k = own.editKey, f = S.food.foods[k]; if (!f) return;
+  if (!(await ask(`„${f.name}“ löschen? Bereits eingetragene Mahlzeiten bleiben erhalten.`, 'Löschen', true))) return;
+  delete S.food.foods[k]; S.food.fav = S.food.fav.filter(x => x !== k); S.food.recent = S.food.recent.filter(x => x !== k);
+  save(); closeSheet(); refreshSheet(); toast(`${f.name} gelöscht`);
 };
 
 // ---------- Barcode-Scanner ----------

@@ -10,17 +10,23 @@ const poly = (n, r, rot = -Math.PI / 2, r2) => Array.from({ length: n * (r2 ? 2 
   const t = (Math.PI * 2 / (n * (r2 ? 2 : 1))) * i + rot, rr = r2 && i % 2 ? r2 : r;
   return (32 + rr * Math.cos(t)).toFixed(1) + ',' + (32 + rr * Math.sin(t)).toFixed(1);
 }).join(' ');
-export function badge(a, size = 64) {
-  const on = a.unlocked, t = a.tier || 1, [c1, c2] = on ? TIER[t] : ['#2a303c', '#1d222d'], id = 'b' + a.id + size;
+export function badge(a, size = 64, { shine = true, delay = 0 } = {}) {
+  const on = a.unlocked, t = a.tier || 1, [c1, c2] = on ? TIER[t] : [], id = 'b' + String(a.id).replace(/[^\w-]/g, '') + size;
   const shape = t === 5 ? poly(8, 29, -Math.PI / 2, 23) : t === 4 ? poly(8, 28, -Math.PI / 8) : poly(6, 28);
   const ico = a.secret && !on ? 'lock' : a.icon;
   const rays = on && t >= 4 ? `<g class="brays" stroke="${c1}" stroke-width="1.6" stroke-linecap="round" opacity=".7">${Array.from({ length: 8 }, (_, i) => { const r = Math.PI / 4 * i; return `<path d="M${(32 + 30.5 * Math.cos(r)).toFixed(1)},${(32 + 30.5 * Math.sin(r)).toFixed(1)} L${(32 + 34 * Math.cos(r)).toFixed(1)},${(32 + 34 * Math.sin(r)).toFixed(1)}"/>`; }).join('')}</g>` : '';
-  return `<svg class="badge ${on ? 'on t' + t : ''}" width="${size}" height="${size}" viewBox="-4 -4 72 72" aria-hidden="true">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
-      <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-    ${rays}<polygon points="${shape}" fill="url(#${id})" stroke="${on ? 'rgba(255,255,255,.45)' : '#323949'}" stroke-width="2"/>
+  // Gesperrt: sanfter Fortschrittsrand entlang der Medaillenform (nicht bei geheimen Abzeichen)
+  const prog = !on && !a.secret && a.goal ? Math.max(0, Math.min(1, (a.value || 0) / a.goal)) : 0;
+  const stops = on ? `<stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/>` : '<stop offset="0" class="bk1"/><stop offset="1" class="bk2"/>';
+  return `<svg class="badge ${on ? 'on t' + t : 'off'}" width="${size}" height="${size}" viewBox="-4 -4 72 72" aria-hidden="true"${delay ? ` style="--d:${delay}s"` : ''}>
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient>
+      <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      ${on && shine ? `<clipPath id="${id}c"><polygon points="${shape}"/></clipPath><linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` : ''}</defs>
+    ${rays}<polygon points="${shape}" fill="url(#${id})" class="${on ? 'bface' : 'bface0'}" stroke-width="2"/>
+    ${prog > 0 ? `<polygon points="${shape}" fill="none" class="bprog" pathLength="100" stroke-dasharray="${(prog * 100).toFixed(1)} 100" stroke-width="2.6" stroke-linecap="round"/>` : ''}
     ${on ? `<polygon points="${t === 5 ? poly(8, 22, -Math.PI / 2, 17.5) : t === 4 ? poly(8, 21.5, -Math.PI / 8) : poly(6, 21.5)}" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/><path d="M8,24 Q32,8 56,24 L56,14 Q32,-2 8,14 Z" fill="url(#${id}s)" opacity=".7"/>` : ''}
-    <g transform="translate(20 20)" style="color:${on ? (t >= 4 ? '#0f1830' : '#1a1206') : '#5d6575'}">${icon(ico).replace('<svg ', '<svg width="24" height="24" ')}</g>
+    ${on && shine ? `<g clip-path="url(#${id}c)"><rect class="bshine" x="-6" y="-10" width="22" height="84" fill="url(#${id}g)"/></g>` : ''}
+    <g transform="translate(20 20)" class="bico" style="color:${on ? (t >= 4 ? '#0f1830' : '#1a1206') : 'var(--dim)'}">${icon(ico).replace('<svg ', '<svg width="24" height="24" ')}</g>
 </svg>`;
 }
 

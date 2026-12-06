@@ -95,5 +95,5 @@ export function cardioSection() {
       <span class="dot" style="--pc:${CARDIO_COLOR}"></span>
       <div class="t"><b>${esc(cardioLabel(x))}</b><span>${longDate(new Date(x.start))} · ${esc(cardioDetail(x))}</span></div>
       <span class="v" style="color:${CARDIO_COLOR}">${fk(x.kcal, 0)} kcal</span></button>`).join('')}</div>`
-      : '<div class="card empty small">Noch keine Cardio-Einheiten. Trag Laufband oder Kickboxen über „Cardio“ ein.</div>'}`;
+      : '<div class="card empty small ill-cardio">Noch keine Cardio-Einheiten. Trag Laufband oder Kickboxen über „Cardio“ ein.</div>'}`;
 }
