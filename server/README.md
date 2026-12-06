@@ -18,7 +18,7 @@ wenn der Server die Funktion meldet.
 ### Variante A – präzise (empfohlen): Durable Object per Wrangler
 Eine neue Durable-Object-Klasse braucht eine „Migration“; die lässt sich nach unserem Kenntnisstand nicht im
 Dashboard-Editor anlegen, sondern nur beim Hochladen per Wrangler. Einmalig auf einem Rechner mit Node.js:
-1. Dashboard → *Storage & Databases → KV* → Namespace des Workers öffnen und die **Namespace-ID** kopieren.
+1. Die Namespace-ID des KV „lift-push“ ist in `wrangler.toml` bereits eingetragen (prüfen unter Dashboard → *Storage & Databases → KV*).
 2. In `server/wrangler.toml` bei `id = "…"` eintragen. `name` muss der bestehende Worker-Name bleiben (`lift-push`).
 3. Im Ordner `server/`: `npx wrangler login`, dann `npx wrangler deploy`.
    Wrangler übernimmt Code, KV-Binding, Cron `* * * * *`, das Binding `REST` und die Migration

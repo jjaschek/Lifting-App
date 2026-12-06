@@ -6,7 +6,7 @@ compatibility_date = "2025-04-01"
 
 [[kv_namespaces]]
 binding = "LIFT"
-id = "HIER-KV-NAMESPACE-ID-EINTRAGEN"
+id = "aea0c8fbe7064e04bfcd70a2de5e8c8e"   # KV-Namespace „lift-push“
 
 [triggers]
 crons = ["* * * * *"]
