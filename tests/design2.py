@@ -30,7 +30,7 @@ async def main():
         # 2) Daten anlegen
         await pg.evaluate(SEED); await pg.reload(); await pg.wait_for_timeout(500)
         await pg.click('nav [data-tab=food]'); await pg.wait_for_timeout(400)
-        ok('Makro-Kacheln mit Ringen (4/4):', await pg.locator('.macro').count() == 4 and await pg.locator('.macro .ch-mring').count() == 4)
+        ok('Makro-Kacheln mit Balken wie vor v2.30 (4/4):', await pg.locator('.macro').count() == 4 and await pg.locator('.macro .bar').count() == 4)
         print('Fett-Karte:', (await pg.locator('.macro').nth(2).inner_text()).replace('\n', ' '))
         ok('Leuchtpunkt am Kalorienring:', await pg.locator('.ringwrap .ch-ringdot').count() == 1)
         # 3) Diagrammwerte per Antippen
@@ -68,6 +68,6 @@ async def main():
         # 6) Weniger Bewegung: keine Animationen
         await pg.emulate_media(reduced_motion='reduce'); await pg.reload(); await pg.wait_for_timeout(300)
         await pg.click('nav [data-tab=food]'); await pg.wait_for_timeout(300)
-        ok('reduced-motion Ring-Animation aus:', await pg.evaluate("getComputedStyle(document.querySelector('.ch-mfill')).animationName") == 'none')
+        ok('reduced-motion Ring-Animation aus:', await pg.evaluate("getComputedStyle(document.querySelector('.ch-ringfill')).animationName") == 'none')
         print('ERR', errs); await b.close()
 asyncio.run(main()); srv.terminate()

@@ -2,7 +2,7 @@
 import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2 } from '../util.js';
 import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
-import { ring, donut, mring } from '../charts.js';
+import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
 import { webNutrition, getKey, setKey } from '../websearch.js';
 import { burnedOn } from '../energy.js';
@@ -47,13 +47,15 @@ export function view() {
     <div class="supps">${SUPPS.map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}">
       <span class="box">${on ? icon('check') : ''}</span><span class="sl">${x.label}${x.n.kcal ? `<small>+${x.n.kcal} kcal · ${fk(x.n.f, 1)} g Fett</small>` : ''}</span></button>`; }).join('')}</div>
     ${burn.total ? `<div class="mute tiny" style="margin:-4px 4px 12px">Verbrannt durch Sport (geschätzt): Kraft ≈ ${fk(burn.strength, 0)} · Cardio ≈ ${fk(burn.cardio, 0)} kcal – wird nicht von deinem Ziel abgezogen.</div>` : ''}
-    <div class="mrings">
-      ${macroRing('Protein', t.p, g.p, 'var(--prot)', 'mp')}
-      ${macroRing('Kohlenhydrate', t.c, g.c, 'var(--carb)', 'mc', [{ v: g.c ? t.sug / g.c : 0, color: 'color-mix(in srgb,var(--carb) 55%,var(--text))' }], `<span class="lg" style="--c:color-mix(in srgb,var(--carb) 55%,var(--text))">Zucker ${fk(Math.round(t.sug), 0)} g</span>`)}
-      ${macroRing('Fett', t.f, g.f, 'var(--fat)', 'mf', [{ v: g.f ? t.good / g.f : 0, color: 'var(--good)' }, { v: g.f ? t.bad / g.f : 0, color: 'var(--bad)' }], `<span class="lg" style="--c:var(--good)">ungesättigt ${fk(Math.round(t.good), 0)} g</span><span class="lg" style="--c:var(--bad)">gesättigt ${fk(Math.round(t.bad), 0)} g</span>`)}
+    <div class="grid2 mb">
+      <div class="macro"><div class="mh"><span>Protein</span><span>${goalPct(t.p, g.p)}</span></div><div class="mv">${fk(Math.round(t.p), 0)} <small>/ ${fk(g.p, 0)} g</small></div>${bar(t.p, g.p, 'var(--prot)')}</div>
+      <div class="macro"><div class="mh"><span>Kohlenhydrate</span><span>${goalPct(t.c, g.c)}</span></div><div class="mv">${fk(Math.round(t.c), 0)} <small>/ ${fk(g.c, 0)} g</small></div>${bar(t.c, g.c, 'var(--carb)')}<div class="ms"><span>davon Zucker ${fk(Math.round(t.sug), 0)} g</span></div></div>
+      <div class="macro"><div class="mh"><span>Fett</span><span>${goalPct(t.f, g.f)}</span></div><div class="mv">${fk(Math.round(t.f), 0)} <small>/ ${fk(g.f, 0)} g</small></div>
+        <div class="bar stack"><i style="width:${g.f ? Math.min(100, t.good / g.f * 100) : 0}%;background:var(--good)"></i><i style="width:${g.f ? Math.min(100, t.bad / g.f * 100) : 0}%;background:var(--bad)"></i><i style="width:${g.f ? Math.max(0, Math.min(100, (t.f - t.good - t.bad) / g.f * 100)) : 0}%;background:#5d6575"></i></div>
+        <div class="ms"><span class="lg" style="--c:var(--good)">ungesättigt ${fk(Math.round(t.good), 0)} g</span><span class="lg" style="--c:var(--bad)">gesättigt ${fk(Math.round(t.bad), 0)} g</span></div></div>
+      <div class="macro"><div class="mh"><span>Ballaststoffe</span><span>${goalPct(t.fib, g.fib)}</span></div><div class="mv">${fk(Math.round(t.fib), 0)} <small>/ ${fk(g.fib, 0)} g</small></div>${bar(t.fib, g.fib, 'var(--fib)')}</div>
     </div>
-    <div class="macro mrfib"><span class="mrw">${mring(g.fib ? t.fib / g.fib : 0, { size: 34, thick: 4.5, color: 'var(--fib)', key: 'mfib' })}</span>
-      <span class="grow"><b>Ballaststoffe</b><span class="mute"> ${fk(Math.round(t.fib), 0)} / ${fk(g.fib, 0)} g</span></span><span class="mpct">${goalPct(t.fib, g.fib)}</span></div>
+
 
     ${isToday && es.length ? restCard(t, g) : ''}
     ${MEALS.map(([m, name]) => {
@@ -68,9 +70,6 @@ export function view() {
 }
 const goalPct = (v, g) => g ? Math.round(v / g * 100) + ' %' : '';
 /** Makro-Kachel mit Ring (Wert in der Mitte), optional Innenring + Legende */
-const macroRing = (label, v, goal, color, key, sub = null, legend = '') => `<div class="macro mr" style="--mc:${color}">
-  <div class="mrw">${mring(goal ? v / goal : 0, { size: 84, thick: 8, color, key, sub })}<div class="mrc"><b>${fk(Math.round(v), 0)}</b><span>/ ${fk(goal, 0)} g</span></div></div>
-  <div class="mh"><span>${label}</span><span class="mpct">${goalPct(v, goal)}</span></div>${legend ? `<div class="ms">${legend}</div>` : ''}</div>`;
 
 // ---------- Noch offen heute + Vorschläge aus eigenen Lebensmitteln ----------
 function restSuggestions(kLeft, pLeft) {
