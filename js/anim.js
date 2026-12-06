@@ -404,6 +404,9 @@ export const ANIM = {
   facepull: { view: 'side', hip: STAND, t: [3, -3], hand: [[150, 56], [112, 46]], elbow: 'minY', th: 6, th2: -6, hl: ['reardelt', 'back'],
     back: [ground, { k: 'line', a: [184, 20], b: [184, 186], w: 6 }], front: [{ k: 'rope', from: [180, 56] }],
     cue: ['Seil am Kabelzug auf Kopfhöhe, Daumen zeigen nach hinten', 'Seil Richtung Stirn ziehen, Ellbogen hoch und weit nach außen', 'Hinten kurz halten, Schulterblätter zusammen'], muscles: 'Hintere Schulter, oberer Rücken, Rotatorenmanschette' },
+  revflycable: { view: 'front', ua: [-50, 88], fa: [-58, 86], uaL: 6, faL: 6, hl: ['delt', 'traps'],
+    back: [ground, { k: 'line', a: [26, 30], b: [26, 186], w: 6 }], front: [{ k: 'cable', from: [30, 58], hands: ['WR'] }, { k: 'grip', hands: ['WR'] }],
+    cue: ['Seitlich zum Kabelzug, Rolle auf Schulterhöhe, Griff mit dem äußeren Arm vor dem Körper', 'Arm leicht gebeugt in einem Bogen nach hinten-außen bis auf Schulterhöhe führen', 'Hinten kurz halten, langsam zurück – Oberkörper bleibt ruhig'], muscles: 'Hintere Schulter, oberer Rücken' },
   revfly: { view: 'front', ua: [30, 92], fa: [34, 92], hl: ['delt', 'traps'],
     back: [ground, { k: 'poly', pts: [[84, 58], [116, 58], [116, 120], [84, 120]], c: '#1d222d' }], front: [{ k: 'grip', hands: ['WL', 'WR'] }],
     cue: ['Brust ans Polster, Griffe auf Schulterhöhe', 'Arme leicht gebeugt in einem Bogen weit nach hinten-außen führen', 'Schulterblätter zusammen, langsam zurück'], muscles: 'Hintere Schulter, oberer Rücken' },
@@ -454,7 +457,7 @@ export const ANIM = {
 };
 // Zuordnung Übungsname → Animation (auch für eigene Übungen mit ähnlichem Namen)
 const MAP = [
-  [/arnold/i, 'arnold'], [/frontheben|front raise/i, 'frontraise'], [/face pull/i, 'facepull'], [/reverse (butterfly|fly)/i, 'revfly'],
+  [/arnold/i, 'arnold'], [/frontheben|front raise/i, 'frontraise'], [/face pull/i, 'facepull'], [/reverse cable fly/i, 'revflycable'], [/reverse (butterfly|fly)/i, 'revfly'],
   [/aufrechtes rudern|upright/i, 'uprightrow'], [/french press|skull/i, 'frenchpress'], [/kickback/i, 'kickback'],
   [/(trizeps|triceps).*(kurzhantel)|überkopf.*kurzhantel/i, 'ohdb'], [/beinheben|leg raise/i, 'legraise'], [/hyperext/i, 'hyperext'],
   [/russian twist/i, 'russiantwist'], [/wadenheben stehend|standing calf/i, 'calfstand'], [/wadenheben sitzend|seated calf/i, 'calfseat'],

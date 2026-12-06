@@ -56,6 +56,7 @@ const EX = [
   ['Seitheben (Maschine)', 'Schultern', 0, 12, 20, 2.5],
   ['Frontheben', 'Schultern', 0, 10, 15, 1],
   ['Reverse Butterfly', 'Schultern', 0, 12, 20, 2.5],
+  ['Reverse Cable Flys (einarmig)', 'Schultern', 0, 12, 20, 1.25],
   ['Aufrechtes Rudern', 'Schultern', 1, 10, 15, 2.5],
   ['Langhantel-Curls', 'Bizeps', 1, 8, 12, 2.5],
   ['Kurzhantel-Curls', 'Bizeps', 0, 8, 12, 1],
@@ -99,10 +100,11 @@ const UNI_BASE = [
 ];
 const UNI_VARIANTS = [];
 for (const [b, sfx] of UNI_BASE) { const r = EX.find(x => x[0] === b); if (r) { const n = `${b} · ${sfx}`; EX.push([n, r[1], Math.min(r[2], 1), r[3], r[4], Math.min(r[5], 2.5)]); UNI_VARIANTS.push(n); } }
-export const UNI_NAMES = new Set([...UNI_VARIANTS, 'Kurzhantelrudern einarmig', 'Konzentrationscurls', 'Bulgarian Split Squats', 'Ausfallschritte', 'Step-ups']);
+export const UNI_NAMES = new Set([...UNI_VARIANTS, 'Kurzhantelrudern einarmig', 'Reverse Cable Flys (einarmig)', 'Konzentrationscurls', 'Bulgarian Split Squats', 'Ausfallschritte', 'Step-ups']);
 
 const ADDED = [
   { id: 'ex-2026-12-unilateral', names: UNI_VARIANTS },
+  { id: 'ex-2026-12-revcablefly', names: ['Reverse Cable Flys (einarmig)'] },
   { id: 'ex-2026-12-crunch-bench', names: ['Bankdrücken', 'Crunches'] },
   { id: 'ex-2026-12-library', names: [
   'Kurzhantel-Bankdrücken',
@@ -231,6 +233,7 @@ function normalize(d) {
       const [, group, warm, repMin, repMax, step, bw] = EX.find(x => x[0] === name);
       let e = d.exercises.find(x => x.name.toLowerCase() === name.toLowerCase());
       if (!e) { e = { id: uid(), name, group }; d.exercises.push(e); }
+      if (UNI_NAMES.has(name) && d.mig.includes('uni-flag-2026-12')) e.uni = true;   // neue einseitige Übung: gleich links/rechts tracken
       Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, ...(e.cfg || {}), warm, repMin, repMax, step, ...(bw && e.cfg?.kg == null ? { kg: 0 } : {}) } });
     }
     d.mig.push(m.id);

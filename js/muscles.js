@@ -21,7 +21,7 @@ const RULES = [
   [/chin-?up/i, ['lats', 'biceps'], ['traps', 'forearm']],
   [/klimmz|pull-?up/i, ['lats'], ['biceps', 'traps', 'reardelt']],
   [/face pull/i, ['reardelt'], ['traps', 'sidedelt']],
-  [/reverse (butterfly|fly)|reverse-?fly/i, ['reardelt'], ['traps']],
+  [/reverse (cable )?(butterfly|fly)|reverse-?fly/i, ['reardelt'], ['traps']],
   [/aufrechtes rudern|upright/i, ['sidedelt', 'traps'], ['biceps']],
   [/shrug/i, ['traps'], ['forearm']],
   [/rumänisch|romanian|rdl|stiff/i, ['hams', 'glutes'], ['lowerback']],
