@@ -1,6 +1,6 @@
 // Gamification: XP, Level, Serien und Erfolge – alles wird aus den echten Daten berechnet
 // (nichts kann „verloren“ gehen; Formeln gelten rückwirkend).
-import { S, sortedW, work, volume, e1rm, dayEntries, dayTotals, goalsFor, SUPPS, suppOn, exById } from './store.js';
+import { S, sortedW, work, volume, e1rm, setE1, dayEntries, dayTotals, goalsFor, SUPPS, suppOn, exById } from './store.js';
 import { coverage, MKEYS } from './muscles.js';
 import { dk, addDays, fromKey, monday } from './util.js';
 
@@ -36,7 +36,7 @@ function prList() {
   for (const w of sortedW().slice().reverse()) {
     for (const e of w.entries) {
       const ws = work(e.sets); if (!ws.length) continue;
-      const v = Math.max(...ws.map(s => e1rm(s.kg, s.reps)));
+      const v = Math.max(...ws.map(setE1));
       if (best[e.exId] !== undefined && v > best[e.exId] + 0.01) prs.push({ exId: e.exId, at: w.start, v });
       if (best[e.exId] === undefined || v > best[e.exId]) best[e.exId] = v;
     }
@@ -218,7 +218,7 @@ export function computeGame() {
   let prevStart = 0;
   for (const w of wsSorted) {
     let n = 0;
-    for (const e of w.entries) { const wk = work(e.sets); n += wk.length; if (wk.length) exUsed.add(e.exId); for (const x of wk) reps += +x.reps || 0; }
+    for (const e of w.entries) { const wk = work(e.sets); n += wk.length; if (wk.length) exUsed.add(e.exId); for (const x of wk) reps += (+x.reps || 0) + (+x.repsR || 0); }
     sets += n; xp += n * 10 + 20;
     const d = new Date(w.start), h = d.getHours(), key = dk(d); wDays.add(key);
     const mk = dk(monday(d)); perWeek[mk] = (perWeek[mk] || 0) + 1;

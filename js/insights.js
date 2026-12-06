@@ -1,5 +1,5 @@
 // Auswertungen & Hinweise: Schritte, Gewichtstrend (Diät-Check-in), Kraftverlauf, Deload, Backup
-import { S, save, sortedW, work, e1rm, exById, modeOn, workSetCount, volume } from './store.js';
+import { S, save, sortedW, work, e1rm, setE1, exById, modeOn, workSetCount, volume } from './store.js';
 import { dk, addDays, fromKey, monday } from './util.js';
 import { PUSH_URL } from './push.js';
 
@@ -63,7 +63,7 @@ export function weightCheck() {
 }
 
 // ---------------- Kraftverlauf ----------------
-const sessionBest = en => Math.max(0, ...work(en.sets).map(s => e1rm(s.kg, s.reps)));
+const sessionBest = en => Math.max(0, ...work(en.sets).map(setE1));
 /** Übungen, deren Leistung zuletzt deutlich gesunken ist (letzte 2 Einheiten vs. beste der 3 davor) */
 export function strengthDrops() {
   const since = Date.now() - 42 * 864e5, hist = {};

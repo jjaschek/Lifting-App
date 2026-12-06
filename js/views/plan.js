@@ -86,7 +86,7 @@ function exListHtml() {
       const list = S.exercises.filter(e => !e.hidden && e.group === g && (!q || e.name.toLowerCase().includes(q) || g.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       if (!list.length) return '';
       return `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${g} · ${list.length}</div><div class="card list" style="padding:2px 14px">${list.map(e =>
-        `<button class="li" data-act="exCfgList" data-id="${e.id}">${exVisual(e, 46)}<div class="t"><b>${esc(e.name)}</b><span>${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} ${/plank|seitstütz/i.test(e.name) ? 'Sek.' : 'Wdh'}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : e.cfg.kg === 0 ? ' · Körpergewicht' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
+        `<button class="li" data-act="exCfgList" data-id="${e.id}">${exVisual(e, 46)}<div class="t"><b>${esc(e.name)}</b><span>${e.uni ? '<b class="unitag">L/R</b> ' : ''}${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} ${/plank|seitstütz/i.test(e.name) ? 'Sek.' : 'Wdh'}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : e.cfg.kg === 0 ? ' · Körpergewicht' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;
     }).join('');
   return h || '<div class="card empty">Keine Übung gefunden</div>';
 }

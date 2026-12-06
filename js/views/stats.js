@@ -1,7 +1,7 @@
 // Tab „Statistik“: Training, Körper, Ernährung
 import { bodyMap, toVals, doneCoverage, coveredCount, muscleBars, MKEYS } from '../muscles.js';
 import { esc, fk, dk, fromKey, addDays, monday, shortDate, isoWeek, icon } from '../util.js';
-import { S, save, exById, exName, planById, sortedW, work, volume, workSetCount, e1rm, dayEntries, sumN, GROUPS, goalsFor, modeOn, MODES, dayTotals, SUPPS, suppOn } from '../store.js';
+import { S, save, exById, exName, planById, sortedW, work, volume, workSetCount, e1rm, setE1, setKg, setVol, setTxt, dayEntries, sumN, GROUPS, goalsFor, modeOn, MODES, dayTotals, SUPPS, suppOn } from '../store.js';
 import { A, render, chart, ask } from '../ui.js';
 import { line, bars, heat, hbars, donut } from '../charts.js';
 import { openBw } from './more.js';
@@ -43,7 +43,7 @@ function training() {
   // Übungsfortschritt
   const used = []; ws.forEach(w => w.entries.forEach(e => { if (!used.includes(e.exId)) used.push(e.exId); }));
   if (!used.includes(exSel)) exSel = used[0];
-  const pts = ws.slice().reverse().map(w => { const e = w.entries.find(x => x.exId === exSel); if (!e) return null; const s = work(e.sets); return s.length ? { x: w.start, e1: Math.max(...s.map(z => e1rm(z.kg, z.reps))), top: Math.max(...s.map(z => z.kg)), vol: s.reduce((a, z) => a + z.kg * z.reps, 0), sets: s } : null; }).filter(Boolean);
+  const pts = ws.slice().reverse().map(w => { const e = w.entries.find(x => x.exId === exSel); if (!e) return null; const s = work(e.sets); return s.length ? { x: w.start, e1: Math.max(...s.map(setE1)), top: Math.max(...s.map(setKg)), vol: s.reduce((a, z) => a + setVol(z), 0), sets: s } : null; }).filter(Boolean);
   const best = pts.length ? Math.max(...pts.map(p => p.e1)) : 0, top = pts.length ? Math.max(...pts.map(p => p.top)) : 0;
 
   return `<div class="grid4">
@@ -64,7 +64,7 @@ function training() {
       <div class="kpi"><span>Einheiten</span><b>${pts.length}</b></div></div>
     <div class="card"><h3>Geschätztes Maximalgewicht (1RM, kg)</h3>${chart('e1', w => line(pts.map(p => ({ x: p.x, y: Math.round(p.e1 * 10) / 10 })), { w, color: '#a3e635' }))}</div>
     <div class="card"><h3>Volumen pro Einheit (kg)</h3>${chart('ev', w => bars(pts.slice(-12).map(p => Math.round(p.vol)), pts.slice(-12).map(p => shortDate(new Date(p.x))), { w, color: '#60a5fa' }))}</div>
-    <div class="card"><h3>Letzte Einheiten</h3><div class="list">${pts.slice(-6).reverse().map(p => `<div class="li"><div class="t"><b style="font-weight:600">${shortDate(new Date(p.x))}</b></div><span class="small">${p.sets.map(s => fk(s.kg) + '×' + s.reps).join(' · ')}</span></div>`).join('')}</div></div>
+    <div class="card"><h3>Letzte Einheiten</h3><div class="list">${pts.slice(-6).reverse().map(p => `<div class="li"><div class="t"><b style="font-weight:600">${shortDate(new Date(p.x))}</b></div><span class="small">${p.sets.map(s => setTxt(s, fk)).join(' · ')}</span></div>`).join('')}</div></div>
     <div class="mute tiny">* geschätzt nach Epley: Gewicht × (1 + Wdh/30)</div>`;
 }
 A.statEx = d => { exSel = d.id; render(); };

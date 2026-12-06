@@ -73,14 +73,14 @@ export function setBasedMin(entries) {
   let sec = 0;
   for (const e of entries) {
     const rest = exById(e.exId)?.cfg?.rest || S.settings.rest || 90;
-    for (const s of e.sets) sec += (+s.reps || 0) * TUT + (s.w ? 45 : rest);
+    for (const s of e.sets) sec += ((+s.reps || 0) + (+s.repsR || 0)) * TUT + (s.w ? 45 : rest);
   }
   return sec / 60;
 }
 /** Krafttraining → Aufschlüsselung { kcal, min, estimated, vol, met, sets, bodyKg } */
 export function strengthDetail(entries, bodyKg, actualMin) {
   const known = !!bodyKg; bodyKg = bodyKg || DEFAULT_KG;
-  const vol = entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + (+s.kg || 0) * (+s.reps || 0), 0), 0);
+  const vol = entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + (+s.kg || 0) * (+s.reps || 0) + (+s.kgR || 0) * (+s.repsR || 0), 0), 0);
   const sets = entries.reduce((a, e) => a + e.sets.length, 0);
   const est = setBasedMin(entries);
   if (!est) return { kcal: 0, min: 0, estimated: true, vol, met: MET_LOW, sets, bodyKg, known };

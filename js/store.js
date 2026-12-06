@@ -87,7 +87,22 @@ const EX = [
   ['Bauchmaschine', 'Core', 0, 12, 20, 2.5],
 ];
 // Später ergänzte Übungen: werden bei bestehenden Daten einmalig hinzugefügt bzw. wieder eingeblendet
+// Einseitige Varianten: links und rechts getrennt tracken
+const UNI_BASE = [
+  ['Bayesian Cable Curls', 'einarmig'], ['Preacher Curls', 'einarmig'], ['Hammer Cable Curls', 'einarmig'], ['Kurzhantel-Curls', 'einarmig'],
+  ['Hammercurls (Kurzhantel)', 'einarmig'], ['Kabelcurls', 'einarmig'], ['Trizepsdrücken Überkopf (Kabel)', 'einarmig'], ['Trizepsdrücken (Seil)', 'einarmig'],
+  ['Trizeps-Kickbacks', 'einarmig'], ['Trizepsstrecken über Kopf (Kurzhantel)', 'einarmig'], ['Seitheben Kurzhantel', 'einarmig'], ['Seitheben (Kabel)', 'einarmig'],
+  ['Frontheben', 'einarmig'], ['Schulterdrücken (Kurzhantel)', 'einarmig'], ['Schulterdrücken (Maschine)', 'einarmig'], ['Kurzhantel-Bankdrücken', 'einarmig'],
+  ['Brustpresse (Maschine)', 'einarmig'], ['Cable Chest Flys', 'einarmig'], ['Breites Rudern (Maschine)', 'einarmig'], ['Kabelrudern', 'einarmig'], ['Lat Cable Pulldown', 'einarmig'],
+  ['Beinstrecker', 'einbeinig'], ['Beinbeuger', 'einbeinig'], ['Beinbeuger liegend', 'einbeinig'], ['Beinpresse schräg', 'einbeinig'], ['Calf Press', 'einbeinig'],
+  ['Wadenheben stehend', 'einbeinig'], ['Hip Thrust', 'einbeinig'], ['Rumänisches Kreuzheben', 'einbeinig'],
+];
+const UNI_VARIANTS = [];
+for (const [b, sfx] of UNI_BASE) { const r = EX.find(x => x[0] === b); if (r) { const n = `${b} · ${sfx}`; EX.push([n, r[1], Math.min(r[2], 1), r[3], r[4], Math.min(r[5], 2.5)]); UNI_VARIANTS.push(n); } }
+export const UNI_NAMES = new Set([...UNI_VARIANTS, 'Kurzhantelrudern einarmig', 'Konzentrationscurls', 'Bulgarian Split Squats', 'Ausfallschritte', 'Step-ups']);
+
 const ADDED = [
+  { id: 'ex-2026-12-unilateral', names: UNI_VARIANTS },
   { id: 'ex-2026-12-crunch-bench', names: ['Bankdrücken', 'Crunches'] },
   { id: 'ex-2026-12-library', names: [
   'Kurzhantel-Bankdrücken',
@@ -210,6 +225,7 @@ function normalize(d) {
     }
     d.mig.push(m.id);
   }
+  for (const e of d.exercises) if (UNI_NAMES.has(e.name)) e.uni = true;   // einseitig: links/rechts tracken
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
   return d;
 }
@@ -232,7 +248,14 @@ export const planById = id => S.plans.find(p => p.id === id);
 export const sortedW = () => S.workouts.slice().sort((a, b) => b.start - a.start);
 export const work = sets => sets.filter(s => !s.w);
 export const e1rm = (kg, r) => r <= 1 ? kg : kg * (1 + r / 30);
-export const volume = w => w.entries.reduce((n, e) => n + work(e.sets).reduce((m, s) => m + s.kg * s.reps, 0), 0);
+/** Einseitige Sätze: kg/reps = linke Seite, kgR/repsR = rechte Seite */
+export const isUni = s => !!s && s.repsR != null && s.repsR !== '';
+export const setE1 = s => Math.max(e1rm(s.kg, s.reps), isUni(s) ? e1rm(s.kgR, s.repsR) : 0);   // stärkere Seite
+export const setVol = s => s.kg * s.reps + (isUni(s) ? s.kgR * s.repsR : 0);                    // beide Seiten
+export const setReps = s => isUni(s) ? Math.min(s.reps, s.repsR) : s.reps;                       // schwächere Seite
+export const setKg = s => isUni(s) ? Math.max(s.kg, s.kgR) : s.kg;
+export const setTxt = (s, fk) => isUni(s) ? `L ${fk(s.kg)}×${s.reps} / R ${fk(s.kgR)}×${s.repsR}` : `${fk(s.kg)} × ${s.reps}`;
+export const volume = w => w.entries.reduce((n, e) => n + work(e.sets).reduce((m, s) => m + setVol(s), 0), 0);
 export const workSetCount = w => w.entries.reduce((n, e) => n + work(e.sets).length, 0);
 
 /** Arbeitssätze der letzten Einheit dieser Übung */
@@ -248,7 +271,7 @@ export function suggestion(exId) {
   const ex = exById(exId); if (!ex) return null;
   const c = ex.cfg, last = lastSets(exId);
   if (!last) return c.kg ? { kg: c.kg, reps: c.repMin } : null;
-  if (last.every(s => s.reps >= c.repMax)) return { kg: Math.max(...last.map(s => s.kg)) + c.step, reps: c.repMin, up: true };
+  if (last.every(s => setReps(s) >= c.repMax)) return { kg: Math.max(...last.map(setKg)) + c.step, reps: c.repMin, up: true };
   return null;
 }
 export const planFor = key => {

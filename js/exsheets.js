@@ -65,6 +65,7 @@ export function openExCfg(id) {
       <div class="cfgrow"><span>Wiederholungen min.</span>${stp('repMin', c.repMin)}</div>
       <div class="cfgrow"><span>Wiederholungen max.<small>Erreicht → Gewicht steigern</small></span>${stp('repMax', c.repMax)}</div>
       <div class="cfgrow"><span>Startgewicht<small>Wird genutzt, solange es keinen Verlauf gibt</small></span><button class="valbtn" data-act="cfgKg">${c.kg != null ? fk(c.kg) + ' kg' : '–'}</button></div>
+      <div class="cfgrow"><span>Einseitig<small>Gewicht und Wiederholungen für links und rechts getrennt tracken</small></span><button class="tgl ${e.uni ? 'on' : ''}" data-act="cfgUni" aria-label="Einseitig"><i></i></button></div>
     </div>
     <div class="sec">Steigerung pro Schritt</div>
     <div class="chips">${[1, 1.25, 2, 2.5, 5, 10].map(v => `<button class="chip ${c.step === v ? 'on' : ''}" data-act="cfgSet" data-k="step" data-v="${v}">${fk(v)} kg</button>`).join('')}</div>
@@ -74,6 +75,7 @@ export function openExCfg(id) {
   }, { onClose: () => render() });
 }
 A.cfgName = v => { const e = exById(cfgId); if (e && v.trim()) { e.name = v.trim(); save(); } };
+A.cfgUni = () => { const e = exById(cfgId); if (e.uni) delete e.uni; else e.uni = true; save(); refreshSheet(); };
 A.cfgGroup = d => { exById(cfgId).group = d.g; save(); refreshSheet(); };
 A.cfgStep = d => {
   const c = exById(cfgId).cfg, lim = { warm: [0, 5], sets: [1, 10], repMin: [1, 50], repMax: [1, 50] }[d.k];

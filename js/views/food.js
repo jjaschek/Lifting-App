@@ -212,8 +212,9 @@ function openAmount(prod, entry) {
     const chips = [...new Set([cur.serving, 50, 100, 150, 200, 250].filter(Boolean))];
     return `${sheetHead(editEntry ? 'Eintrag bearbeiten' : 'Menge', `<button class="ic" data-act="favToggle" aria-label="Favorit" style="color:${fav ? 'var(--carb)' : ''}">${icon('star', fav)}</button>`)}
       <div style="font-size:18px;font-weight:750">${esc(cur.name)}</div><div class="mute small">${esc(cur.brand || '')}${cur.code ? ' · ' + esc(cur.code) : ''}</div>
-      <button class="bigamt" data-act="gramsPad">${fk(grams, 1)} <small>g</small></button>
-      <div class="chips">${cur.serving ? `<button class="chip ${pc ? 'on' : ''}" data-act="portionAdd">${pc > 1 ? fk(pc) + ' × ' : ''}Portion · ${fk(cur.serving)} g${pc ? ' <b>+</b>' : ''}</button>` : ''}${chips.filter(v => v !== cur.serving).map(v => `<button class="chip ${!pc && v === grams ? 'on' : ''}" data-act="gramsSet" data-v="${v}">${fk(v)} g</button>`).join('')}</div>
+      <button class="bigamt amtfield" data-act="gramsPad" aria-label="Eigene Grammzahl eingeben"><span>${fk(grams, 1)} <small>g</small></span>${icon('edit')}</button>
+      <div class="mute tiny" style="text-align:center;margin:-4px 0 8px">Tippe auf die Zahl, um eine eigene Grammzahl einzugeben</div>
+      <div class="chips">${cur.serving ? `<button class="chip ${pc ? 'on' : ''}" data-act="portionAdd">${pc > 1 ? fk(pc) + ' × ' : ''}Portion · ${fk(cur.serving)} g${pc ? ' <b>+</b>' : ''}</button>` : ''}${chips.filter(v => v !== cur.serving).map(v => `<button class="chip ${!pc && v === grams ? 'on' : ''}" data-act="gramsSet" data-v="${v}">${fk(v)} g</button>`).join('')}<button class="chip ${!pc && !chips.includes(grams) ? 'on' : ''}" data-act="gramsPad">${icon('edit')} ${!pc && !chips.includes(grams) ? fk(grams, 1) + ' g' : 'Eigene Menge'}</button></div>
       ${cur.serving ? `<div class="mute tiny" style="margin-top:6px">Jeder Tipp auf „Portion“ fügt eine weitere Portion hinzu.</div>` : ''}
       <div class="nutgrid"><div><b>${fk(Math.round(n.kcal), 0)}</b><span>kcal</span></div><div><b style="color:var(--prot)">${fk(n.p, 1)}</b><span>Protein</span></div><div><b style="color:var(--carb)">${fk(n.c, 1)}</b><span>Kohlenh.</span></div><div><b style="color:var(--fat)">${fk(n.f, 1)}</b><span>Fett</span></div></div>
       <div class="card list" style="padding:2px 14px">
@@ -235,7 +236,7 @@ function openAmount(prod, entry) {
   }
 }
 A.ownFromCur = () => { const code = cur.code; closeSheet(); openOwn(code); };
-A.gramsPad = () => numpad({ title: 'Menge in Gramm', value: grams, unit: 'g', steps: [-10, 10], onOk: v => { if (v > 0) { grams = v; pc = 0; } refreshSheet(); } });
+A.gramsPad = () => numpad({ title: 'Eigene Menge in Gramm', value: '', unit: 'g', steps: [-10, 10], max: 5000, onOk: v => { if (v > 0) { grams = Math.round(v * 10) / 10; pc = 0; } refreshSheet(); } });
 A.gramsSet = d => { grams = +d.v; pc = 0; refreshSheet(); };
 A.portionAdd = () => { pc = pc + 1; grams = Math.round(pc * cur.serving * 10) / 10; refreshSheet(); };
 A.mealSet = d => { meal = d.v; refreshSheet(); };
