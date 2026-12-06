@@ -16,8 +16,11 @@ export function parseOFF(p) {
   const good = (mono != null || poly != null) ? (mono || 0) + (poly || 0) : (f != null && bad != null ? Math.max(0, f - bad) : null);
   const brand = (Array.isArray(p.brands) ? p.brands[0] || '' : String(p.brands || '').split(',')[0]).replace(/^[a-z]{2}:/, '');
   const name = (p.product_name_de || p.product_name || '').trim() || 'Unbenanntes Produkt';
+  // Ohne Barcode: eindeutiger Schlüssel aus Name + Marke (sonst überschreiben sich alle Treffer als „off:undefined“)
+  const code = p.code != null && String(p.code).trim() ? String(p.code).trim() : '';
+  const slug = (name + '|' + (brand || '').trim()).toLowerCase().replace(/\s+/g, ' ');
   return {
-    key: 'off:' + p.code, code: String(p.code || ''), name, brand: (brand || '').trim(),
+    key: code ? 'off:' + code : 'offn:' + slug, code, name, brand: (brand || '').trim(),
     n: { kcal, p: val(n, 'proteins'), c: val(n, 'carbohydrates'), sug: val(n, 'sugars'), f, good, bad, fib: val(n, 'fiber') },
     serving: +p.serving_quantity > 0 ? +p.serving_quantity : null, servingLabel: p.serving_size || '',
   };
@@ -35,7 +38,7 @@ export async function searchFoods(q) {
   q = q.trim(); if (!q) return [];
   try {
     let list = await cgi(q, true);
-    if (list.length < 3) list = list.concat((await cgi(q, false)).filter(p => !list.some(x => x.code === p.code)));
+    if (list.length < 3) list = list.concat((await cgi(q, false)).filter(p => !list.some(x => x.key === p.key)));
     return list;
   } catch (e) {
     const r = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&langs=de&page_size=30&fields=${FIELDS}`);

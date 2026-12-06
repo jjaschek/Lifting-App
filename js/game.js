@@ -1,6 +1,6 @@
 // Gamification: XP, Level, Serien und Erfolge – alles wird aus den echten Daten berechnet
 // (nichts kann „verloren“ gehen; Formeln gelten rückwirkend).
-import { S, sortedW, work, volume, e1rm, setE1, dayEntries, dayTotals, goalsFor, SUPPS, suppOn, exById } from './store.js';
+import { S, rev, sortedW, work, volume, e1rm, setE1, beatsPR, dayEntries, dayTotals, goalsFor, SUPPS, suppOn, exById } from './store.js';
 import { coverage, MKEYS } from './muscles.js';
 import { dk, addDays, fromKey, monday } from './util.js';
 
@@ -31,17 +31,21 @@ export const RANKS = [
 export const rankOf = L => RANKS.filter(r => L >= r.min).pop();
 
 /** Rekorde: Einheiten, in denen das geschätzte 1RM einer Übung alle früheren übertrifft */
+// Zwischengespeichert: Trainings werden nur angehängt, gefiltert oder ersetzt – Referenz + Länge erkennen jede Änderung
+let prCache = null, prRef = null, prLen = -1;
 function prList() {
+  if (prCache && prRef === S.workouts && prLen === S.workouts.length) return prCache;
   const best = {}, prs = [];
   for (const w of sortedW().slice().reverse()) {
     for (const e of w.entries) {
       const ws = work(e.sets); if (!ws.length) continue;
       const v = Math.max(...ws.map(setE1));
-      if (best[e.exId] !== undefined && v > best[e.exId] + 0.01) prs.push({ exId: e.exId, at: w.start, v });
+      if (beatsPR(v, best[e.exId])) prs.push({ exId: e.exId, at: w.start, v });
       if (best[e.exId] === undefined || v > best[e.exId]) best[e.exId] = v;
     }
   }
-  return { prs, best };
+  prRef = S.workouts; prLen = S.workouts.length;
+  return (prCache = { prs, best });
 }
 export const bestE1rm = exId => prList().best[exId];
 
@@ -209,8 +213,15 @@ export const ACH_COUNT = ACH.length;
 
 const BIG = { bench: /^bankdrücken$|^bench press$/i, squat: /^kniebeuge$|^squat$|^back squat$/i, dead: /^kreuzheben$|^deadlift$/i };
 
-/** Alles auf einmal berechnen */
+/** Alles auf einmal berechnen – zwischengespeichert, bis sich Daten (save) oder der Tag ändern */
+let gameCache = null, gameKey = '';
 export function computeGame() {
+  const key = rev + '|' + dk() + '|' + S.workouts.length;
+  if (gameCache && gameKey === key) return gameCache;
+  gameCache = computeGameNow(); gameKey = key;
+  return gameCache;
+}
+function computeGameNow() {
   const ws = S.workouts, { prs, best } = prList(), keys = dayKeys();
   let xp = 0, sets = 0, reps = 0;
   const exUsed = new Set(), perWeek = {}, sec = { early: 0, late: 0, weekend: 0, marathon: 0, comeback: 0, perfect: 0, newyear: 0, xmas: 0 };

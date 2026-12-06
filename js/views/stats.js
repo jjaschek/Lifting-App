@@ -64,7 +64,7 @@ function training() {
       <div class="kpi"><span>Einheiten</span><b>${pts.length}</b></div></div>
     <div class="card"><h3>Geschätztes Maximalgewicht (1RM, kg)</h3>${chart('e1', w => line(pts.map(p => ({ x: p.x, y: Math.round(p.e1 * 10) / 10 })), { w, color: '#a3e635' }))}</div>
     <div class="card"><h3>Volumen pro Einheit (kg)</h3>${chart('ev', w => bars(pts.slice(-12).map(p => Math.round(p.vol)), pts.slice(-12).map(p => shortDate(new Date(p.x))), { w, color: '#60a5fa' }))}</div>
-    <div class="card"><h3>Letzte Einheiten</h3><div class="list">${pts.slice(-6).reverse().map(p => `<div class="li"><div class="t"><b style="font-weight:600">${shortDate(new Date(p.x))}</b></div><span class="small">${p.sets.map(s => setTxt(s, fk)).join(' · ')}</span></div>`).join('')}</div></div>
+    <div class="card"><h3>Letzte Einheiten</h3><div class="list sess">${pts.slice(-6).reverse().map(p => `<div class="li"><div class="t"><b style="font-weight:600">${shortDate(new Date(p.x))}</b></div><span class="small">${p.sets.map(s => setTxt(s, fk)).join(' · ')}</span></div>`).join('')}</div></div>
     <div class="mute tiny">* geschätzt nach Epley: Gewicht × (1 + Wdh/30)</div>`;
 }
 A.statEx = d => { exSel = d.id; render(); };

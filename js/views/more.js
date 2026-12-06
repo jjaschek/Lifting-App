@@ -1,6 +1,6 @@
 // Tab „Mehr“: Körpergewicht, Ziele, Einstellungen, Datensicherung
 import { fk, dk, icon, mmss, fromKey } from '../util.js';
-import { S, save, replaceAll, MODES, modeOn, setModeFrom } from '../store.js';
+import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageUsed, STORAGE_QUOTA, MODES, modeOn, setModeFrom, NK } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
@@ -8,7 +8,7 @@ import { stepKey } from '../insights.js';
 import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush } from '../push.js';
 
-export const VERSION = '2.28';
+export const VERSION = '2.29';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -71,8 +71,10 @@ export function view() {
     <div class="sec">Datensicherung</div>
     <div class="card"><div class="mute small mb">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, z. B. in iCloud Drive: Backup exportieren → „In Dateien sichern“ → iCloud Drive.
       <br><b style="color:var(--text)">Letztes Backup: ${S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString('de-DE') : 'noch nie'}</b>${S.settings.lastBackup ? '' : ''}. Lift erinnert dich im Training-Tab, wenn es älter als 7 Tage ist.</div>
+      ${storeMeter()}
       <button class="btn" data-act="export">Backup exportieren</button>
-      <label class="btn" style="margin:0">Backup importieren<input type="file" id="importIn" accept="application/json,.json" hidden></label></div>
+      <label class="btn" style="margin:0">Backup importieren<input type="file" id="importIn" accept="application/json,.json" hidden></label>
+      ${hasBackup() ? `<div class="mute tiny mt">Der Stand vor dem letzten Import ist noch gesichert.</div><div class="grid2"><button class="btn sm" data-act="importUndo">Import rückgängig</button><button class="btn sm" data-act="importBakDrop">Sicherung löschen</button></div>` : ''}</div>
 
     <div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL) · Barcode: ZXing (Apache 2.0)</div>`;
 }
@@ -124,10 +126,80 @@ A.export = async () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 };
-export async function importFile(f) {
-  try {
-    const data = JSON.parse(await f.text());
-    if (!Array.isArray(data.exercises) || !Array.isArray(data.workouts)) throw new Error('format');
-    if (await ask(`Aktuelle Daten durch das Backup ersetzen? (${data.workouts.length} Trainings)`, 'Ersetzen', true)) { replaceAll(data); render(); toast('Backup importiert'); }
-  } catch (e) { toast('Datei ist kein gültiges Lift-Backup'); }
+/** Speicherbedarf dezent anzeigen, ab 70 % in Warnfarbe */
+function storeMeter() {
+  const used = storageUsed(), frac = used / STORAGE_QUOTA, mb = v => (v / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `<div class="storemeter mute tiny ${frac >= .7 ? 'warn' : ''}" id="storeMeter">Belegt: ${used < 5e4 ? 'unter 0,1' : mb(used)} MB von ca. ${mb(STORAGE_QUOTA)} MB${frac >= .7 ? ' – bitte bald ein Backup exportieren' : ''}
+    <div class="bar"><i style="width:${Math.min(100, frac * 100).toFixed(1)}%;background:var(--acc)"></i></div></div>`;
 }
+
+// ---------- Import: Struktur prüfen, kaputte Einträge verwerfen ----------
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const fin = v => v !== '' && v != null && Number.isFinite(+v);
+const okId = v => (typeof v === 'string' && v) || (typeof v === 'number' && Number.isFinite(v));
+/** Gibt bereinigte Daten und die Zahl verworfener Einträge zurück */
+export function sanitizeImport(data) {
+  let bad = 0;
+  const keep = (arr, fn) => Array.isArray(arr) ? arr.filter(x => { const ok = fn(x); if (!ok) bad++; return ok; }) : arr;
+  const cleanN = n => { const o = {}; for (const k of NK) if (fin(n[k])) o[k] = +n[k]; return o; };
+  data.exercises = keep(data.exercises, e => isObj(e) && okId(e.id) && typeof e.name === 'string' && e.name.trim());
+  data.workouts = keep(data.workouts, w => {
+    if (!isObj(w) || !fin(w.start) || !Array.isArray(w.entries)) return false;
+    w.start = +w.start; if (!fin(w.end)) w.end = w.start; else w.end = +w.end;
+    w.entries = keep(w.entries, en => {
+      if (!isObj(en) || !okId(en.exId) || !Array.isArray(en.sets)) return false;
+      en.sets = keep(en.sets, st => {
+        if (!isObj(st) || !fin(st.kg) || !fin(st.reps)) return false;
+        st.kg = +st.kg; st.reps = +st.reps;
+        if (st.repsR != null && st.repsR !== '') { if (fin(st.kgR) && fin(st.repsR)) { st.kgR = +st.kgR; st.repsR = +st.repsR; } else { delete st.kgR; delete st.repsR; } }
+        return true;
+      });
+      return en.sets.length > 0;
+    });
+    return true;
+  });
+  if (Array.isArray(data.plans)) data.plans = keep(data.plans, p => isObj(p) && okId(p.id) && Array.isArray(p.ex) && (p.ex = p.ex.filter(okId), p.name = String(p.name ?? 'Plan'), true));
+  else if (data.plans != null) { bad++; delete data.plans; }
+  const food = data.food;
+  if (food != null && !isObj(food)) { bad++; delete data.food; }
+  else if (food) {
+    if (isObj(food.log)) for (const k of Object.keys(food.log)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(food.log[k])) { bad++; delete food.log[k]; continue; }
+      food.log[k] = keep(food.log[k], e => {
+        if (!isObj(e) || !isObj(e.n)) return false;
+        e.n = cleanN(e.n); if (!okId(e.id)) e.id = 'i' + Math.random().toString(36).slice(2, 10);
+        e.name = String(e.name ?? 'Eintrag'); e.g = fin(e.g) && +e.g > 0 ? +e.g : 100; if (!['b', 'l', 'd', 's'].includes(e.meal)) e.meal = 's';
+        return true;
+      });
+    } else if (food.log != null) { bad++; food.log = {}; }
+    if (isObj(food.foods)) for (const k of Object.keys(food.foods)) { const f = food.foods[k]; if (!isObj(f) || !isObj(f.n)) { bad++; delete food.foods[k]; } else { f.key = k; f.name = String(f.name ?? 'Lebensmittel'); } }
+    else if (food.foods != null) { bad++; food.foods = {}; }
+    for (const k of ['recent', 'fav']) if (food[k] != null && !Array.isArray(food[k])) { bad++; food[k] = []; } else if (food[k]) food[k] = food[k].filter(x => typeof x === 'string');
+  }
+  if (data.goals != null && !isObj(data.goals)) { bad++; delete data.goals; }
+  else if (data.goals) for (const k of Object.keys(data.goals)) if (!fin(data.goals[k])) { bad++; delete data.goals[k]; } else data.goals[k] = +data.goals[k];
+  data.bw = keep(data.bw, b => isObj(b) && typeof b.d === 'string' && fin(b.kg) && (b.kg = +b.kg, true));
+  data.cardio = keep(data.cardio, c => isObj(c) && fin(c.start));
+  data.templates = keep(data.templates, t => isObj(t) && Array.isArray(t.items) && (t.items = t.items.filter(it => isObj(it) && isObj(it.n) && (it.n = cleanN(it.n), true)), t.name = String(t.name ?? 'Vorlage'), true));
+  if (data.active != null && (!isObj(data.active) || !Array.isArray(data.active.entries))) { bad++; data.active = null; }
+  return { data, bad };
+}
+export async function importFile(f) {
+  let data;
+  try {
+    data = JSON.parse(await f.text());
+    if (!isObj(data) || !Array.isArray(data.exercises) || !Array.isArray(data.workouts)) throw new Error('format');
+  } catch (e) { toast('Datei ist kein gültiges Lift-Backup'); return; }
+  let bad = 0;
+  try { ({ data, bad } = sanitizeImport(data)); } catch (e) { toast('Datei ist kein gültiges Lift-Backup'); return; }
+  if (!(await ask(`Aktuelle Daten durch das Backup ersetzen? (${data.workouts.length} Trainings)${bad ? ` · ${bad} beschädigte Einträge werden übersprungen` : ''}`, 'Ersetzen', true))) return;
+  if (!replaceAll(data)) { toast('Import abgebrochen – nicht genug Speicher für die Sicherung des alten Stands'); return; }
+  render();
+  toast('Backup importiert' + (bad ? ` (${bad} beschädigte Einträge übersprungen)` : ''), { label: 'Rückgängig', act: 'importUndo' });
+}
+A.importUndo = async () => {
+  if (!hasBackup()) { toast('Keine Sicherung vorhanden'); return; }
+  if (!(await ask('Import rückgängig machen und den vorherigen Stand wiederherstellen?', 'Wiederherstellen'))) return;
+  if (restoreBackup()) { render(); toast('Vorheriger Stand wiederhergestellt'); } else toast('Wiederherstellen fehlgeschlagen');
+};
+A.importBakDrop = async () => { if (await ask('Sicherung vor dem Import löschen? Danach ist kein Rückgängig mehr möglich.', 'Löschen', true)) { dropBackup(); render(); } };

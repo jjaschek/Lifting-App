@@ -9,12 +9,19 @@ import { burnedOn } from '../energy.js';
 import { syncSupps } from '../push.js';
 
 export const MEALS = [['b', 'Frühstück'], ['l', 'Mittagessen'], ['d', 'Abendessen'], ['s', 'Snacks']];
-let day = dk();
+// Angezeigter Tag. Nicht aktiv gewählt → folgt immer „heute“ (sonst landet morgens alles auf „Gestern“).
+let day = dk(), dayPicked = false, hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 3 * 3600e3) dayPicked = false;   // nach > 3 h verborgen wieder bei heute starten
+  hiddenAt = 0;
+});
 export const title = () => 'Ernährung';
 
 const bar = (v, goal, color) => `<div class="bar"><i style="width:${Math.min(100, goal ? v / goal * 100 : 0).toFixed(1)}%;background:${color}"></i></div>`;
 
 export function view() {
+  if (!dayPicked || day > dk()) { day = dk(); dayPicked = false; }
   const es = dayEntries(day), t = dayTotals(day), g = goalsFor(day), isToday = day === dk(), mode = modeOn(day);
   const left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0, burn = burnedOn(day);
   const kP = t.p * 4, kC = t.c * 4, kF = t.f * 9, kT = kP + kC + kF;
@@ -134,7 +141,7 @@ A.suppToggle = d => {
   if (!Object.keys(m).length) delete S.food.supp[day];
   save(); render(); syncSupps();
 };
-A.fday = d => { const nd = addDays(fromKey(day), +d.v); if (dk(nd) <= dk()) { day = dk(nd); render(); } };
+A.fday = d => { const nd = addDays(fromKey(day), +d.v); if (dk(nd) <= dk()) { day = dk(nd); dayPicked = day !== dk(); render(); } };
 A.copyDay = () => {
   const prev = dayEntries(dk(addDays(fromKey(day), -1)));
   if (!prev.length) { toast('Am Vortag ist nichts eingetragen'); return; }
@@ -201,6 +208,7 @@ A.foodPick = d => openAmount(found[d.key] || S.food.foods[d.key]);
 let cur = null, grams = 100, editEntry = null, pc = 0;   // pc = Anzahl Portionen über den Portion-Button (0 = freie Grammzahl)
 function openAmount(prod, entry) {
   if (!prod) return;
+  if (!prod.code && prod.n && prod.n.kcal == null) prod.loadFailed = true;   // ohne Barcode lässt sich nichts nachladen
   cur = prod; editEntry = entry || null;
   grams = entry ? entry.g : (prod.serving || 100);
   pc = entry ? (entry.portions || 0) : (prod.serving ? 1 : 0);
@@ -236,7 +244,7 @@ function openAmount(prod, entry) {
   }
 }
 A.ownFromCur = () => { const code = cur.code; closeSheet(); openOwn(code); };
-A.gramsPad = () => numpad({ title: 'Eigene Menge in Gramm', value: '', unit: 'g', steps: [-10, 10], max: 5000, onOk: v => { if (v > 0) { grams = Math.round(v * 10) / 10; pc = 0; } refreshSheet(); } });
+A.gramsPad = () => numpad({ title: 'Eigene Menge in Gramm', value: '', unit: 'g', steps: [-10, 10], max: 5, onOk: v => { if (v != null && v > 0 && v <= 5000) { grams = Math.round(v * 10) / 10; pc = 0; } else if (v != null) toast('Bitte eine Menge zwischen 0 und 5000 g eingeben'); refreshSheet(); } });
 A.gramsSet = d => { grams = +d.v; pc = 0; refreshSheet(); };
 A.portionAdd = () => { pc = pc + 1; grams = Math.round(pc * cur.serving * 10) / 10; refreshSheet(); };
 A.mealSet = d => { meal = d.v; refreshSheet(); };
@@ -249,7 +257,7 @@ A.amountSave = () => {
   const k = cur.key; S.food.foods[k] = cur;
   S.food.recent = [k, ...S.food.recent.filter(x => x !== k)].slice(0, 40);
   const n = scaleN(cur.n, grams);
-  if (editEntry) { Object.assign(editEntry, { g: grams, meal, n }); if (pc) editEntry.portions = pc; else delete editEntry.portions; }
+  if (editEntry) { Object.assign(editEntry, { key: k, g: grams, meal, n }); if (pc) editEntry.portions = pc; else delete editEntry.portions; }
   else (S.food.log[day] = S.food.log[day] || []).push({ id: uid(), meal, key: k, name: cur.name, brand: cur.brand, g: grams, n, ...(pc ? { portions: pc } : {}) });
   save(); closeAllSheets(); render();
   toast(editEntry ? 'Gespeichert' : `${cur.name} hinzugefügt`);
@@ -277,7 +285,7 @@ export function openOwn(code = '', name = '', web = null) {
         <div class="mute tiny" style="font-weight:700">QUELLE</div>
         <div style="font-weight:700;margin:2px 0">${esc(c.host)}</div>
         <div class="mute small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.title)}</div>
-        <a class="pill mt" style="text-decoration:none" href="${esc(c.url)}" target="_blank" rel="noopener">Quelle öffnen ↗</a>
+        ${/^https?:\/\//i.test(c.url || '') ? `<a class="pill mt" style="text-decoration:none" href="${esc(c.url)}" target="_blank" rel="noopener">Quelle öffnen ↗</a>` : ''}
         ${w.cands.length > 1 ? `<div class="mute tiny mt" style="font-weight:700">ANDERE QUELLEN</div><div class="chips mt" style="margin-top:6px">${w.cands.map((x, i) => `<button class="chip ${i === w.i ? 'on' : ''}" data-act="webCand" data-i="${i}">${esc(x.host)} · ${fk(x.n.kcal, 0)} kcal</button>`).join('')}</div>` : ''}
       </div>
       <div class="mute small mb">Die Werte wurden automatisch von der Seite gelesen. Prüfe sie und korrigiere sie bei Bedarf durch Antippen.</div>` : ''}
@@ -371,8 +379,15 @@ async function lookup(code) {
       <div class="mute small mb">${p ? `„${esc(p.name)}“ ist bei Open Food Facts ohne Nährwerte eingetragen.` : `Der Barcode ${esc(code)} ist bei Open Food Facts nicht bekannt.`} Lift kann im Internet danach suchen – beim nächsten Scan wird das Produkt dann sofort erkannt.</div>
       <button class="btn primary" data-act="webSearch" data-term="${esc(term)}" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('search')} Im Internet suchen</button>
       <div class="grid2"><button class="btn sm" data-act="ownFromScan" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('plus')} Selbst anlegen</button><a class="btn sm" href="${webUrl(term)}" target="_blank" rel="noopener" style="text-decoration:none">In Google öffnen</a></div>`);
-  } catch (e) { toast('Datenbank nicht erreichbar – bitte später erneut versuchen'); }
+  } catch (e) {
+    // Ohne Netz bzw. Datenbank nicht erreichbar: trotzdem selbst anlegen können (Barcode vorausgefüllt)
+    openSheet(() => `${sheetHead('Datenbank nicht erreichbar')}
+      <div class="mute small mb">${navigator.onLine === false ? 'Keine Internetverbindung.' : 'Open Food Facts antwortet gerade nicht.'} Du kannst das Produkt mit dem Barcode ${esc(code)} selbst anlegen oder es später erneut versuchen.</div>
+      <button class="btn primary" data-act="ownFromScan" data-code="${esc(code)}" data-name="">${icon('plus')} Selbst anlegen</button>
+      <button class="btn" data-act="lookupRetry" data-code="${esc(code)}">Erneut versuchen</button>`);
+  }
 }
+A.lookupRetry = d => { closeSheet(); lookup(d.code); };
 A.ownFromScan = d => { closeSheet(); openOwn(d.code, d.name); };
 A.scanManual = () => { stopScan(); closeSheet(); numpad({ title: 'Barcode-Nummer (EAN)', value: '', dec: false, max: 14, raw: true, onOk: v => { if (v && v.length >= 6) lookup(v); } }); };
 

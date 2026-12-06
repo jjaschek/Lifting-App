@@ -1,6 +1,6 @@
 // Tab „Plan“: Wochenkalender, Trainingspläne, Übungen
 import { esc, fk, uid, dk, addDays, monday, WD, WDL, isoWeek, icon, fromKey, wdIdx, longDate } from '../util.js';
-import { S, save, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS } from '../store.js';
+import { S, save, safeColor, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
 import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
 import { cardioOn } from './cardio.js';
@@ -13,7 +13,7 @@ export function view() {
   const mon = addDays(monday(new Date()), off * 7), today = dk();
   const days = WD.map((w, i) => {
     const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, ov = S.overrides[k] !== undefined;
-    return `<button class="day ${p ? 'has' : ''} ${k === today ? 'today' : ''} ${k < today && !did ? 'past' : ''}" style="--pc:${p?.color || '#5d6575'}" data-act="dayPick" data-k="${k}">
+    return `<button class="day ${p ? 'has' : ''} ${k === today ? 'today' : ''} ${k < today && !did ? 'past' : ''}" style="--pc:${safeColor(p?.color)}" data-act="dayPick" data-k="${k}">
       <span class="dn">${w}</span><span class="dd">${d.getDate()}</span><span class="dp">${p ? esc(p.name) : 'Ruhe'}</span>
       ${did ? `<span class="ok">${icon('check')}</span>` : ''}${cardioOn(k).length ? '<span class="cd" title="Cardio"></span>' : ''}${ov ? '<span class="ov"></span>' : ''}</button>`;
   }).join('');
@@ -28,7 +28,7 @@ export function view() {
     <div class="mute tiny" style="padding:6px 4px 0">Tippe auf einen Tag, um ein Training einzuplanen. Grauer Punkt unten = einmalige Änderung, pinker Punkt = Cardio erledigt.</div>
 
     <div class="sec">Trainingspläne <button data-act="planNew">${'+ Neuer Plan'}</button></div>
-    ${S.plans.map(p => `<div class="card plan" style="--pc:${p.color}"><div class="pbar"></div><div class="grow">
+    ${S.plans.map(p => `<div class="card plan" style="--pc:${safeColor(p.color)}"><div class="pbar"></div><div class="grow">
         <div class="row between"><div><b style="font-size:17px">${esc(p.name)}</b><div class="mute small">${p.ex.length} Übungen · ${WD.filter((_, i) => S.week[i] === p.id).join(', ') || 'keinem Wochentag zugeordnet'}</div></div>
         <button class="ic" data-act="planEdit" data-id="${p.id}" aria-label="Bearbeiten">${icon('edit')}</button></div>
         <div class="exchips">${p.ex.map(id => `<span>${esc(exName(id))}</span>`).join('')}</div>
@@ -70,7 +70,7 @@ A.gapAdd = d => {
   gapEx = d.id;
   openSheet(() => `${sheetHead('Zu welchem Plan?')}
     <div class="mute small mb">${esc(exName(gapEx))} hinzufügen zu:</div>
-    <div class="card list" style="padding:4px 14px">${S.plans.map(p => `<button class="li" data-act="gapPick" data-id="${p.id}"><span class="dot" style="--pc:${p.color}"></span><div class="t"><b>${esc(p.name)}</b><span>${p.ex.length} Übungen · ${WD.filter((_, i) => S.week[i] === p.id).join(', ') || 'keinem Tag zugeordnet'}</span></div>${icon('plus')}</button>`).join('')}</div>`);
+    <div class="card list" style="padding:4px 14px">${S.plans.map(p => `<button class="li" data-act="gapPick" data-id="${p.id}"><span class="dot" style="--pc:${safeColor(p.color)}"></span><div class="t"><b>${esc(p.name)}</b><span>${p.ex.length} Übungen · ${WD.filter((_, i) => S.week[i] === p.id).join(', ') || 'keinem Tag zugeordnet'}</span></div>${icon('plus')}</button>`).join('')}</div>`);
 };
 A.gapPick = d => { const p = planById(d.id); if (p && !p.ex.includes(gapEx)) p.ex.push(gapEx); save(); closeSheet(); render(); toast(`${exName(gapEx)} zu ${p.name} hinzugefügt`); };
 function planCovHtml(p) {
@@ -104,7 +104,7 @@ A.dayPick = d => {
     const opt = (id, name, color, on) => `<button class="li" data-act="dayAssign" data-id="${id}"><span class="dot" style="--pc:${color}"></span><div class="t"><b>${esc(name)}</b></div>${on ? `<span class="v" style="color:var(--acc)">${icon('check')}</span>` : ''}</button>`;
     return `${sheetHead(longDate(date))}
       <div class="seg"><button class="${scope === 'week' ? 'on' : ''}" data-act="dayScope" data-v="week">Jeden ${WDL[wd]}</button><button class="${scope === 'once' ? 'on' : ''}" data-act="dayScope" data-v="once">Nur an diesem Tag</button></div>
-      <div class="card list" style="padding:2px 14px">${S.plans.map(p => opt(p.id, p.name, p.color, cur?.id === p.id)).join('')}${opt('rest', 'Ruhetag', '#5d6575', !cur)}</div>
+      <div class="card list" style="padding:2px 14px">${S.plans.map(p => opt(p.id, p.name, safeColor(p.color), cur?.id === p.id)).join('')}${opt('rest', 'Ruhetag', '#5d6575', !cur)}</div>
       ${ov ? '<button class="btn ghost" data-act="dayReset">Einmalige Änderung entfernen</button>' : ''}`;
   });
 };
@@ -137,7 +137,7 @@ A.planEdit = d => {
   }, { onClose: () => render() });
 };
 A.planName = v => { const p = planById(editId); if (p && v.trim()) { p.name = v.trim(); save(); } };
-A.planColor = d => { planById(editId).color = d.c; save(); refreshSheet(); };
+A.planColor = d => { if (!COLORS.includes(d.c)) return; planById(editId).color = d.c; save(); refreshSheet(); };
 A.planMove = d => { const ex = planById(editId).ex, i = +d.i, j = i + +d.v; if (j < 0 || j >= ex.length) return; [ex[i], ex[j]] = [ex[j], ex[i]]; save(); refreshSheet(); };
 A.planRm = d => { planById(editId).ex.splice(+d.i, 1); save(); refreshSheet(); };
 A.planAddEx = () => openExPicker(id => { const p = planById(editId); if (!p.ex.includes(id)) p.ex.push(id); save(); refreshSheet(); });

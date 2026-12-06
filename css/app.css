@@ -455,3 +455,129 @@ details summary::-webkit-details-marker{display:none}
 .amtfield{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:1.5px dashed rgba(163,230,53,.45)!important;border-radius:16px;background:rgba(163,230,53,.06)!important;cursor:pointer}
 .amtfield svg{width:20px;height:20px;color:var(--acc);flex:none}
 .chip svg{width:14px;height:14px;vertical-align:-2px}
+
+/* ==== Design-Feinschliff: Tiefe, Glas, Bewegung, Diagramme (alle Farben über Variablen) ==== */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.45,.55,1);--glass:rgba(22,26,35,.72);--edge:rgba(255,255,255,.06);
+  --shadow:inset 0 1px 0 rgba(255,255,255,.035),0 10px 24px -16px rgba(0,0,0,.7)}
+[data-theme=light]{--glass:rgba(255,255,255,.8);--edge:rgba(255,255,255,.9);--shadow:0 1px 2px rgba(15,23,42,.05),0 10px 24px -16px rgba(15,23,42,.22)}
+.card,.kpi,.macro,.strip button,.day,.supp,.ach,.tiercount div{box-shadow:var(--shadow)}
+.kpi b,.macro .mv,.stepnum{font-variant-numeric:tabular-nums}
+/* Druck-Feedback */
+.btn,.chip,.ic,.strip button,.day,.supp,.seg button,.catchips button,.addbtn,.chk,.np-k button,.np-steps button,.valbtn,.reviewbtn,.gamecard,.pcov,.mgrid button,.sw,.stp button,.plainbtn,.morehints{transition:transform .2s var(--ease),background-color .2s,color .2s,border-color .2s,box-shadow .2s}
+.btn:active,.chip:active,.ic:active,.strip button:active,.supp:active,.seg button:active,.catchips button:active,.addbtn:active,.chk:active,.np-k button:active,.np-steps button:active,.valbtn:active,.sw:active,.stp button:active,.plainbtn:active,.mgrid button:active{transform:scale(.95);transition-duration:.08s}
+.reviewbtn:active,.gamecard:active,.pcov:active,.day:active,.morehints:active{transform:scale(.98);transition-duration:.08s}
+.list .li{transition:background-color .15s}
+button.li:active{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.btn.primary{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 20px -10px color-mix(in srgb,var(--acc) 70%,transparent)}
+.seg button.on{box-shadow:inset 0 1px 0 var(--edge),0 2px 8px -2px rgba(0,0,0,.35)}
+[data-theme=light] .seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(15,23,42,.14)}
+/* Navigation: Glas-Leiste mit leuchtendem aktivem Tab */
+nav{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);border-color:var(--line);box-shadow:inset 0 1px 0 var(--edge),0 16px 36px -10px rgba(0,0,0,.65)}
+[data-theme=light] nav{background:var(--glass);box-shadow:inset 0 1px 0 #fff,0 10px 30px -8px rgba(15,23,42,.2)}
+nav button{position:relative;isolation:isolate;transition:color .25s}
+nav button.on,[data-theme=light] nav button.on{background:none}
+nav button::before{content:"";position:absolute;inset:0 3px;border-radius:18px;z-index:-1;background:radial-gradient(90% 110% at 50% 0%,color-mix(in srgb,var(--acc) 20%,transparent),transparent 72%),color-mix(in srgb,var(--text) 6%,transparent);opacity:0;transform:scale(.7);transition:opacity .25s,transform .45s var(--spring)}
+nav button::after{content:"";position:absolute;top:-6px;left:50%;width:22px;height:3px;margin-left:-11px;border-radius:0 0 3px 3px;background:var(--acc);box-shadow:0 0 12px var(--acc);opacity:0;transform:scaleX(.2);transition:opacity .25s,transform .45s var(--spring)}
+nav button.on::before,nav button.on::after{opacity:1;transform:none}
+nav button svg{transition:transform .45s var(--spring)}
+nav button.on svg{transform:translateY(-1px) scale(1.08)}
+nav button:active svg{transform:scale(.88);transition-duration:.08s}
+/* Sheets: weicher Auftritt, Lichtkante */
+#modal{transition:background .3s}
+#modal.open{background:rgba(3,5,8,.62)}
+[data-theme=light] #modal.open{background:rgba(15,23,42,.38)}
+.sheet{transform:translateY(48px);opacity:.6;transition:transform .42s var(--ease),opacity .25s;box-shadow:inset 0 1px 0 var(--edge),0 -24px 60px -20px rgba(0,0,0,.6)}
+#modal.open .sheet{opacity:1}
+.grab{width:38px;background:color-mix(in srgb,var(--text) 18%,transparent)}
+/* Toast: Glas-Pille mit Akzentpunkt, federnder Auftritt */
+#toast,[data-theme=light] #toast{display:flex;align-items:center;gap:10px;background:var(--glass);color:var(--text);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);border:1px solid var(--line);border-radius:999px;padding:11px 18px 11px 14px;opacity:0;transition:transform .5s var(--spring),opacity .25s;box-shadow:inset 0 1px 0 var(--edge),0 14px 34px -10px rgba(0,0,0,.55)}
+#toast::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 20%,transparent)}
+#toast.show{opacity:1}
+[data-theme=light] #toast{box-shadow:inset 0 1px 0 #fff,0 12px 30px -10px rgba(15,23,42,.3)}
+/* Start-Karte: feine Ringe als Lichtakzent */
+.hero{box-shadow:var(--shadow)}
+.hero>*{position:relative;z-index:1}
+.hero::after{content:"";position:absolute;right:-70px;top:-70px;width:240px;height:240px;border-radius:50%;pointer-events:none;background:repeating-radial-gradient(circle,transparent 0 23px,color-mix(in srgb,var(--pc) 22%,transparent) 23px 24px);-webkit-mask:radial-gradient(circle,#000 25%,transparent 70%);mask:radial-gradient(circle,#000 25%,transparent 70%)}
+.hero .btn.primary{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 20px -10px var(--pc)}
+.strip button.today{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 16%,transparent),var(--shadow)}
+.strip .mark.done{box-shadow:0 0 10px -2px var(--pc)}
+.day.today{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 16%,transparent),var(--shadow)}
+/* Fortschrittsbalken: Verlauf + Wachsen */
+.bar i{background-image:linear-gradient(180deg,rgba(255,255,255,.22),transparent 70%)}
+.hbar .bar i{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 55%,transparent),var(--c));transform-origin:left;animation:mbGrow .8s var(--ease) both;animation-delay:calc(var(--i) * 50ms)}
+/* Lade-Zustand: Skelett-Zeilen statt Kreisel */
+.spin{width:auto;height:auto;border:0;border-radius:0;margin:4px 0 12px;display:flex;flex-direction:column;gap:8px;animation:none}
+.spin::before,.spin::after{content:"";height:58px;border-radius:14px;animation:skel 1.1s ease-in-out infinite alternate;
+  background:linear-gradient(var(--card3),var(--card3)) 14px 14px/30px 30px no-repeat,linear-gradient(var(--card3),var(--card3)) 58px 17px/48% 10px no-repeat,linear-gradient(var(--card3),var(--card3)) 58px 33px/30% 8px no-repeat,var(--card2)}
+.spin::after{animation-delay:.25s}
+@keyframes skel{from{opacity:.45}to{opacity:1}}
+/* Leer-Zustände mit kleiner Illustration */
+.empty:not(.small){position:relative;padding-top:92px}
+.empty:not(.small)::before{content:"";position:absolute;left:50%;top:22px;width:58px;height:58px;margin-left:-29px;border-radius:18px;background:radial-gradient(80% 80% at 30% 20%,color-mix(in srgb,var(--acc) 18%,transparent),transparent 70%),var(--card2);box-shadow:inset 0 1px 0 var(--edge)}
+.empty:not(.small)::after{content:"";position:absolute;left:50%;top:37px;width:28px;height:28px;margin-left:-14px;background:var(--mute);
+  -webkit-mask:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='13' height='15' rx='3'/%3E%3Cpath d='M7 10h6M7 14h4M19.5 2.5v4M17.5 4.5h4'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='13' height='15' rx='3'/%3E%3Cpath d='M7 10h6M7 14h4M19.5 2.5v4M17.5 4.5h4'/%3E%3C/svg%3E") center/contain no-repeat}
+/* Übungsbilder: kleine Kacheln heller, damit die Figur lesbar bleibt */
+.exvis{flex:none;display:grid;place-items:center;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,#141923,#090b10)}
+.exvis.sm{background:radial-gradient(110% 95% at 50% 25%,#2c3445,#161a23 78%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-theme=light] .exvis.sm{background:radial-gradient(110% 95% at 50% 25%,#f6f8fb,#d6dce6 82%);box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)}
+/* Diagramme */
+.ch{overflow:visible}
+.ch-grid{stroke:var(--line);stroke-width:1}
+.ch-axis{fill:var(--dim);font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.ch-axison{fill:var(--mute);font-weight:700}
+.ch-goal{stroke:var(--mute);stroke-opacity:.6;stroke-dasharray:4 4;stroke-width:1.2}
+.ch-goaltxt{fill:var(--mute)}
+.ch-pill{fill:var(--bg2);stroke-width:1.3}
+.ch-pilltxt{fill:var(--text);font-size:11.5px;font-weight:750;font-variant-numeric:tabular-nums}
+.ch-dot{fill:var(--card)}
+.ch-now{stroke:var(--card);stroke-width:2}
+.ch-halo{opacity:.2;transform-box:fill-box;transform-origin:center}
+.ch-zero{fill:var(--card3)}
+.ch-track{stroke:var(--card3)}
+.ch-tick{stroke:var(--mute);stroke-opacity:.28}
+.ch-cell0{fill:var(--card2)}
+.ch-todayring{stroke:var(--text);stroke-width:1.5}
+.ch-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--mute);font-size:13px;text-align:center;padding:0 20px}
+.ch-emptyline{stroke:var(--dim)}.ch-emptydot{fill:var(--acc);opacity:.85}
+.ch-anim .ch-line{stroke-dasharray:1 1;stroke-dashoffset:1;animation:chDraw 1s var(--ease) .05s forwards}
+.ch-anim .ch-area{animation:chFade .6s ease .35s both}
+.ch-anim .ch-pop{transform-box:fill-box;transform-origin:center;animation:chPop .45s var(--spring) .8s both}
+.ch-anim .ch-halo{animation:chHalo 2.2s ease-out 1.3s 3}
+.ch-anim .ch-bar{transform-box:fill-box;transform-origin:50% 100%;animation:chGrow .65s var(--ease) both;animation-delay:calc(var(--i) * 28ms)}
+.ch-anim .ch-cell{animation:chFade .45s ease both;animation-delay:calc(var(--i) * 22ms)}
+.ch-ring{filter:drop-shadow(0 0 12px color-mix(in srgb,var(--acc) 22%,transparent))}
+.ch-ringfill{animation:ringIn 1s var(--ease) both}
+.gring svg circle:first-child{stroke:var(--card3)}
+@keyframes chDraw{to{stroke-dashoffset:0}}
+@keyframes chFade{from{opacity:0}}
+@keyframes chPop{from{opacity:0;transform:scale(.6)}}
+@keyframes chGrow{from{transform:scaleY(0)}}
+@keyframes chHalo{0%{transform:scale(.7);opacity:.4}100%{transform:scale(2.1);opacity:0}}
+@keyframes ringIn{from{stroke-dashoffset:var(--o0)}}
+/* Statistik „Letzte Einheiten“: Datum nie abschneiden */
+.list.sess .t{flex:none}
+.list.sess .li>.small{flex:1;min-width:0;text-align:right;color:var(--mute);line-height:1.35}
+@media (prefers-reduced-motion:reduce){.ch-anim .ch-line{stroke-dasharray:none;stroke-dashoffset:0}.spin::before,.spin::after{opacity:.8}}
+.chip svg{display:inline-block;vertical-align:-2px}
+/* Toasts unten über der Navigation – verdecken weder Datumsnavigation noch Trainings-Timer;
+   läuft der Pausentimer, sitzen sie darüber; bei offenem Sheet oben wie bisher */
+#toast,[data-theme=light] #toast{top:auto;bottom:calc(88px + var(--safeB));transform:translate(-50%,120px);max-width:calc(100vw - 32px);white-space:normal;text-align:center}
+#toast.show{transform:translate(-50%,0)}
+body:has(#rest:not([hidden])) #toast{bottom:calc(150px + var(--safeB))}
+body:has(#modal:not([hidden])) #toast{top:calc(var(--safeT) + 12px);bottom:auto;transform:translate(-50%,-120px)}
+body:has(#modal:not([hidden])) #toast.show{transform:translate(-50%,0)}
+#toast button{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--acc);border:0;border-radius:999px;padding:6px 12px;font-weight:750;font-size:13px;white-space:nowrap}
+/* Speichern fehlgeschlagen: dauerhafter Hinweis */
+.savebar{position:fixed;left:12px;right:12px;top:calc(var(--safeT) + 10px);z-index:46;max-width:656px;margin:0 auto;border-radius:14px;padding:12px 14px;background:#b91c1c;color:#fff;font-weight:700;font-size:14px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.savebar span{flex:1}
+.savebar .btn{width:auto;margin:0;background:#fff;color:#7f1d1d;border:0;white-space:nowrap}
+/* Speicherbedarf in „Datensicherung“ */
+.storemeter{margin:10px 0 2px}
+.storemeter .bar{height:6px;margin-top:5px}
+.storemeter.warn{color:var(--warn)}
+.storemeter.warn .bar i{background:var(--warn)!important}
+/* Toast: Breite nach Inhalt statt geschrumpft; Plan-Abdeckung im Hellmodus lesbar */
+#toast,[data-theme=light] #toast{width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box}
+[data-theme=light] .pcov .t b{color:#eef1f6}
+[data-theme=light] .pcov .t span{color:#a7b0c0}

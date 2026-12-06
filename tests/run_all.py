@@ -23,6 +23,10 @@ TESTS = [
     'feat', 'stepui',
     # Push, Service Worker, Update
     'pushui', 'swtest', 'upd',
+    # Speichern, mehrere Fenster, Bedienung per Tastatur
+    'sync',
+    # Befunde QA-Komplett-Check (Speichern, Import, Timer, Barrierefreiheit …)
+    'audit_fix',
 ]
 
 

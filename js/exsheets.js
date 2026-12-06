@@ -10,10 +10,10 @@ export const ANIM_LABEL = { bayesian: 'Bayesian Curl (Kabel)', preacher: 'Preach
 /** Bild der Übung: eigenes Bild/GIF > Animation > neutrales Symbol */
 export function exVisual(ex, size = 56) {
   if (!ex) return '';
-  const box = `width:${size}px;height:${size}px;flex:none;border-radius:${Math.round(size / 4)}px;background:radial-gradient(120% 90% at 50% 30%,#141923,#090b10);display:grid;place-items:center;overflow:hidden`;
-  if (ex.img) return `<span class="exvis" style="${box}"><img data-media="${ex.id}" alt="" style="width:100%;height:100%;object-fit:cover"></span>`;
+  const box = `width:${size}px;height:${size}px;border-radius:${Math.round(size / 4)}px`;
+  if (ex.img) return `<span class="exvis${size < 100 ? ' sm' : ''}" style="${box}"><img data-media="${ex.id}" alt="" style="width:100%;height:100%;object-fit:cover"></span>`;
   const k = ex.anim === 'none' ? null : animFor(ex);
-  return `<span class="exvis" style="${box}">${k ? animSvg(k, size - 4) : `<span style="color:var(--dim)">${icon('dumbbell')}</span>`}</span>`;
+  return `<span class="exvis${size < 100 ? ' sm' : ''}" style="${box}">${k ? animSvg(k, size - 4) : `<span style="color:var(--dim)">${icon('dumbbell')}</span>`}</span>`;
 }
 
 // ---- Übung auswählen ----

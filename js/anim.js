@@ -472,8 +472,13 @@ export function frame(key, p, big = false, uid = 'a') {
   const raw = d.view === 'front' ? front(d, p) : side(d, p);
   const hx = d.view === 'front' ? (d.hip ? vp(d.hip, p)[0] : 100) : vp(d.hip, p)[0];
   const stage = `<ellipse cx="${f1(hx)}" cy="187" rx="38" ry="5" fill="url(#aShadow)"/>`;
-  return DEFS + `<defs>${GDEF}</defs>` + stage + stylize(raw, p, big);
+  const out = DEFS + `<defs>${GDEF}</defs>` + stage + stylize(raw, p, big);
+  return big ? out : out.replace(RE_LITE, m => LITE[m]);
 }
+// Kleine Vorschaubilder (Listen, ~44–76 px): Silhouette und Geräte heller, damit die Figur auf dem
+// kleinen Feld lesbar bleibt – gleicher Stil, nur angehobene Grautöne
+const LITE = { '#1c212c': '#3a4354', '#151920': '#2b313d', '#343c4d': '#5d687d', '#2f3646': '#4a5468', '#232833': '#363e4d', '#262c38': '#465063', '#222833': '#414a5c', '#262c39': '#3c4556', '#1d222d': '#323a4a', '#0d1016': '#1e232d' };
+const RE_LITE = new RegExp(Object.keys(LITE).join('|'), 'g');
 /** SVG-Platzhalter; der globale Takt zeichnet die Bewegung */
 let UIDN = 0;
 export const animSvg = (key, size = 64, cls = '') => { if (!key) return ''; const uid = 'a' + (++UIDN).toString(36); return `<svg class="anim ${cls}" data-anim="${key}" data-uid="${uid}"${size >= 120 ? ' data-big="1"' : ''} width="${size}" height="${size}" viewBox="20 8 160 182" aria-hidden="true">${frame(key, 0, size >= 120, uid)}</svg>`; };

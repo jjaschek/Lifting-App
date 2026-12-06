@@ -1,5 +1,5 @@
 // Auswertungen & Hinweise: Schritte, Gewichtstrend (Diät-Check-in), Kraftverlauf, Deload, Backup
-import { S, save, sortedW, work, e1rm, setE1, exById, modeOn, workSetCount, volume } from './store.js';
+import { S, save, sortedW, work, e1rm, setE1, exById, modeOn, workSetCount, volume, beatsPR } from './store.js';
 import { dk, addDays, fromKey, monday } from './util.js';
 import { PUSH_URL } from './push.js';
 
@@ -131,7 +131,7 @@ export function monthStats(y, m) {
   const best = {}, prs = [];
   for (const w of S.workouts.slice().sort((p, q) => p.start - q.start)) for (const en of w.entries) {
     const v = sessionBest(en); if (!v) continue;
-    if (w.start >= a.getTime() && w.start < b.getTime() && best[en.exId] && v > best[en.exId] * 1.001) prs.push({ id: en.exId, v, gain: v - best[en.exId] });
+    if (w.start >= a.getTime() && w.start < b.getTime() && beatsPR(v, best[en.exId])) prs.push({ id: en.exId, v, gain: v - best[en.exId] });
     if (w.start < b.getTime()) best[en.exId] = Math.max(best[en.exId] || 0, v);
   }
   const prBy = {}; for (const p of prs) if (!prBy[p.id] || prBy[p.id].v < p.v) prBy[p.id] = p;

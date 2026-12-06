@@ -1,6 +1,6 @@
 // Tab „Training“: heutiger Plan, laufendes Training, letzte Einheiten
 import { esc, fk, fs, num, uid, dk, dur, longDate, addDays, monday, WD, icon, mmss } from '../util.js';
-import { S, save, exById, exName, planById, planFor, workoutsOn, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt } from '../store.js';
+import { S, save, safeColor, beatsPR, exById, exName, planById, planFor, workoutsOn, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt, setKg } from '../store.js';
 import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
 import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
@@ -25,11 +25,11 @@ function idleView() {
   const mon = monday(new Date());
   const strip = WD.map((w, i) => {
     const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, cd = cardioOn(k).length > 0;
-    const col = did ? (planById(workoutsOn(k)[0].planId)?.color || '#a3e635') : (p?.color || '');
+    const col = did ? safeColor(planById(workoutsOn(k)[0].planId)?.color, '#a3e635') : (p ? safeColor(p.color) : '');
     return `<button class="${k === today ? 'today' : ''}" data-tab="plan">${w}<span class="mark ${did ? 'done' : p ? '' : 'none'}" style="--pc:${col || 'transparent'}">${did ? icon('check') : ''}</span><span class="cdot" style="background:${cd ? CARDIO_COLOR : 'transparent'}"></span></button>`;
   }).join('');
   const ws = sortedW(), list = showAll ? ws : ws.slice(0, 4);
-  const pc = plan?.color || '#a3e635';
+  const pc = safeColor(plan?.color, '#a3e635');
   return `<div class="hero" style="--pc:${pc}">
       <div class="hero-d">${longDate(new Date())}</div>
       <div class="hero-t">${done.length ? 'Erledigt' : plan ? esc(plan.name) : 'Ruhetag'}</div>
@@ -51,7 +51,7 @@ function idleView() {
 function histCard(w) {
   const p = planById(w.planId), d = new Date(w.start);
   return `<details class="card"><summary class="row">
-      <span class="dot" style="--pc:${p?.color || '#5d6575'}"></span>
+      <span class="dot" style="--pc:${safeColor(p?.color)}"></span>
       <div class="grow"><b>${esc(p?.name || 'Training')}</b> <span class="mute small">· ${longDate(d)}</span>
       <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ≈ ${fk(workoutKcal(w), 0)} kcal</div></div></summary>
     <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}</b><span>${work(e.sets).map(s => setTxt(s, fk)).join(' · ')}</span></div></div>`).join('')}</div>
@@ -72,7 +72,7 @@ const WARM = { 1: [[.6, 8]], 2: [[.5, 10], [.75, 5]], 3: [[.4, 10], [.6, 6], [.8
 const roundTo = (v, step) => Math.max(0, Math.round(v / step) * step);
 function makeEntry(exId) {
   const e = exById(exId), c = e.cfg, last = lastSets(exId), dl = !!deloadActive(), sug = dl ? null : suggestion(exId);
-  let K = sug?.kg ?? (last ? Math.max(...last.map(s => s.kg)) : c.kg);
+  let K = sug?.kg ?? (last ? Math.max(...last.map(setKg)) : c.kg);
   if (dl && K) K = roundTo(K * .9, c.step);
   const warm = (WARM[c.warm] || []).map(([p, r]) => ({ kg: K ? fs(roundTo(K * p, c.step)) : '', reps: String(r), done: false, w: true, p }));
   const sets = Array.from({ length: dl ? Math.max(1, Math.ceil(c.sets / 2)) : c.sets }, () => ({ kg: '', reps: '', ...(e.uni ? { kgR: '', repsR: '' } : {}), done: false }));
@@ -84,7 +84,7 @@ function start(planId, exIds) {
 }
 A.startPlan = d => { const p = planById(d.id); if (p) start(p.id, p.ex.filter(id => exById(id) && !exById(id).hidden)); };
 A.chooseStart = () => openSheet(() => `${sheetHead('Training starten')}
-  <div class="card list" style="padding:4px 14px">${S.plans.map(p => `<button class="li" data-act="startPick" data-id="${p.id}"><span class="dot" style="--pc:${p.color}"></span><div class="t"><b>${esc(p.name)}</b><span>${p.ex.length} Übungen</span></div>${icon('chevR')}</button>`).join('')}
+  <div class="card list" style="padding:4px 14px">${S.plans.map(p => `<button class="li" data-act="startPick" data-id="${esc(p.id)}"><span class="dot" style="--pc:${safeColor(p.color)}"></span><div class="t"><b>${esc(p.name)}</b><span>${p.ex.length} Übungen</span></div>${icon('chevR')}</button>`).join('')}
   <button class="li" data-act="startPick" data-id=""><span class="dot"></span><div class="t"><b>Freies Training</b><span>Übungen selbst hinzufügen</span></div>${icon('chevR')}</button></div>`);
 A.startPick = d => { closeSheet(); if (d.id) A.startPlan(d); else start(null, []); };
 
@@ -118,8 +118,10 @@ function activeView() {
     <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
     <button class="btn danger" data-act="discard">Training verwerfen</button>`;
 }
+/** Rechte Seite nur, wenn die Übung (noch) einseitig ist und es kein Aufwärmsatz ist – sonst weglassen */
+const sideR = (exId, s) => !s.w && exById(exId)?.uni && s.repsR !== '' && s.repsR != null ? { kgR: num(s.kgR !== '' && s.kgR != null ? s.kgR : s.kg), repsR: parseInt(s.repsR, 10) } : {};
 function liveKcal() {
-  const ents = S.active.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(x => x.done).map(x => ({ kg: num(x.kg), reps: parseInt(x.reps, 10), ...(x.repsR ? { kgR: num(x.kgR), repsR: parseInt(x.repsR, 10) } : {}) })) }));
+  const ents = S.active.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(x => x.done).map(x => ({ kg: num(x.kg), reps: parseInt(x.reps, 10), ...sideR(e.exId, x) })) }));
   return strengthCalc(ents, bwOn(dk()), (Date.now() - S.active.start) / 60000);
 }
 function exCard(en, i) {
@@ -128,7 +130,7 @@ function exCard(en, i) {
   let wi = 0, wj = 0;
   const rows = en.sets.map((s, si) => {
     const isW = !!s.w, lab = isW ? 'A' + (++wi) : String(++wj), ph = isW ? { kg: warmPh(en, s), reps: null } : placeholder(en, wj - 1);
-    if (!isW && e.uni) { if (s.kg !== '' && s.kg != null) ph.kgR = s.kg; if (s.reps !== '' && s.reps != null && ph.repsR == null) ph.repsR = s.reps; }
+    if (!isW && e.uni) { if (s.kg !== '' && s.kg != null) ph.kgR = num(s.kg); if (s.reps !== '' && s.reps != null) ph.repsR = parseInt(s.reps, 10); }
     const cell = f => { const has = s[f] !== '' && s[f] != null; return `<button class="cell ${has ? '' : 'ph'}" data-act="editSet" data-ei="${i}" data-si="${si}" data-f="${f}">${has ? esc(s[f]) : ph[f] != null ? fk(ph[f]) : '–'}</button>`; };
     const chk = `<button class="chk" data-act="done" data-ei="${i}" data-si="${si}" aria-label="Satz erledigt">${icon('check')}</button>`;
     if (!isW && e.uni) return `<div class="set uni ${s.done ? 'done' : ''}"><span class="sn">${lab}</span><div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${chk}</div>`;
@@ -154,12 +156,16 @@ A.rmEx = async d => {
   S.active.entries.splice(+d.ei, 1); save(); render();
 };
 A.addSet = d => { const sets = S.active.entries[+d.ei].sets, p = sets[sets.length - 1]; const uni = exById(S.active.entries[+d.ei].exId)?.uni; sets.push({ kg: p && !p.w ? p.kg : '', reps: p && !p.w ? p.reps : '', ...(uni ? { kgR: p && !p.w ? (p.kgR ?? '') : '', repsR: p && !p.w ? (p.repsR ?? '') : '' } : {}), done: false }); save(); render(); };
-A.rmSet = d => { const sets = S.active.entries[+d.ei].sets; if (sets.length > 1) { sets.pop(); save(); render(); } };
+A.rmSet = async d => {
+  const sets = S.active.entries[+d.ei].sets; if (sets.length <= 1) return;
+  if (sets[sets.length - 1].done && !(await ask('Der letzte Satz ist schon abgehakt. Trotzdem entfernen?', 'Entfernen', true))) return;
+  sets.pop(); save(); render();
+};
 A.editSet = d => {
   const en = S.active.entries[+d.ei], s = en.sets[+d.si], c = exById(en.exId)?.cfg || { step: 2.5 };
   const wj = en.sets.slice(0, +d.si).filter(x => !x.w).length, ph = s.w ? { kg: warmPh(en, s) } : placeholder(en, wj);
   if (d.f === 'kgR' && s.kg !== '') ph.kgR = num(s.kg);
-  if (d.f === 'repsR' && s.reps !== '' && ph.repsR == null) ph.repsR = parseInt(s.reps, 10);
+  if (d.f === 'repsR' && s.reps !== '') ph.repsR = parseInt(s.reps, 10);
   const isKg = d.f.startsWith('kg'), side = d.f.endsWith('R') ? ' rechts' : exById(en.exId)?.uni && !s.w ? ' links' : '';
   const cur = s[d.f] !== '' && s[d.f] != null ? s[d.f] : (ph[d.f] ?? '');
   numpad({
@@ -175,12 +181,12 @@ A.done = d => {
   if (!s.w) {
     const wj = en.sets.slice(0, +d.si).filter(x => !x.w).length, ph = placeholder(en, wj);
     const prev = en.sets.slice(0, +d.si).reverse().find(x => !x.w);
-    const kgT = s.kg !== '';
+    const kgT = s.kg !== '', repsT = s.reps !== '';
     if (s.kg === '') s.kg = ph.kg != null ? fs(ph.kg) : prev ? prev.kg : '';
     if (s.reps === '') s.reps = ph.reps != null ? String(ph.reps) : prev ? prev.reps : '';
     if (exById(en.exId)?.uni) {
       if (s.kgR === '' || s.kgR == null) s.kgR = kgT || ph.kgR == null ? s.kg : fs(ph.kgR);
-      if (s.repsR === '' || s.repsR == null) s.repsR = ph.repsR != null ? String(ph.repsR) : s.reps;
+      if (s.repsR === '' || s.repsR == null) s.repsR = repsT || ph.repsR == null ? s.reps : String(ph.repsR);
       if (!(num(s.kgR) >= 0) || !(parseInt(s.repsR, 10) > 0)) { toast('Bitte auch die rechte Seite eintragen'); return; }
     }
   }
@@ -193,14 +199,14 @@ A.done = d => {
 /** Neuer Rekord? Vergleicht das geschätzte 1RM des Satzes mit allen früheren Einheiten */
 function checkPR(en, s) {
   const best = bestE1rm(en.exId); if (best === undefined) return;   // erste Einheit zählt nicht als Rekord
-  const v = setE1({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...(s.repsR ? { kgR: num(s.kgR), repsR: parseInt(s.repsR, 10) } : {}) });
+  const v = setE1({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(en.exId, s) });
   S.active.prs = S.active.prs || {};
   const shown = S.active.prs[en.exId] || best;
-  if (v > shown + 0.01) { S.active.prs[en.exId] = v; save(); prBanner(exName(en.exId), v); }
+  if (beatsPR(v, shown)) { S.active.prs[en.exId] = v; save(); prBanner(exName(en.exId), v); }
 }
 A.finish = async () => {
   const a = S.active;
-  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...(!s.w && s.repsR ? { kgR: num(s.kgR), repsR: parseInt(s.repsR, 10) } : {}), ...(s.w ? { w: true } : {}) })) })).filter(e => work(e.sets).length);
+  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : {}) })) })).filter(e => work(e.sets).length);
   if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;
@@ -211,12 +217,16 @@ A.finish = async () => {
 A.discard = async () => { if (await ask('Training wirklich verwerfen? Alle Einträge gehen verloren.', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } };
 
 // ---------- Pausentimer ----------
+// Ende der Pause liegt in S.active.rest – so übersteht der Timer einen Neustart der App
 let restEnd = 0, restLen = 90, beeped = false;
-export function startRest(sec) { restLen = sec; restEnd = Date.now() + sec * 1000; beeped = false; tick(); }
-export function stopRest() { restEnd = 0; tick(); }
-A.restMinus = () => { restEnd = Math.max(Date.now() + 1000, restEnd - 15000); tick(); };
-A.restPlus = () => { restEnd += 15000; restLen += 15; beeped = false; tick(); };
+function keepRest() { if (!S.active) return; if (restEnd) S.active.rest = { end: restEnd, len: restLen }; else delete S.active.rest; save(); }
+export function startRest(sec) { restLen = sec; restEnd = Date.now() + sec * 1000; beeped = false; keepRest(); tick(); }
+export function stopRest() { const had = restEnd || S.active?.rest; restEnd = 0; if (had) keepRest(); tick(); }
+A.restMinus = () => { restEnd = Math.max(Date.now() + 1000, restEnd - 15000); keepRest(); tick(); };
+A.restPlus = () => { restEnd += 15000; restLen += 15; beeped = false; keepRest(); tick(); };
 A.restStop = () => stopRest();
+// Beim Laden fortsetzen (bereits abgelaufene Pause nicht erneut ansagen)
+if (S.active?.rest && +S.active.rest.end > 0) { restEnd = +S.active.rest.end; restLen = +S.active.rest.len || 90; beeped = restEnd <= Date.now(); }
 export function tick() {
   const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = dur(Date.now() - S.active.start);
   const r = document.getElementById('rest'); if (!r) return;

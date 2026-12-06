@@ -170,6 +170,8 @@ export const MODES = {
   maintain: { label: 'Maintain', color: '#a3e635', desc: 'Erhaltung · Gewicht halten' },
   bulk: { label: 'Bulk', color: '#fb923c', desc: 'Überschuss · Muskeln aufbauen' },
 };
+/** Nur echte Farbwerte übernehmen (#hex) – z. B. aus importierten Backups; sonst Standardfarbe */
+export const safeColor = (c, def = '#5d6575') => typeof c === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c) ? c : def;
 const DEF_CFG = { warm: 0, sets: 3, repMin: 8, repMax: 12, kg: null, step: 2.5, rest: null };
 
 function normalize(d) {
@@ -178,6 +180,8 @@ function normalize(d) {
   d.workouts = Array.isArray(d.workouts) ? d.workouts : [];
   d.bw = Array.isArray(d.bw) ? d.bw : [];
   d.settings = Object.assign({ rest: 90 }, d.settings);
+  // Backup ohne Versionsangabe, aber mit Daten ab v2 (Ernährung/Pläne/Ziele): nicht als Altbestand behandeln
+  if (!d.v && (Array.isArray(d.plans) || (d.food && typeof d.food === 'object') || (d.goals && typeof d.goals === 'object'))) d.v = 2;
   if (!d.v || d.v < 2) {
     const byName = n => d.exercises.find(e => e.name.toLowerCase() === n.toLowerCase());
     const keep = new Set();
@@ -198,7 +202,9 @@ function normalize(d) {
     d.v = 2;
   }
   d.exercises.forEach(e => { e.cfg = Object.assign({}, DEF_CFG, e.cfg); if (!GROUPS.includes(e.group)) e.group = 'Sonstige'; });
-  d.plans = d.plans || []; d.week = d.week || {}; d.overrides = d.overrides || {};
+  d.plans = Array.isArray(d.plans) ? d.plans : [];
+  d.plans.forEach((p, i) => { p.color = safeColor(p.color, COLORS[i % COLORS.length]); if (!Array.isArray(p.ex)) p.ex = []; });
+  d.week = d.week || {}; d.overrides = d.overrides || {};
   d.food = Object.assign({ log: {}, foods: {}, recent: [], fav: [], supp: {} }, d.food);
   d.food.supp = d.food.supp || {};
   d.goals = Object.assign({ kcal: 2000, p: 140, c: 220, f: 70, fib: 30 }, d.goals);
@@ -225,21 +231,71 @@ function normalize(d) {
     }
     d.mig.push(m.id);
   }
-  for (const e of d.exercises) if (UNI_NAMES.has(e.name)) e.uni = true;   // einseitig: links/rechts tracken
+  // einseitig: links/rechts tracken – nur einmalig markieren, danach in den Übungseinstellungen abschaltbar
+  if (!d.mig.includes('uni-flag-2026-12')) { for (const e of d.exercises) if (UNI_NAMES.has(e.name)) e.uni = true; d.mig.push('uni-flag-2026-12'); }
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
   return d;
 }
 
 function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
 export let S = normalize(load());
-let warned = false;
-export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
-  catch (e) { if (!warned) { warned = true; window.dispatchEvent(new CustomEvent('lift-save-failed')); } return false; }
+/** Änderungszähler: steigt bei jedem save() – Ansichten erkennen daran, ob sich Daten geändert haben */
+export let rev = 0;
+let saveT = 0, saveFailed = false, lastLen = 0, lastStr = null;
+/** Sofort schreiben. Bei jedem Fehlschlag (z. B. Speicher voll) Ereignis auslösen, nach Erfolg Entwarnung. */
+export function flush() {
+  clearTimeout(saveT); saveT = 0;
+  try {
+    const str = JSON.stringify(S);
+    try { localStorage.setItem(KEY, str); }
+    catch (e) { if (!hasBackup()) throw e; dropBackup(); localStorage.setItem(KEY, str); }   // aktuelle Daten gehen vor der Import-Sicherung
+    lastLen = str.length; lastStr = str;
+    if (saveFailed) { saveFailed = false; window.dispatchEvent(new CustomEvent('lift-save-ok')); }
+    return true;
+  } catch (e) { saveFailed = true; window.dispatchEvent(new CustomEvent('lift-save-failed')); return false; }
 }
-export function replaceAll(data) { S = normalize(data); save(); }
-save();
-try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
+/** Speichern entprellt (250 ms): viele Eingaben kurz hintereinander serialisieren den Zustand nur einmal */
+export function save() { rev++; if (!saveT) saveT = setTimeout(flush, 250); return true; }
+export const savePending = () => !!saveT;
+export const saveOk = () => !saveFailed;
+// Beim Verlassen/Verbergen der App sofort schreiben, damit nichts verloren geht
+const flushNow = () => { if (saveT) flush(); };
+// Ein anderes Fenster (z. B. Safari neben der Home-Bildschirm-App) hat die Daten geändert → Hinweis zum Neuladen
+window.addEventListener('storage', e => { if (e.key === KEY && e.newValue != null && e.newValue !== lastStr) window.dispatchEvent(new CustomEvent('lift-external-change')); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushNow(); });
+window.addEventListener('pagehide', flushNow);
+window.addEventListener('beforeunload', flushNow);
+/** Belegter lokaler Speicher (Zeichen ≈ Bytes; Browser erlauben meist ca. 5 Mio. Zeichen) */
+export function storageUsed() {
+  let n = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (k === KEY && lastLen && !saveT ? lastLen : k === BAK ? bakSize() : (localStorage.getItem(k) || '').length); } } catch (e) {}
+  return n;
+}
+export const STORAGE_QUOTA = 5e6;
+const BAK = KEY + '.bak';
+let bakLen = null;   // Länge der Import-Sicherung (zwischengespeichert)
+const bakSize = () => { if (bakLen == null) { try { bakLen = (localStorage.getItem(BAK) || '').length; } catch (e) { bakLen = 0; } } return bakLen; };
+export const hasBackup = () => bakSize() > 0;
+/** Gesamten Zustand ersetzen (Import). Vorher alten Stand unter lift.v1.bak sichern. */
+export function replaceAll(data) {
+  try { const b = JSON.stringify(S); localStorage.setItem(BAK, b); bakLen = b.length; } catch (e) { return false; }
+  S = normalize(data); rev++; return flush();
+}
+/** Import rückgängig: gesicherten Stand zurückholen */
+export function restoreBackup() {
+  let d; try { d = JSON.parse(localStorage.getItem(BAK)); } catch (e) { d = null; }
+  if (!d) return false;
+  S = normalize(d); rev++;
+  if (!flush()) return false;
+  try { localStorage.removeItem(BAK); } catch (e) {} bakLen = 0;
+  return true;
+}
+export function dropBackup() { try { localStorage.removeItem(BAK); } catch (e) {} bakLen = 0; }
+flush();
+try { navigator.storage?.persist?.()?.catch?.(() => {}); } catch (e) {}
+
+/** Gemeinsame Rekord-Schwelle für Live-Banner, XP und Monatsrückblick */
+export const beatsPR = (v, best) => best != null && best > 0 && v > best + 0.01;
 
 // ---- Training ----
 export const exById = id => S.exercises.find(e => e.id === id);

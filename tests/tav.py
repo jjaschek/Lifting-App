@@ -30,7 +30,7 @@ async def main():
         await pg.click('[data-act=webCand][data-i="1"]'); print('Kandidat 2:', await pg.locator('[data-act=ownPad]').all_inner_texts())
         await pg.click('[data-act=webCand][data-i="0"]')
         await pg.click('[data-act=ownSave]'); await pg.wait_for_selector('[data-act=amountSave]')
-        await pg.click('[data-act=gramsSet][data-v="50"]'); await pg.click('[data-act=amountSave]')
+        await pg.click('[data-act=gramsSet][data-v="50"]'); await pg.click('[data-act=amountSave]'); await pg.wait_for_timeout(400)   # Speichern entprellt
         st = await pg.evaluate("JSON.parse(localStorage.getItem('lift.v1'))")
         e = list(st['food']['log'].values())[0][0]; print('Eintrag:', e['name'], e['g'], 'g', {k:round(v,1) for k,v in e['n'].items()})
         print('Key im Backup?', 'tvly' in json.dumps(st), '| Key gespeichert:', await pg.evaluate("localStorage.getItem('lift.tavilyKey')"))

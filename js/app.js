@@ -1,5 +1,6 @@
 // Einstieg: Navigation, Ereignisse, Rendern
 import { $, icon } from './util.js';
+import * as store from './store.js';
 import { S } from './store.js';
 import { A, setRender, resetCharts, mountCharts, unlockAudio, closeSheet, toast } from './ui.js';
 import { hydrateMedia } from './media.js';
@@ -25,7 +26,7 @@ if (!TABS.some(t => t[0] === tab)) tab = 'train';
 
 $('nav').innerHTML = TABS.map(([k, l, ic]) => `<button data-tab="${k}">${icon(ic)}${l}</button>`).join('');
 
-let celT;
+let celT, celRev = -1;
 function render() {
   const t = TABS.find(x => x[0] === tab), mod = t[3];
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -35,7 +36,8 @@ function render() {
   mountCharts($('#main'));
   hydrateMedia($('#main'));
   train.tick();
-  clearTimeout(celT); celT = setTimeout(() => { try { celebrate(); } catch (e) { console.error(e); } }, 450);
+  // Feiern (XP/Level/Abzeichen) nur prüfen, wenn sich seit der letzten Prüfung Daten geändert haben
+  if (store.rev !== celRev) { clearTimeout(celT); celT = setTimeout(() => { if (store.rev === celRev) return; try { celebrate(); } catch (e) { console.error(e); } celRev = store.rev; }, 450); }
 }
 setRender(render);
 
@@ -54,6 +56,15 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.in; if (k && A[k]) A[k](e.target.value, e.target); });
 document.addEventListener('keydown', e => {
+  const modal = document.getElementById('modal');
+  if (modal && !modal.hidden) {
+    if (e.key === 'Escape') { e.preventDefault(); closeSheet(); return; }
+    if (e.key === 'Tab') {   // Fokus im Sheet halten
+      const f = [...document.querySelectorAll('#sheet button:not([disabled]), #sheet input, #sheet select, #sheet textarea, #sheet [tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null);
+      if (f.length) { const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); } }
+      return;
+    }
+  }
   if (e.key !== 'Enter') return;
   const k = e.target.dataset && e.target.dataset.enter;
   if (k && A[k]) { e.preventDefault(); A[k]({}, e.target); }
@@ -63,7 +74,17 @@ document.addEventListener('change', e => {
   if (e.target.id === 'importIn' && e.target.files[0]) { more.importFile(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'imgIn') onImageFile(e.target);
 });
-window.addEventListener('lift-save-failed', () => toast('Speichern fehlgeschlagen – bitte Backup exportieren'));
+// Speichern fehlgeschlagen: dauerhafter roter Hinweis, bis wieder erfolgreich gespeichert wurde
+window.addEventListener('lift-external-change', () => toast('Daten wurden in einem anderen Fenster geändert', { label: 'Neu laden', act: 'reloadApp', ms: 12000 }));
+A.reloadApp = () => location.reload();
+window.addEventListener('lift-save-failed', () => {
+  if (document.getElementById('savebar')) return;
+  const b = document.createElement('div');
+  b.id = 'savebar'; b.className = 'savebar'; b.setAttribute('role', 'alert');
+  b.innerHTML = `<span>Speichern fehlgeschlagen – Speicher voll. Bitte jetzt ein Backup exportieren.</span><button class="btn sm" data-act="export">Backup exportieren</button>`;
+  document.body.appendChild(b);
+});
+window.addEventListener('lift-save-ok', () => { const b = document.getElementById('savebar'); if (b) b.remove(); toast('Wieder gespeichert'); });
 let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); syncSupps(); stepSync(); } });
 syncSupps();
