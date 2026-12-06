@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><body style="background:#0a0c10;color:#ccc;font:12px sans-serif;margin:8px">
+<div id="g" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>
+<script type="module">
+import { ANIM, frame } from '/js/anim.js';
+const g=document.getElementById('g');
+for (const k of Object.keys(ANIM)) {
+  const cell=document.createElement('div'); cell.style.cssText='background:radial-gradient(120% 80% at 50% 30%,#141923,#090b10);border-radius:10px;padding:4px';
+  cell.innerHTML = `<div>${k}</div><div style="display:flex">` + [0,.5,1].map(p=>`<svg width="96" height="110" viewBox="20 8 160 182">${frame(k,p,true,k+String(p).replace('.','_'))}</svg>`).join('') + '</div>';
+  g.appendChild(cell);
+}
+document.body.dataset.done=1;
+</script></body></html>

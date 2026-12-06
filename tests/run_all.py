@@ -1,0 +1,57 @@
+"""Führt alle Regressionstests der Lift-App nacheinander aus.
+
+Aufruf:  python3 -I tests/run_all.py [name ...]
+Ohne Namen laufen alle Tests. Ein Test gilt als bestanden, wenn er ohne Python-Fehler
+endet und in der letzten Zeile keine JavaScript-Fehler meldet ("ERR []").
+Screenshots und Ausgaben landen in tests/out/ (nicht im Git).
+Voraussetzung: pip install playwright && python3 -m playwright install chromium
+"""
+import os, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, 'out')
+TESTS = [
+    # Kern: Training, Pläne, Übungen
+    'v2', 'v25', 'v26', 'exadd', 'lib', 'uni', 'port2',
+    # Ernährung, Websuche, Supplemente
+    'web', 'tav', 'supp',
+    # Cardio, Energie, Muskelkarte, Animationen
+    'kick', 'mus', 'perf',
+    # Gamification
+    'game', 'lvl', 'lvup', 'ach',
+    # Hinweise, Schritte, Rückblick, Vorlagen, Theme
+    'feat', 'stepui',
+    # Push, Service Worker, Update
+    'pushui', 'swtest', 'upd',
+]
+
+
+def run(name):
+    t0 = time.time()
+    try:
+        p = subprocess.run([sys.executable, '-I', os.path.join(HERE, name + '.py')], cwd=OUT,
+                           capture_output=True, text=True, timeout=240)
+        out = (p.stdout + p.stderr).strip().splitlines()
+        last = out[-1] if out else ''
+        ok = p.returncode == 0 and last.strip() == 'ERR []' and 'Traceback' not in p.stderr
+        return ok, time.time() - t0, '\n'.join(out[-12:])
+    except subprocess.TimeoutExpired:
+        return False, time.time() - t0, 'Zeitüberschreitung (240 s)'
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    names = sys.argv[1:] or TESTS
+    failed = []
+    for n in names:
+        ok, dt, log = run(n)
+        print(f"{'OK  ' if ok else 'FEHLER'}  {n:<8} {dt:5.1f} s")
+        if not ok:
+            failed.append(n)
+            print('        ' + log.replace('\n', '\n        '))
+    print(f"\n{len(names) - len(failed)} von {len(names)} Tests bestanden" + (f" – fehlgeschlagen: {', '.join(failed)}" if failed else ''))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

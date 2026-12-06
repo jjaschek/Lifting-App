@@ -1,0 +1,3 @@
+tests/out/
+tests/visual/*.png
+__pycache__/
