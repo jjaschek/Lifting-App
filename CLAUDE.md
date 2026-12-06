@@ -31,4 +31,6 @@ Sprache der Oberfläche und der Commits: **Deutsch**.
 ## Agenten
 - `lift-dev` – programmiert neue Funktionen und Fehlerbehebungen nach diesen Regeln.
 - `lift-qa` – prüft Änderungen unabhängig (Tests, Code-Review, Screenshots) und meldet Befunde, ändert selbst keinen App-Code.
-Ablauf: `lift-dev` setzt um → `lift-qa` prüft → Befunde zurück an `lift-dev` → erst dann veröffentlichen.
+- `lift-design` – Grafik, Animationen, Diagramme, Icons und visuelle Effekte (nur eigenes SVG/CSS).
+Ablauf: `lift-dev` bzw. `lift-design` setzt um → `lift-qa` prüft → Befunde zurück → erst dann veröffentlichen.
+Testläufe über `tests/run_all.py` laufen nie gleichzeitig (Sperrdatei); eigene Prüfskripte nutzen Ports ab 9100.

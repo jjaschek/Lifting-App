@@ -6,7 +6,7 @@ endet und in der letzten Zeile keine JavaScript-Fehler meldet ("ERR []").
 Screenshots und Ausgaben landen in tests/out/ (nicht im Git).
 Voraussetzung: pip install playwright && python3 -m playwright install chromium
 """
-import os, subprocess, sys, time
+import fcntl, os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
@@ -41,6 +41,11 @@ def run(name):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    # Nur ein Testlauf gleichzeitig (die Tests nutzen feste Ports)
+    lock = open('/tmp/lift-tests.lock', 'w')
+    try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print('Ein anderer Testlauf läuft gerade – warte …', flush=True); fcntl.flock(lock, fcntl.LOCK_EX)
     names = sys.argv[1:] or TESTS
     failed = []
     for n in names:
