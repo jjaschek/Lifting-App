@@ -99,11 +99,11 @@ export function ring(frac, { size = 150, thick = 14, color = '#a3e635', over = '
   const o0 = prevRing[key] ?? c; prevRing[key] = o;
   const a = f * 360, a0 = (1 - o0 / c) * 360, cx = size / 2;
   // Leuchtpunkt am Bogenende: dreht mit derselben Kurve wie der Bogen mit
-  const dot = f > .02 ? `<g class="ch-ringdot" style="--a0:${a0.toFixed(1)}deg;--a:${a.toFixed(1)}deg"><circle cx="${(cx + r).toFixed(1)}" cy="${cx}" r="${(thick * 1.05).toFixed(1)}" fill="url(#${id}h)" class="ch-dothalo"/><circle cx="${(cx + r).toFixed(1)}" cy="${cx}" r="${(thick * .26).toFixed(1)}" class="ch-dotcore"/></g>` : '';
+  const dot = f > .02 ? `<g class="ch-ringdot" style="--a0:${a0.toFixed(1)}deg;--a:${a.toFixed(1)}deg"><circle cx="${(cx + r).toFixed(1)}" cy="${cx}" r="${(thick * .8).toFixed(1)}" fill="url(#${id}h)" class="ch-dothalo"/><circle cx="${(cx + r).toFixed(1)}" cy="${cx}" r="${(thick * .26).toFixed(1)}" class="ch-dotcore"/></g>` : '';
   const isOver = frac > 1, c1 = isOver ? over : col(color), c2 = isOver ? '#f43f5e' : 'var(--acc2)';
   return `<svg class="ch-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:${c1}"/><stop offset="1" style="stop-color:${c2}"/></linearGradient>
-      <radialGradient id="${id}h"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".35" style="stop-color:${c2}" stop-opacity=".55"/><stop offset="1" style="stop-color:${c2}" stop-opacity="0"/></radialGradient></defs>
+      <radialGradient id="${id}h"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" style="stop-color:${c2}" stop-opacity=".28"/><stop offset="1" style="stop-color:${c2}" stop-opacity="0"/></radialGradient></defs>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" class="ch-track" stroke-width="${thick}"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${(r - thick / 2 - 3).toFixed(1)}" fill="none" class="ch-tick" stroke-width="1" stroke-dasharray="1 ${(2 * Math.PI * (r - thick / 2 - 3) / 60 - 1).toFixed(2)}"/>
     ${f > 0 ? `<circle class="ch-ringfill" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="${thick}" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)} ${c.toFixed(1)}" stroke-dashoffset="${o.toFixed(1)}" style="--o0:${o0.toFixed(1)}"/>` : ''}${dot}</svg>`;
