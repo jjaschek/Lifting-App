@@ -23,6 +23,20 @@ async def main():
             assert abs(g['headTop']) <= 1, f'{tab}: Kopfzeile nicht oben ({g})'
             if g['max'] > 50: assert g['body'] > 0, f'{tab}: Inhalt lässt sich nicht scrollen'; scrolled += 1
         assert scrolled >= 2, 'zu wenige scrollbare Tabs geprüft'
+        # Normalfall (kein iOS-Fehler): keine Verschiebung
+        v = await pg.evaluate("() => ({ cls: document.documentElement.classList.contains('vfix'), gap: getComputedStyle(document.documentElement).getPropertyValue('--vgap').trim() })")
+        assert not v['cls'] and v['gap'] == '0px', v
+        # Simulierte iOS-Lücke von 47 px: Leiste, Fenster und Inhalt werden um die Lücke nach unten verlängert
+        await pg.evaluate("() => { document.documentElement.dataset.vfixTest = 47; fitViewport(); }")
+        g = await pg.evaluate("""() => ({ nav: document.querySelector('nav').getBoundingClientRect().bottom, vh: innerHeight, body: document.body.getBoundingClientRect().height,
+          tr: getComputedStyle(document.querySelector('nav')).translate, modal: getComputedStyle(document.querySelector('#modal')).bottom })""")
+        print('Lücke', g)
+        assert abs(g['nav'] - (g['vh'] + 47)) <= 1 and abs(g['body'] - (g['vh'] + 47)) <= 1 and g['modal'] == '-47px', g
+        await pg.evaluate("() => { delete document.documentElement.dataset.vfixTest; fitViewport(); }")
+        assert not await pg.evaluate("document.documentElement.classList.contains('vfix')"), 'Ausgleich bleibt nach Ende der Lücke aktiv'
+        # Kopfzeile deckend
+        bg = await pg.evaluate("getComputedStyle(document.querySelector('header')).backgroundImage + '|' + getComputedStyle(document.querySelector('header')).backgroundColor")
+        assert bg.startswith('none|') and not bg.endswith('rgba(0, 0, 0, 0)'), bg
         # Sprung nach oben beim Training-Start/Ende nutzt den body
         await pg.evaluate("document.body.scrollTo(0, 400)"); await pg.click('nav [data-tab=train]')
         await b.close()

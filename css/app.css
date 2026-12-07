@@ -782,3 +782,11 @@ html{height:100%;overflow:hidden}
 body{height:100%;overflow-x:clip;overflow-y:auto;overscroll-behavior-y:none;-webkit-overflow-scrolling:touch}
 /* Tab-Leiste bündig am unteren Rand: Hintergrund reicht bis unter den Home-Balken, Tasten liegen darüber */
 nav{left:0;right:0;bottom:0;max-width:none;margin:0;border-radius:22px 22px 0 0;border-bottom:0;padding:6px max(6px,calc((100vw - 680px) / 2)) calc(6px + var(--safeB))}
+/* iOS-Lücke ausgleichen (siehe fitViewport in app.js): Inhalt bis ganz unten, unten fixierte Elemente um die Lücke tiefer */
+html.vfix,html.vfix body{height:var(--appH)}
+html.vfix nav,html.vfix #rest,html.vfix #toast{translate:0 var(--vgap)}
+html.vfix #modal{bottom:calc(-1 * var(--vgap))}
+/* Kopfzeile deckend, weicher Übergang darunter – Inhalt scheint nicht mehr durch die Überschrift */
+header{background:var(--bg)}
+header::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px;background:linear-gradient(var(--bg),color-mix(in srgb,var(--bg) 0%,transparent));pointer-events:none}
+[data-theme=light] header{background:var(--bg)}
