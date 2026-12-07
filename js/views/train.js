@@ -84,7 +84,7 @@ function makeEntry(exId) {
 }
 function start(planId, exIds) {
   S.active = { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map(makeEntry), ...(deloadActive() ? { deload: true } : {}) };
-  save(); render(); window.scrollTo(0, 0);
+  save(); render(); document.body.scrollTo(0, 0);
 }
 A.startPlan = d => { const p = planById(d.id); if (p) start(p.id, p.ex.filter(id => exById(id) && !exById(id).hidden)); };
 A.chooseStart = () => openSheet(() => `${sheetHead('Training starten')}
@@ -153,7 +153,7 @@ function exCard(en, i) {
   </div>`;
 }
 A.exCfg = d => openExCfg(d.id);
-A.addEx = () => openExPicker(id => { S.active.entries.push(makeEntry(id)); save(); render(); setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60); });
+A.addEx = () => openExPicker(id => { S.active.entries.push(makeEntry(id)); save(); render(); setTimeout(() => document.body.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60); });
 A.rmEx = async d => {
   const en = S.active.entries[+d.ei];
   if (en.sets.some(s => s.done) && !(await ask(`${exName(en.exId)} mit erledigten Sätzen entfernen?`, 'Entfernen', true))) return;
@@ -225,7 +225,7 @@ A.finish = async () => {
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;
   S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries });
-  S.active = null; stopRest(); save(); render(); window.scrollTo(0, 0);
+  S.active = null; stopRest(); save(); render(); document.body.scrollTo(0, 0);
   toast('Training gespeichert 💪');
 };
 A.discard = async () => { if (await ask('Training wirklich verwerfen? Alle Einträge gehen verloren.', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } };

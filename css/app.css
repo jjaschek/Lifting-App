@@ -776,3 +776,7 @@ body:has(#modal:not([hidden])) #toast.show{transform:translate(-50%,0)}
 /* Cardio: Animation im Eintragen-Fenster und kleine Vorschau in der Liste */
 .cdanim{display:grid;place-items:center;height:156px;margin:0 0 12px;border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,#141923,#090b10);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .cdthumb{width:44px;height:44px;border-radius:12px;margin-right:2px}
+/* iOS 26: nach dem Schließen der Tastatur verrutschen unten fixierte Leisten, wenn das Dokument scrollt
+   (WebKit-Fehler, visualViewport.offsetTop wird nicht zurückgesetzt). Daher scrollt nur der body, nie das Dokument. */
+html{height:100%;overflow:hidden}
+body{height:100%;overflow-x:clip;overflow-y:auto;overscroll-behavior-y:none;-webkit-overflow-scrolling:touch}

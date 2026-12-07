@@ -51,7 +51,7 @@ document.addEventListener('click', e => {
   if (t.dataset.tab) {
     if (!document.getElementById('modal').hidden) return;
     tab = t.dataset.tab; try { sessionStorage.setItem('lift.tab', tab); } catch (x) {}
-    render(); window.scrollTo(0, 0); return;
+    render(); document.body.scrollTo(0, 0); return;
   }
   const fn = A[t.dataset.act];
   if (fn) { e.preventDefault(); fn({ ...t.dataset }, t, e); }
