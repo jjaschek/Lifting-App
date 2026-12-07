@@ -780,3 +780,5 @@ body:has(#modal:not([hidden])) #toast.show{transform:translate(-50%,0)}
    (WebKit-Fehler, visualViewport.offsetTop wird nicht zurückgesetzt). Daher scrollt nur der body, nie das Dokument. */
 html{height:100%;overflow:hidden}
 body{height:100%;overflow-x:clip;overflow-y:auto;overscroll-behavior-y:none;-webkit-overflow-scrolling:touch}
+/* Tab-Leiste bündig am unteren Rand: Hintergrund reicht bis unter den Home-Balken, Tasten liegen darüber */
+nav{left:0;right:0;bottom:0;max-width:none;margin:0;border-radius:22px 22px 0 0;border-bottom:0;padding:6px max(6px,calc((100vw - 680px) / 2)) calc(6px + var(--safeB))}

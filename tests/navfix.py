@@ -19,7 +19,7 @@ async def main():
             await pg.mouse.move(195, 400); await pg.mouse.wheel(0, 3000); await pg.wait_for_timeout(400)
             g = await pg.evaluate(GEO); print(tab, g)
             assert g['doc'] == 0, f'{tab}: Dokument scrollt ({g})'
-            assert abs(g['navBottom'] - (g['vh'] - 8)) <= 2, f'{tab}: Leiste nicht unten ({g})'
+            assert abs(g['navBottom'] - g['vh']) <= 1, f'{tab}: Leiste nicht unten ({g})'
             assert abs(g['headTop']) <= 1, f'{tab}: Kopfzeile nicht oben ({g})'
             if g['max'] > 50: assert g['body'] > 0, f'{tab}: Inhalt lässt sich nicht scrollen'; scrolled += 1
         assert scrolled >= 2, 'zu wenige scrollbare Tabs geprüft'
