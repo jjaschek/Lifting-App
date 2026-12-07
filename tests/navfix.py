@@ -23,17 +23,24 @@ async def main():
             assert abs(g['headTop']) <= 1, f'{tab}: Kopfzeile nicht oben ({g})'
             if g['max'] > 50: assert g['body'] > 0, f'{tab}: Inhalt lässt sich nicht scrollen'; scrolled += 1
         assert scrolled >= 2, 'zu wenige scrollbare Tabs geprüft'
-        # Normalfall (kein iOS-Fehler): keine Verschiebung
-        v = await pg.evaluate("() => ({ cls: document.documentElement.classList.contains('vfix'), gap: getComputedStyle(document.documentElement).getPropertyValue('--vgap').trim() })")
-        assert not v['cls'] and v['gap'] == '0px', v
-        # Simulierte iOS-Lücke von 47 px: Leiste, Fenster und Inhalt werden um die Lücke nach unten verlängert
-        await pg.evaluate("() => { document.documentElement.dataset.vfixTest = 47; fitViewport(); }")
-        g = await pg.evaluate("""() => ({ nav: document.querySelector('nav').getBoundingClientRect().bottom, vh: innerHeight, body: document.body.getBoundingClientRect().height,
-          tr: getComputedStyle(document.querySelector('nav')).translate, modal: getComputedStyle(document.querySelector('#modal')).bottom })""")
-        print('Lücke', g)
-        assert abs(g['nav'] - (g['vh'] + 47)) <= 1 and abs(g['body'] - (g['vh'] + 47)) <= 1 and g['modal'] == '-47px', g
+        # Normalfall (Browser, kein App-Modus): kein Ausgleich
+        assert not await pg.evaluate("document.documentElement.classList.contains('vfix')"), 'Ausgleich im Browser aktiv'
+        # App-Modus mit fester Bildschirmhöhe 844: Leiste von oben positioniert, sitzt am unteren Rand
+        await pg.evaluate("() => { document.documentElement.dataset.vfixTest = 844; fitViewport(); }")
+        geo = "() => [document.querySelector('nav').getBoundingClientRect().bottom, document.body.getBoundingClientRect().height]"
+        g = await pg.evaluate(geo); print('App-Modus', g)
+        assert abs(g[0] - 844) <= 1 and abs(g[1] - 844) <= 1, g
+        # Stabil: viele Resize-/Viewport-Ereignisse lassen die Leiste nicht springen
+        seen = set()
+        for i in range(25):
+            await pg.evaluate("() => { dispatchEvent(new Event('resize')); window.visualViewport?.dispatchEvent(new Event('resize')); dispatchEvent(new Event('focusout')); }")
+            await pg.wait_for_timeout(40); seen.add(round((await pg.evaluate(geo))[0]))
+        assert seen == {844}, f'Leiste springt: {seen}'
+        # Fenster reicht über die volle Höhe
+        m = await pg.evaluate("() => { const m = getComputedStyle(document.querySelector('#modal')); return [m.top, m.height]; }")
+        assert m == ['0px', '844px'], m
         await pg.evaluate("() => { delete document.documentElement.dataset.vfixTest; fitViewport(); }")
-        assert not await pg.evaluate("document.documentElement.classList.contains('vfix')"), 'Ausgleich bleibt nach Ende der Lücke aktiv'
+        assert not await pg.evaluate("document.documentElement.classList.contains('vfix')"), 'Ausgleich bleibt aktiv'
         # Kopfzeile deckend
         bg = await pg.evaluate("getComputedStyle(document.querySelector('header')).backgroundImage + '|' + getComputedStyle(document.querySelector('header')).backgroundColor")
         assert bg.startswith('none|') and not bg.endswith('rgba(0, 0, 0, 0)'), bg

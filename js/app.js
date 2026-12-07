@@ -122,23 +122,22 @@ render();
 // Letztes Schreiben beim Schließen kam nicht mehr in der App-Datenbank an (nur ohne localStorage-Spiegel möglich)
 if (store.lostWrite) setTimeout(() => toast('Die letzten Eingaben vor dem Schließen wurden eventuell nicht gespeichert – bitte kurz prüfen.', { ms: 9000 }), 700);
 // iOS 26 (als App vom Home-Bildschirm): Safari meldet die Bildschirmhöhe teils zu kurz (z. B. nach der Tastatur).
-// Dann bleibt unten ein Streifen frei und unten fixierte Elemente sitzen zu hoch. Wir messen die echte Höhe
-// und verschieben Tab-Leiste, Pausen-Timer, Hinweise und Fenster um die Lücke nach unten.
+// Dann bleibt unten ein Streifen frei und unten fixierte Elemente sitzen zu hoch. Abhilfe ohne Nachmessen
+// (sonst Rückkopplung → Springen): Im Vollbild-App-Modus wird die feste Bildschirmhöhe verwendet und
+// Tab-Leiste, Pausen-Timer, Hinweise und Fenster werden von OBEN aus positioniert – der obere Rand stimmt immer.
 const fitViewport = () => {
-  const r = document.documentElement, solo = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;top:0;bottom:0;width:0;visibility:hidden;pointer-events:none';
-  document.body.appendChild(probe); const css = probe.getBoundingClientRect().height; probe.remove();
+  const r = document.documentElement, forced = +(r.dataset.vfixTest || 0);   // vfixTest nur für Tests
+  const solo = forced || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const portrait = matchMedia('(orientation: portrait)').matches, sw = screen.width || 0, sh = screen.height || 0;
-  const real = solo ? (portrait ? Math.max(sw, sh) : Math.min(sw, sh)) : 0;
-  const forced = +(r.dataset.vfixTest || 0);               // nur für Tests: simulierte Lücke
-  const gap = forced || (real && real - css > 4 && real - css < 160 ? Math.round(real - css) : 0);
-  r.classList.toggle('vfix', gap > 0);
-  r.style.setProperty('--vgap', gap + 'px'); r.style.setProperty('--appH', (css + gap) + 'px');
+  const realW = portrait ? Math.min(sw, sh) : Math.max(sw, sh), realH = forced || (portrait ? Math.max(sw, sh) : Math.min(sw, sh));
+  const full = forced || (solo && realH > 0 && Math.abs(innerWidth - realW) <= 2);  // nur Vollbild (kein Split View)
+  const h = full ? Math.round(realH) + 'px' : '';
+  if (r.style.getPropertyValue('--appH') !== h) { if (h) r.style.setProperty('--appH', h); else r.style.removeProperty('--appH'); }
+  r.classList.toggle('vfix', !!full);
 };
 window.fitViewport = fitViewport;
-for (const ev of ['resize', 'orientationchange', 'pageshow', 'focusout']) addEventListener(ev, () => { fitViewport(); setTimeout(fitViewport, 400); });
-window.visualViewport?.addEventListener('resize', () => setTimeout(fitViewport, 100));
-document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(fitViewport, 200); });
+addEventListener('orientationchange', () => setTimeout(fitViewport, 300));
+matchMedia('(orientation: portrait)').addEventListener?.('change', fitViewport);
 fitViewport();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
