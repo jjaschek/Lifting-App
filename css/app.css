@@ -794,3 +794,15 @@ html.vfix body:has(#modal:not([hidden])) #toast{top:calc(var(--safeT) + 12px);tr
 header{background:var(--bg)}
 header::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px;background:linear-gradient(var(--bg),color-mix(in srgb,var(--bg) 0%,transparent));pointer-events:none}
 [data-theme=light] header{background:var(--bg)}
+/* Heller Modus mit mehr Kontrast (v2.39): grauer Hintergrund, klar abgesetzte weiße Karten mit Rand,
+   dunklere Schrift, kräftigere Akzent- und Makrofarben (lesbar auf Weiß) */
+[data-theme=light]{
+  --bg:#e3e6ec;--bg2:#d8dce4;--card:#ffffff;--card2:#eceef3;--card3:#d3d8e1;--line:rgba(15,23,42,.17);
+  --text:#0a0f1a;--mute:#394152;--dim:#5f687a;
+  --acc:#4d7c0f;--acc2:#15803d;--kcal:#4d7c0f;
+  --warn:#dc2626;--prot:#2563eb;--carb:#d97706;--fat:#db2777;--good:#059669;--bad:#e11d48;--fib:#7c3aed;
+  --glass:rgba(255,255,255,.92);--edge:#fff;
+  --shadow:0 1px 2px rgba(15,23,42,.10),0 10px 24px -14px rgba(15,23,42,.32)}
+[data-theme=light] .card{border:1px solid var(--line);box-shadow:var(--shadow)}
+[data-theme=light] nav{border:1px solid rgba(15,23,42,.16);border-bottom:0;box-shadow:0 -6px 24px -10px rgba(15,23,42,.28)}
+[data-theme=light] header::after{background:linear-gradient(var(--bg),rgba(227,230,236,0))}
