@@ -37,6 +37,7 @@ async def main():
         await pg.click('[data-act=finish]')
         if await pg.locator('[data-act=askYes]').count(): await pg.click('[data-act=askYes]')
         await pg.screenshot(path='c_train.png', full_page=True)
+        await pg.wait_for_timeout(600)   # Speichern ist entprellt (350 ms)
         st=await pg.evaluate("JSON.parse(localStorage.getItem('lift.v1'))")
         print('cardio:', st['cardio'][0]['kcal'], 'kcal', st['cardio'][0]['km'], 'km | kraft:', st['workouts'][-1].get('kcal'), 'kcal')
         # Ernährung: Verbrauch daneben, Ziel unverändert

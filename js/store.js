@@ -167,6 +167,29 @@ const PLANS = [
   ['Pull', '#60a5fa', ['Lat Cable Pulldown', 'Breites Rudern (Maschine)', 'Cable Lat-Pullover', 'Shrugs (Kurzhantel)', 'Bayesian Cable Curls', 'Preacher Curls', 'Hammer Cable Curls']],
   ['Beine', '#c084fc', ['Beinpresse schräg', 'Beinstrecker', 'Beinbeuger', 'Abduktoren', 'Adduktoren', 'Calf Press']],
 ];
+// Upper/Lower: gleiche Übungen wie Push/Pull/Beine, Oberkörper und Beine je 2× pro Woche
+const UL_PLAN = [
+  ['Upper A', '#fb923c', ['Incline Chest Press (Kurzhantel)', 'Lat Cable Pulldown', 'Brustpresse (Maschine)', 'Breites Rudern (Maschine)', 'Seitheben Kurzhantel', 'Trizepsdrücken Überkopf (Kabel)', 'Bayesian Cable Curls']],
+  ['Lower A', '#c084fc', ['Beinpresse schräg', 'Beinbeuger', 'Beinstrecker', 'Abduktoren', 'Calf Press']],
+  ['Upper B', '#60a5fa', ['Schulterdrücken (Maschine)', 'Cable Lat-Pullover', 'Cable Chest Flys', 'Shrugs (Kurzhantel)', 'Seitheben (Kabel)', 'Trizepsdrücken V-Bar', 'Preacher Curls', 'Hammer Cable Curls']],
+  ['Lower B', '#34d399', ['Beinbeuger', 'Beinpresse schräg', 'Adduktoren', 'Beinstrecker', 'Calf Press']],
+];
+const LOWER_GROUPS = new Set(['Beine', 'Core']);
+/** Fügt die vier Upper/Lower-Tage als neue Pläne an. Übungen aus den eigenen Plänen, die nicht in der Vorlage
+ *  stehen, werden ergänzt (Oberkörper → Upper-Tag mit weniger Übungen, Beine/Core → Lower-Tag), damit der neue Plan
+ *  alles abdeckt, was die bisherigen Pläne abdecken. */
+function addUpperLower(d) {
+  if (d.plans.some(p => /^Upper A\b/.test(p.name))) return;
+  const live = new Map(d.exercises.map(e => [e.name.toLowerCase(), e]));
+  const days = UL_PLAN.map(([name, color, names]) => ({ id: uid(), name, color, ex: names.map(n => live.get(n.toLowerCase())).filter(e => e && !e.hidden).map(e => e.id) }));
+  const have = new Set(days.flatMap(p => p.ex)), byId = new Map(d.exercises.map(e => [e.id, e]));
+  for (const p of d.plans) for (const id of p.ex) {
+    const e = byId.get(id); if (!e || have.has(id)) continue;
+    const lower = LOWER_GROUPS.has(e.group), [x, y] = lower ? [days[1], days[3]] : [days[0], days[2]];
+    (x.ex.length <= y.ex.length ? x : y).ex.push(id); have.add(id);
+  }
+  d.plans.push(...days.filter(p => p.ex.length));
+}
 export const MODES = {
   cut: { label: 'Cut', color: '#60a5fa', desc: 'Kaloriendefizit · Fett verlieren, Muskeln halten' },
   maintain: { label: 'Maintain', color: '#a3e635', desc: 'Erhaltung · Gewicht halten' },
@@ -240,6 +263,8 @@ function normalize(d) {
   }
   // einseitig: links/rechts tracken – nur einmalig markieren, danach in den Übungseinstellungen abschaltbar
   if (!d.mig.includes('uni-flag-2026-12')) { for (const e of d.exercises) if (UNI_NAMES.has(e.name)) e.uni = true; d.mig.push('uni-flag-2026-12'); }
+  // v2.40: zusätzlicher Upper/Lower-Plan (4 Tage) aus den vorhandenen Übungen – bestehende Pläne und Wochenplan bleiben unverändert
+  if (!d.mig.includes('plan-2026-12-upper-lower')) { addUpperLower(d); d.mig.push('plan-2026-12-upper-lower'); }
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
   // ab v2.30: Speicher-Revision (Abgleich localStorage-Spiegel ↔ IndexedDB)
   if (!Number.isFinite(d.srev)) d.srev = 0;

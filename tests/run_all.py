@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
 TESTS = [
     # Kern: Training, Pläne, Übungen
-    'v2', 'v25', 'v26', 'exadd', 'lib', 'uni', 'port2', 'revfly',
+    'v2', 'v25', 'v26', 'exadd', 'lib', 'uni', 'port2', 'revfly', 'ulplan',
     # Ernährung, Websuche, Supplemente
     'web', 'tav', 'supp', 'nutri',
     # Cardio, Energie, Muskelkarte, Animationen
