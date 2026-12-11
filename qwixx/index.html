@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Qwixx</title>
+<meta name="claude:search" content="Digitaler Qwixx-Wertungsblock für das Würfelspiel: vier farbige Zahlenreihen zum Ankreuzen, Fehlwürfe und automatische Punktezählung. Mobil optimiert für das iPhone, mit Rückgängig und neuem Spiel. Auch bekannt als Qwixx Scoresheet oder Punkteblock.">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Qwixx">
+<meta name="theme-color" content="#1b1d24">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<style>
+  :root{
+    --bg:#1b1d24; --panel:#262935; --text:#f4f4f6; --muted:#9aa0b0;
+    --red:#d7263d; --yellow:#e8b500; --green:#23944a; --blue:#2463b8;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Helvetica Neue",Arial,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+  body{padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 8px)
+           calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 8px);
+       display:flex;flex-direction:column;align-items:center;touch-action:manipulation}
+  .wrap{width:100%;max-width:900px;display:flex;flex-direction:column;gap:8px}
+  @media (orientation:landscape){ .wrap{max-width:min(900px, calc((100dvh - 60px) * 2.15))} }
+
+  header{display:flex;align-items:center;gap:8px}
+  h1{margin:0;font-size:22px;font-weight:800;letter-spacing:.5px;flex:1}
+  h1 span:nth-child(1){color:var(--red)} h1 span:nth-child(2){color:var(--yellow)}
+  h1 span:nth-child(3){color:var(--green)} h1 span:nth-child(4){color:var(--blue)}
+  h1 span:nth-child(5){color:var(--red)}
+  .btn{background:var(--panel);color:var(--text);border:0;border-radius:10px;
+       padding:8px 12px;font-size:15px;font-weight:600;font-family:inherit}
+  .btn:active{opacity:.6}
+  .btn:disabled{opacity:.35}
+
+  .sheet{background:#f3efe6;border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:5px}
+  .row{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;padding:4px;border-radius:9px}
+  .row.red{background:var(--red)} .row.yellow{background:var(--yellow)}
+  .row.green{background:var(--green)} .row.blue{background:var(--blue)}
+  .row.closed .cell:not(.x){opacity:.45}
+  .cell{position:relative;aspect-ratio:1;border-radius:6px;display:flex;align-items:center;justify-content:center;
+        font-weight:800;font-size:clamp(13px,3.6vw,26px);background:rgba(255,255,255,.88);cursor:pointer}
+  .red .cell{color:var(--red)} .yellow .cell{color:#b98f00} .green .cell{color:var(--green)} .blue .cell{color:var(--blue)}
+  .cell.skipped{background:rgba(255,255,255,.35)}
+  .cell.x::after{content:"";position:absolute;inset:8%;
+     background:
+       linear-gradient(45deg,transparent 43%,#111 43%,#111 57%,transparent 57%),
+       linear-gradient(-45deg,transparent 43%,#111 43%,#111 57%,transparent 57%)}
+  .cell.lock{border-radius:50%;font-size:clamp(12px,3.2vw,24px)}
+  .cell.lock.other{background:#333;color:#fff}
+  .cell.shake{animation:shake .3s}
+  @keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+
+  .bottom{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;padding:2px 2px 0}
+  .pen{display:flex;align-items:center;gap:4px;color:#333;font-size:13px;font-weight:700}
+  .pbox{width:clamp(26px,6vw,40px);aspect-ratio:1;border:2px solid #555;border-radius:5px;background:#fff;position:relative}
+  .pbox.x::after{content:"";position:absolute;inset:10%;
+     background:linear-gradient(45deg,transparent 42%,#111 42%,#111 58%,transparent 58%),
+                linear-gradient(-45deg,transparent 42%,#111 42%,#111 58%,transparent 58%)}
+  .scores{display:flex;align-items:center;gap:3px;flex:1;justify-content:flex-end;color:#333;font-weight:800;font-size:clamp(13px,3.4vw,20px)}
+  .sbox{min-width:clamp(30px,8vw,52px);padding:4px 2px;text-align:center;border-radius:6px;border:3px solid;background:#fff}
+  .sbox.r{border-color:var(--red)} .sbox.y{border-color:var(--yellow)} .sbox.g{border-color:var(--green)}
+  .sbox.b{border-color:var(--blue)} .sbox.p{border-color:#555} .sbox.t{border-color:#111;background:#111;color:#fff}
+
+  .info{color:var(--muted);font-size:12px;text-align:center;line-height:1.4}
+  @media (orientation:landscape) and (max-height:500px){ .info{display:none} }
+  .banner{display:none;background:#111;border:2px solid var(--yellow);border-radius:12px;padding:10px;text-align:center;font-weight:700}
+  .banner.show{display:block}
+
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%) translateY(20px);
+         background:#000c;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:9}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  .modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:10;padding:20px}
+  .modal.show{display:flex}
+  .dialog{background:var(--panel);border-radius:16px;padding:18px;max-width:340px;width:100%;text-align:center}
+  .dialog p{margin:0 0 14px;font-size:16px;line-height:1.4}
+  .dialog .actions{display:flex;gap:8px}
+  .dialog .btn{flex:1;padding:12px}
+  .btn.primary{background:var(--red)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span>Q</span><span>w</span><span>i</span><span>x</span><span>x</span></h1>
+    <button class="btn" id="undo">↶ Zurück</button>
+    <button class="btn" id="new">Neues Spiel</button>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="sheet">
+    <div id="rows"></div>
+    <div class="bottom">
+      <div class="pen">Fehlwürfe
+        <div class="pbox" data-p="0"></div><div class="pbox" data-p="1"></div>
+        <div class="pbox" data-p="2"></div><div class="pbox" data-p="3"></div>
+      </div>
+      <div class="scores">
+        <div class="sbox r" id="s0">0</div>+<div class="sbox y" id="s1">0</div>+
+        <div class="sbox g" id="s2">0</div>+<div class="sbox b" id="s3">0</div>−
+        <div class="sbox p" id="sp">0</div>=<div class="sbox t" id="st">0</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="info">Von links nach rechts ankreuzen · letzte Zahl erst ab 5 Kreuzen · Schloss antippen, wenn ein Mitspieler die Reihe geschlossen hat · letztes Kreuz einer Reihe nochmal antippen zum Entfernen</div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal"><div class="dialog">
+  <p id="mtext"></p>
+  <div class="actions"><button class="btn" id="mno">Abbrechen</button><button class="btn primary" id="myes">Ja</button></div>
+</div></div>
+
+<script>
+const ROWS = [
+  {cls:'red',    nums:[2,3,4,5,6,7,8,9,10,11,12]},
+  {cls:'yellow', nums:[2,3,4,5,6,7,8,9,10,11,12]},
+  {cls:'green',  nums:[12,11,10,9,8,7,6,5,4,3,2]},
+  {cls:'blue',   nums:[12,11,10,9,8,7,6,5,4,3,2]},
+];
+const KEY = 'qwixx-state-v1';
+const tri = n => n*(n+1)/2;
+
+function fresh(){ return {rows: ROWS.map(()=>({marks:Array(11).fill(false), locked:false, closed:false})), pen:0}; }
+let state, history = [];
+try { state = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch(e){ state = fresh(); }
+try { history = JSON.parse(localStorage.getItem(KEY+'-h')) || []; } catch(e){ history = []; }
+
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY+'-h', JSON.stringify(history.slice(-200))); } catch(e){}
+}
+function commit(fn){ history.push(JSON.stringify(state)); fn(); save(); render(); }
+
+const rightmost = r => state.rows[r].marks.lastIndexOf(true);
+const count = r => state.rows[r].marks.filter(Boolean).length;
+const rowScore = r => tri(count(r) + (state.rows[r].locked ? 1 : 0));
+
+let toastT;
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),1600); }
+function shake(el){ el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+
+function ask(text, yesLabel, onYes){
+  const m=document.getElementById('modal'); document.getElementById('mtext').textContent=text;
+  document.getElementById('myes').textContent=yesLabel;
+  m.classList.add('show');
+  document.getElementById('myes').onclick=()=>{m.classList.remove('show'); onYes();};
+  document.getElementById('mno').onclick=()=>m.classList.remove('show');
+}
+
+function tapCell(r,i,el){
+  const row = state.rows[r], rm = rightmost(r);
+  if (row.marks[i]) {
+    if (i === rm) commit(()=>{ row.marks[i]=false; if(i===10) row.locked=false; });
+    else { shake(el); toast('Nur das letzte Kreuz kann entfernt werden'); }
+    return;
+  }
+  if (row.locked || row.closed) { shake(el); toast('Diese Reihe ist geschlossen'); return; }
+  if (i < rm) { shake(el); toast('Nur von links nach rechts'); return; }
+  if (i === 10 && count(r) < 5) { shake(el); toast('Letzte Zahl erst ab 5 Kreuzen'); return; }
+  commit(()=>{ row.marks[i]=true; if(i===10){ row.locked=true; toast('Reihe geschlossen! 🔒'); } });
+}
+
+function tapLock(r,el){
+  const row = state.rows[r];
+  if (row.locked) { toast('Du hast diese Reihe geschlossen'); return; }
+  if (row.closed) { commit(()=>row.closed=false); return; }
+  ask('Hat ein Mitspieler diese Reihe geschlossen?','Schließen',()=>commit(()=>row.closed=true));
+}
+
+function tapPen(p,el){
+  if (p === state.pen-1) commit(()=>state.pen--);
+  else if (p === state.pen && state.pen < 4) commit(()=>state.pen++);
+  else shake(el);
+}
+
+function render(){
+  const host = document.getElementById('rows'); host.innerHTML='';
+  ROWS.forEach((def,r)=>{
+    const st = state.rows[r], rm = rightmost(r);
+    const div = document.createElement('div');
+    div.className = 'row '+def.cls + ((st.locked||st.closed)?' closed':'');
+    def.nums.forEach((n,i)=>{
+      const c = document.createElement('div');
+      c.className = 'cell' + (st.marks[i]?' x':'') + (!st.marks[i] && i<rm ? ' skipped':'');
+      c.textContent = n;
+      c.addEventListener('click',()=>tapCell(r,i,c));
+      div.appendChild(c);
+    });
+    const l = document.createElement('div');
+    l.className = 'cell lock' + (st.locked?' x':'') + (st.closed?' other':'');
+    l.textContent = '🔒';
+    l.addEventListener('click',()=>tapLock(r,l));
+    div.appendChild(l);
+    host.appendChild(div);
+    host.appendChild(Object.assign(document.createElement('div'),{style:'height:5px'}));
+  });
+  host.lastChild.remove();
+
+  document.querySelectorAll('.pbox').forEach(b=>{
+    const p=+b.dataset.p; b.classList.toggle('x', p<state.pen); b.onclick=()=>tapPen(p,b);
+  });
+  let total=0;
+  for(let r=0;r<4;r++){ const s=rowScore(r); total+=s; document.getElementById('s'+r).textContent=s; }
+  const pen = state.pen*5; total -= pen;
+  document.getElementById('sp').textContent = pen;
+  document.getElementById('st').textContent = total;
+
+  const closedRows = state.rows.filter(x=>x.locked||x.closed).length;
+  const b = document.getElementById('banner');
+  if (state.pen>=4 || closedRows>=2){
+    b.textContent = (state.pen>=4 ? '4 Fehlwürfe' : '2 Reihen geschlossen') + ' – Spielende! Deine Punkte: ' + total;
+    b.classList.add('show');
+  } else b.classList.remove('show');
+  document.getElementById('undo').disabled = history.length===0;
+}
+
+document.getElementById('undo').onclick=()=>{
+  if(!history.length) return; state = JSON.parse(history.pop()); save(); render();
+};
+document.getElementById('new').onclick=()=>ask('Neues Spiel starten? Der aktuelle Block wird gelöscht.','Neues Spiel',()=>{
+  state=fresh(); history=[]; save(); render();
+});
+
+render();
+if ('serviceWorker' in navigator && location.protocol==='https:') {
+  navigator.serviceWorker.register('sw.js', {scope:'./'}).catch(()=>{});
+  // Offline-Kopie bei jedem Start auffrischen (falls ein anderer Cache sie entfernt hat)
+  if (navigator.onLine && window.caches) caches.open('qwixx-v1')
+    .then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon-180.png','icon-512.png'])).catch(()=>{});
+}
+</script>
+</body>
+</html>
