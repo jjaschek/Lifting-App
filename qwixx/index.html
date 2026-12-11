@@ -63,7 +63,11 @@
   #rows{display:flex;flex-direction:column;gap:1.3cqw}
   .row{--c:var(--red);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:1cqw;padding:1cqw;border-radius:2.6cqw;
        background:color-mix(in srgb,var(--c) 13%,transparent);border:1px solid color-mix(in srgb,var(--c) 22%,transparent)}
-  .row.y{--c:var(--yellow)} .row.g{--c:var(--green)} .row.b{--c:var(--blue)}
+  .row.y{--c:var(--yellow)} .row.g{--c:var(--green)} .row.b{--c:var(--blue)} .row.n{--c:#8b91a3}
+  .cell.cr{--c:var(--red)} .cell.cy{--c:var(--yellow)} .cell.cg{--c:var(--green)} .cell.cb{--c:var(--blue)}
+  .cell .star{position:absolute;top:6%;right:8%;font-size:2.2cqw;line-height:1;color:var(--yellow)}
+  .cell.x .star{color:#fff}
+  .row .cell.bonus:not(.x){box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--yellow) 55%,transparent)}
   .cell{position:relative;aspect-ratio:1;border-radius:var(--r);display:grid;place-items:center;
         font-weight:800;font-size:4cqw;letter-spacing:-.04em;color:var(--c);
         background:var(--surf2);box-shadow:inset 0 1px 0 #ffffff0d;cursor:pointer;transition:opacity .2s,transform .1s}
@@ -96,7 +100,7 @@
   .scores{display:flex;align-items:center;gap:.9cqw;flex:1;justify-content:flex-end;font-weight:800;font-size:max(13px,2.9cqw);color:var(--muted)}
   .sbox{min-width:6.8cqw;padding:.7cqw 1cqw;text-align:center;border-radius:2cqw;background:var(--surf2);color:var(--text);
         border-bottom:3px solid var(--c,#666)}
-  .sbox.r{--c:var(--red)} .sbox.y{--c:var(--yellow)} .sbox.g{--c:var(--green)} .sbox.b{--c:var(--blue)} .sbox.p{--c:#6b7186}
+  .sbox.r{--c:var(--red)} .sbox.y{--c:var(--yellow)} .sbox.g{--c:var(--green)} .sbox.b{--c:var(--blue)} .sbox.p{--c:#6b7186} .sbox.n{--c:#6b7186}
   .sbox.t{min-width:9cqw;border:0;color:#0e1016;
           background:linear-gradient(135deg,var(--yellow),#ff9f2e);box-shadow:0 6px 18px -8px #ffc531}
 
@@ -173,7 +177,10 @@
   .mopt b{font-size:16px}
   .mopt span{font-size:13px;color:var(--muted);line-height:1.35}
   .mprev{display:flex;gap:3px}
-  .mprev i{font-style:normal;flex:1;text-align:center;font-size:11px;font-weight:800;border-radius:5px;padding:3px 0;background:#ff4d5e26;color:var(--red)}
+  .mprev i{--c:var(--red);font-style:normal;flex:1;text-align:center;font-size:11px;font-weight:800;border-radius:5px;padding:3px 0;
+           background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+  .mprev i.cy{--c:var(--yellow)} .mprev i.cg{--c:var(--green)} .mprev i.cb{--c:var(--blue)}
+  .mprev i.bo{outline:1.5px solid var(--yellow)}
   .seg{display:flex;gap:4px;background:var(--surf2);border-radius:12px;padding:3px;margin:8px 0 10px;overflow-x:auto}
   .seg button{flex:1 0 auto;border:0;background:none;color:var(--muted);font-family:inherit;font-weight:700;font-size:12.5px;padding:7px 5px;border-radius:9px}
   .seg button.on{background:var(--surf);color:var(--text)}
@@ -239,13 +246,23 @@ const MODES = {
             make:()=>[DOWN,DOWN,UP,UP]},
   mixed:   {name:'Gemixxt', desc:'Feste, durcheinander gewürfelte Zahlen in jeder Reihe – immer gleich, gut zum Vergleichen.',
             make:()=>[[5,10,3,8,2,11,6,9,4,7,12],[9,4,7,2,11,6,3,10,5,8,12],[8,3,10,5,12,7,4,9,11,6,2],[6,11,4,9,12,3,8,5,10,7,2]]},
+  colors:  {name:'Farben gemixxt', short:'Farbmix', desc:'Zahlen wie klassisch, aber die Farben wechseln innerhalb jeder Reihe. Angekreuzt wird mit dem Würfel in der Farbe des Feldes. Das Schloss hat die Farbe des letzten Feldes.',
+            make:()=>[UP,UP,DOWN,DOWN],
+            colors:[['r','g','y','b','r','y','g','b','y','g','r'],['y','b','r','g','y','b','g','r','b','r','y'],
+                    ['g','r','b','y','g','r','y','b','r','y','g'],['b','y','g','r','b','g','r','y','g','y','b']]},
+  bonus:   {name:'Bonus', desc:'Klassische Reihen mit ★-Feldern: Ein angekreuztes ★-Feld zählt doppelt (ein Extrakreuz in der Wertung der Reihe).',
+            make:()=>[UP,UP,DOWN,DOWN], bonus:[[3,7],[2,8],[4,6],[1,9]]},
   random:  {name:'Zufall', desc:'Jedes Spiel neue zufällige Reihenfolgen. Alle am Tisch brauchen denselben Block – also gemeinsam vom selben Handy ablesen oder Reihen ansagen.',
             make:()=>[shuffled(12),shuffled(12),shuffled(2),shuffled(2)]},
 };
 const modeName = m => (MODES[m]||MODES.classic).name;
+const modeShort = m => (MODES[m]||MODES.classic).short || modeName(m);
+const cellColor = (r,i) => state.colors ? state.colors[r][i] : null;      // nur im Modus „Farben gemixxt“
+const isBonus = (r,i) => !!(state.bonus && state.bonus[r].includes(i));
 const KEY = 'qwixx-state-v1', HKEY = 'qwixx-highscores-v1';
 const tri = n => n*(n+1)/2;
 const fresh = (mode='classic') => ({mode, orders: MODES[mode].make().map(a=>a.slice()),
+  colors: MODES[mode].colors || null, bonus: MODES[mode].bonus || null,
   rows: COLORS.map(()=>({marks:Array(11).fill(false), locked:false, closed:false})), pen:0});
 
 let state, history = [], scores = [], popAt = null;
@@ -255,6 +272,8 @@ try { scores = JSON.parse(localStorage.getItem(HKEY)) || []; } catch(e){ scores 
 // Ältere Spielstände ohne Modus: als Klassisch weiterführen
 if (!state.mode || !MODES[state.mode]) state.mode = 'classic';
 if (!Array.isArray(state.orders) || state.orders.length !== 4) state.orders = MODES[state.mode].make().map(a=>a.slice());
+if (state.colors === undefined) state.colors = MODES[state.mode].colors || null;
+if (state.bonus === undefined) state.bonus = MODES[state.mode].bonus || null;
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY+'-h', JSON.stringify(history.slice(-200))); } catch(e){} };
 const saveScores = () => { try { localStorage.setItem(HKEY, JSON.stringify(scores)); } catch(e){} };
@@ -264,7 +283,8 @@ function commit(fn){ history.push(JSON.stringify(state)); fn(); save(); render()
 
 const rightmost = r => state.rows[r].marks.lastIndexOf(true);
 const count = r => state.rows[r].marks.filter(Boolean).length;
-const rowScore = r => tri(count(r) + (state.rows[r].locked ? 1 : 0));
+const bonusCount = r => state.rows[r].marks.filter((m,i)=>m && isBonus(r,i)).length;
+const rowScore = r => tri(count(r) + (state.rows[r].locked ? 1 : 0) + bonusCount(r));
 const total = () => { let t=0; for(let r=0;r<4;r++) t+=rowScore(r); return t - state.pen*5; };
 const started = () => state.pen>0 || state.rows.some(x=>x.marks.some(Boolean));
 const icon = id => '<svg class="mk"><use href="#i-'+id+'"/></svg>';
@@ -299,7 +319,10 @@ function tapCell(r,i,el){
   if (i < rm) { shake(el); toast('Nur von links nach rechts'); return; }
   if (i === 10 && count(r) < 5) { shake(el); toast('Letzte Zahl erst ab 5 Kreuzen'); return; }
   popAt = r+':'+i;
-  commit(()=>{ row.marks[i]=true; if(i===10){ row.locked=true; toast('Reihe geschlossen'); } });
+  commit(()=>{ row.marks[i]=true;
+    if(i===10){ row.locked=true; const c=cellColor(r,10);
+      toast(c ? ({r:'Rot',y:'Gelb',g:'Grün',b:'Blau'})[c]+' ist geschlossen – Würfel aus dem Spiel' : 'Reihe geschlossen'); }
+    else if (isBonus(r,i)) toast('★ Bonusfeld – zählt doppelt'); });
 }
 function tapLock(r){
   const row = state.rows[r];
@@ -317,7 +340,8 @@ function newGame(mode){ state = fresh(mode || state.mode); history = []; save();
 
 function showModes(){
   const opts = Object.entries(MODES).map(([k,m])=>{
-    const prev = (k==='random' ? ['?','?','?','?','?','?','?','?','?','?',12] : m.make()[0]).map(n=>'<i>'+n+'</i>').join('');
+    const prev = (k==='random' ? ['?','?','?','?','?','?','?','?','?','?',12] : m.make()[0])
+      .map((n,i)=>'<i class="'+(m.colors?'c'+m.colors[0][i]:'')+(m.bonus&&m.bonus[0].includes(i)?' bo':'')+'">'+(m.bonus&&m.bonus[0].includes(i)?'★':n)+'</i>').join('');
     return '<button class="mopt'+(k===state.mode?' on':'')+'" data-m="'+k+'"><b>'+m.name+'</b><span>'+esc(m.desc)+'</span><div class="mprev">'+prev+'</div></button>';
   }).join('');
   dialog('<h2>Spielmodus</h2><div class="modes">'+opts+'</div>', [{label:'Abbrechen', cls:'link'}], true);
@@ -332,14 +356,14 @@ function showHighscores(markTs, filter){
   if (filter === undefined) filter = scores.length ? state.mode : 'all';
   const pool = filter==='all' ? scores : ofMode(filter);
   const list = pool.slice().sort((a,b)=>b.pts-a.pts || a.ts-b.ts).slice(0,10);
-  const tabs = '<div class="seg">'+[['all','Alle']].concat(Object.entries(MODES).map(([k,m])=>[k,m.name]))
+  const tabs = '<div class="seg">'+[['all','Alle']].concat(Object.keys(MODES).map(k=>[k,modeShort(k)]))
     .map(([k,n])=>'<button data-f="'+k+'" class="'+(k===filter?'on':'')+'">'+n+'</button>').join('')+'</div>';
   let html = '<h2>Highscore</h2>' + (scores.length ? tabs : '');
   if (list.length){
     const avg = Math.round(pool.reduce((s,x)=>s+x.pts,0)/pool.length);
     html += '<div class="stats"><div><b>'+best(pool)+'</b><span>Rekord</span></div><div><b>'+avg+'</b><span>Schnitt</span></div><div><b>'+pool.length+'</b><span>Spiele</span></div></div>'
       + '<ol class="hs">' + list.map((x,i)=>'<li class="'+(x.ts===markTs?'now':'')+'"><span class="n">'+(i+1)+'</span><span class="pts">'+x.pts+'</span>'
-        + (filter==='all' ? '<span class="m">'+modeName(x.mode||'classic')+'</span>' : '<span style="color:var(--muted)">Punkte</span>')
+        + (filter==='all' ? '<span class="m">'+modeShort(x.mode||'classic')+'</span>' : '<span style="color:var(--muted)">Punkte</span>')
         + '<span class="d">'+fmtDate(x.ts)+'</span></li>').join('') + '</ol>';
   } else html += '<p class="empty">'+(scores.length ? 'In diesem Modus noch keine Spiele gespeichert.' : 'Noch keine Spiele gespeichert. Beende ein Spiel über „Spiel beenden“, um deine Punkte einzutragen.')+'</p>';
   const btns = [{label:'Schließen', cls:'primary'}];
@@ -361,19 +385,21 @@ function endGame(){
 }
 
 function render(){
-  document.getElementById('rows').innerHTML = COLORS.map((cls,r)=>{
+  document.getElementById('rows').innerHTML = COLORS.map((rc,r)=>{
     const st = state.rows[r], rm = rightmost(r);
     const cells = state.orders[r].map((n,i)=>{
-      const cls = 'cell' + (st.marks[i]?' x':'') + (!st.marks[i] && i<rm ? ' skip':'') + (popAt===r+':'+i?' pop':'');
-      return '<div class="'+cls+'" data-r="'+r+'" data-i="'+i+'"><span class="num">'+n+'</span>'+(st.marks[i]?icon('x'):'')+'</div>';
+      const cc = cellColor(r,i), bo = isBonus(r,i);
+      const cls = 'cell' + (cc?' c'+cc:'') + (bo?' bonus':'') + (st.marks[i]?' x':'') + (!st.marks[i] && i<rm ? ' skip':'') + (popAt===r+':'+i?' pop':'');
+      return '<div class="'+cls+'" data-r="'+r+'" data-i="'+i+'"><span class="num">'+n+'</span>'+(bo?'<span class="star">★</span>':'')+(st.marks[i]?icon('x'):'')+'</div>';
     }).join('');
-    const lock = '<div class="cell lock'+(st.locked?' x':'')+(st.closed?' other':'')+'" data-r="'+r+'" data-l="1"><svg><use href="#i-lock"/></svg></div>';
-    return '<div class="row '+cls+((st.locked||st.closed)?' closed':'')+'">'+cells+lock+'</div>';
+    const lc = cellColor(r,10);
+    const lock = '<div class="cell lock'+(lc?' c'+lc:'')+(st.locked?' x':'')+(st.closed?' other':'')+'" data-r="'+r+'" data-l="1"><svg><use href="#i-lock"/></svg></div>';
+    return '<div class="row '+(state.colors?'n':rc)+((st.locked||st.closed)?' closed':'')+'">'+cells+lock+'</div>';
   }).join('');
   popAt = null;
 
   document.querySelectorAll('.pbox').forEach(b=>b.classList.toggle('x', +b.dataset.p < state.pen));
-  for(let r=0;r<4;r++) document.getElementById('s'+r).textContent=rowScore(r);
+  for(let r=0;r<4;r++){ const el=document.getElementById('s'+r); el.textContent=rowScore(r); el.classList.toggle('n', !!state.colors); }
   document.getElementById('sp').textContent = state.pen*5;
   document.getElementById('st').textContent = total();
   const mine = ofMode(state.mode);
@@ -416,7 +442,7 @@ render();
 fit();
 if ('serviceWorker' in navigator && location.protocol==='https:') {
   navigator.serviceWorker.register('sw.js', {scope:'./'}).catch(()=>{});
-  if (navigator.onLine && window.caches) caches.open('qwixx-v5')
+  if (navigator.onLine && window.caches) caches.open('qwixx-v6')
     .then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon-180.png','icon-512.png'])).catch(()=>{});
 }
 }
