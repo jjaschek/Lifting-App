@@ -44,7 +44,7 @@
   .dots i{width:9px;height:9px;border-radius:3px}
   h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.5px}
   .rec{order:9;width:100%;display:flex;gap:6px;flex-wrap:wrap}
-  .rec:empty{display:none}
+  
   .chip{display:inline-flex;align-items:center;gap:6px;background:var(--surf);border:1px solid var(--line);
         border-radius:999px;padding:5px 11px;font-size:13px;color:var(--muted);font-weight:600}
   .chip b{color:var(--text)}
@@ -118,7 +118,6 @@
     .wrap{gap:7px}
     header{flex-wrap:nowrap}
     .rec{order:0;width:auto;flex:1;justify-content:center}
-    .rec:empty{display:flex}
     .brand{margin-right:0}
     h1{font-size:21px}
     .ib,.pill{height:36px;border-radius:12px} .ib{width:36px}
@@ -166,6 +165,19 @@
   .stats b{display:block;font-size:20px}
   .stats span{font-size:12px;color:var(--muted)}
   .empty{color:var(--muted);margin:6px 0 16px}
+  .chip.mode{color:var(--text);cursor:pointer}
+  .chip.mode svg{color:var(--muted)}
+  .modes{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px;text-align:left}
+  .mopt{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);background:var(--surf2);border-radius:16px;padding:12px 14px;color:var(--text);font-family:inherit;text-align:left}
+  .mopt.on{outline:2px solid var(--yellow)}
+  .mopt b{font-size:16px}
+  .mopt span{font-size:13px;color:var(--muted);line-height:1.35}
+  .mprev{display:flex;gap:3px}
+  .mprev i{font-style:normal;flex:1;text-align:center;font-size:11px;font-weight:800;border-radius:5px;padding:3px 0;background:#ff4d5e26;color:var(--red)}
+  .seg{display:flex;gap:4px;background:var(--surf2);border-radius:12px;padding:3px;margin:8px 0 10px;overflow-x:auto}
+  .seg button{flex:1 0 auto;border:0;background:none;color:var(--muted);font-family:inherit;font-weight:700;font-size:12.5px;padding:7px 5px;border-radius:9px}
+  .seg button.on{background:var(--surf);color:var(--text)}
+  .hs .m{font-size:11px;color:var(--muted);background:var(--surf2);border-radius:6px;padding:2px 6px}
 </style>
 </head>
 <body>
@@ -204,7 +216,7 @@
     </div>
   </div>
 
-  <div class="info"><b>Tipp: Handy quer drehen für große Felder.</b><br>Von links nach rechts ankreuzen · letzte Zahl erst ab 5 Kreuzen · Schloss antippen, wenn ein Mitspieler die Reihe geschlossen hat · Spielende bestimmt ihr selbst über „Spiel beenden“ · letztes Kreuz einer Reihe nochmal antippen zum Entfernen</div>
+  <div class="info"><b>Tipp: Handy quer drehen für große Felder.</b><br>Spielmodus oben über den Modus-Knopf wählen · Von links nach rechts ankreuzen · letzte Zahl erst ab 5 Kreuzen · Schloss antippen, wenn ein Mitspieler die Reihe geschlossen hat · Spielende bestimmt ihr selbst über „Spiel beenden“ · letztes Kreuz einer Reihe nochmal antippen zum Entfernen</div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -212,24 +224,42 @@
 
 <script>
 {
-const ROWS = [
-  {cls:'r', nums:[2,3,4,5,6,7,8,9,10,11,12]},
-  {cls:'y', nums:[2,3,4,5,6,7,8,9,10,11,12]},
-  {cls:'g', nums:[12,11,10,9,8,7,6,5,4,3,2]},
-  {cls:'b', nums:[12,11,10,9,8,7,6,5,4,3,2]},
-];
+const COLORS = ['r','y','g','b'];
+const UP = [2,3,4,5,6,7,8,9,10,11,12], DOWN = UP.slice().reverse();
+// Zufällige Reihe: letzte Zahl (Schlossfeld) bleibt 12 bzw. 2, der Rest wird gemischt
+function shuffled(end){
+  const a = UP.filter(n=>n!==end);
+  for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a.concat(end);
+}
+const MODES = {
+  classic: {name:'Klassisch', desc:'Rot & Gelb von 2 bis 12, Grün & Blau von 12 bis 2.',
+            make:()=>[UP,UP,DOWN,DOWN]},
+  reverse: {name:'Umgekehrt', desc:'Andersherum: Rot & Gelb von 12 bis 2, Grün & Blau von 2 bis 12.',
+            make:()=>[DOWN,DOWN,UP,UP]},
+  mixed:   {name:'Gemixxt', desc:'Feste, durcheinander gewürfelte Zahlen in jeder Reihe – immer gleich, gut zum Vergleichen.',
+            make:()=>[[5,10,3,8,2,11,6,9,4,7,12],[9,4,7,2,11,6,3,10,5,8,12],[8,3,10,5,12,7,4,9,11,6,2],[6,11,4,9,12,3,8,5,10,7,2]]},
+  random:  {name:'Zufall', desc:'Jedes Spiel neue zufällige Reihenfolgen. Alle am Tisch brauchen denselben Block – also gemeinsam vom selben Handy ablesen oder Reihen ansagen.',
+            make:()=>[shuffled(12),shuffled(12),shuffled(2),shuffled(2)]},
+};
+const modeName = m => (MODES[m]||MODES.classic).name;
 const KEY = 'qwixx-state-v1', HKEY = 'qwixx-highscores-v1';
 const tri = n => n*(n+1)/2;
-const fresh = () => ({rows: ROWS.map(()=>({marks:Array(11).fill(false), locked:false, closed:false})), pen:0});
+const fresh = (mode='classic') => ({mode, orders: MODES[mode].make().map(a=>a.slice()),
+  rows: COLORS.map(()=>({marks:Array(11).fill(false), locked:false, closed:false})), pen:0});
 
 let state, history = [], scores = [], popAt = null;
 try { state = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch(e){ state = fresh(); }
 try { history = JSON.parse(localStorage.getItem(KEY+'-h')) || []; } catch(e){ history = []; }
 try { scores = JSON.parse(localStorage.getItem(HKEY)) || []; } catch(e){ scores = []; }
+// Ältere Spielstände ohne Modus: als Klassisch weiterführen
+if (!state.mode || !MODES[state.mode]) state.mode = 'classic';
+if (!Array.isArray(state.orders) || state.orders.length !== 4) state.orders = MODES[state.mode].make().map(a=>a.slice());
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY+'-h', JSON.stringify(history.slice(-200))); } catch(e){} };
 const saveScores = () => { try { localStorage.setItem(HKEY, JSON.stringify(scores)); } catch(e){} };
-const best = () => scores.reduce((m,x)=>Math.max(m,x.pts), -Infinity);
+const ofMode = m => scores.filter(x=>(x.mode||'classic')===m);
+const best = (list=scores) => list.reduce((m,x)=>Math.max(m,x.pts), -Infinity);
 function commit(fn){ history.push(JSON.stringify(state)); fn(); save(); render(); }
 
 const rightmost = r => state.rows[r].marks.lastIndexOf(true);
@@ -283,40 +313,62 @@ function tapPen(p,el){
   else shake(el);
 }
 
-function showHighscores(markTs){
-  const list = scores.slice().sort((a,b)=>b.pts-a.pts || a.ts-b.ts).slice(0,10);
-  let html = '<h2>Highscore</h2>';
+function newGame(mode){ state = fresh(mode || state.mode); history = []; save(); render(); }
+
+function showModes(){
+  const opts = Object.entries(MODES).map(([k,m])=>{
+    const prev = (k==='random' ? ['?','?','?','?','?','?','?','?','?','?',12] : m.make()[0]).map(n=>'<i>'+n+'</i>').join('');
+    return '<button class="mopt'+(k===state.mode?' on':'')+'" data-m="'+k+'"><b>'+m.name+'</b><span>'+esc(m.desc)+'</span><div class="mprev">'+prev+'</div></button>';
+  }).join('');
+  dialog('<h2>Spielmodus</h2><div class="modes">'+opts+'</div>', [{label:'Abbrechen', cls:'link'}], true);
+  dlg.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{
+    const m = b.dataset.m; close();
+    if (!started()) { newGame(m); toast('Modus: '+modeName(m)); return; }
+    ask('Neues Spiel im Modus „'+modeName(m)+'“ starten? Das aktuelle Spiel wird nicht gespeichert – zum Speichern vorher „Spiel beenden“ nutzen.','Neu starten',()=>{ newGame(m); toast('Modus: '+modeName(m)); });
+  });
+}
+
+function showHighscores(markTs, filter){
+  if (filter === undefined) filter = scores.length ? state.mode : 'all';
+  const pool = filter==='all' ? scores : ofMode(filter);
+  const list = pool.slice().sort((a,b)=>b.pts-a.pts || a.ts-b.ts).slice(0,10);
+  const tabs = '<div class="seg">'+[['all','Alle']].concat(Object.entries(MODES).map(([k,m])=>[k,m.name]))
+    .map(([k,n])=>'<button data-f="'+k+'" class="'+(k===filter?'on':'')+'">'+n+'</button>').join('')+'</div>';
+  let html = '<h2>Highscore</h2>' + (scores.length ? tabs : '');
   if (list.length){
-    const avg = Math.round(scores.reduce((s,x)=>s+x.pts,0)/scores.length);
-    html += '<div class="stats"><div><b>'+best()+'</b><span>Rekord</span></div><div><b>'+avg+'</b><span>Schnitt</span></div><div><b>'+scores.length+'</b><span>Spiele</span></div></div>'
-      + '<ol class="hs">' + list.map((x,i)=>'<li class="'+(x.ts===markTs?'now':'')+'"><span class="n">'+(i+1)+'</span><span class="pts">'+x.pts+'</span><span style="color:var(--muted)">Punkte</span><span class="d">'+fmtDate(x.ts)+'</span></li>').join('') + '</ol>';
-  } else html += '<p class="empty">Noch keine Spiele gespeichert. Beende ein Spiel über „Spiel beenden“, um deine Punkte einzutragen.</p>';
+    const avg = Math.round(pool.reduce((s,x)=>s+x.pts,0)/pool.length);
+    html += '<div class="stats"><div><b>'+best(pool)+'</b><span>Rekord</span></div><div><b>'+avg+'</b><span>Schnitt</span></div><div><b>'+pool.length+'</b><span>Spiele</span></div></div>'
+      + '<ol class="hs">' + list.map((x,i)=>'<li class="'+(x.ts===markTs?'now':'')+'"><span class="n">'+(i+1)+'</span><span class="pts">'+x.pts+'</span>'
+        + (filter==='all' ? '<span class="m">'+modeName(x.mode||'classic')+'</span>' : '<span style="color:var(--muted)">Punkte</span>')
+        + '<span class="d">'+fmtDate(x.ts)+'</span></li>').join('') + '</ol>';
+  } else html += '<p class="empty">'+(scores.length ? 'In diesem Modus noch keine Spiele gespeichert.' : 'Noch keine Spiele gespeichert. Beende ein Spiel über „Spiel beenden“, um deine Punkte einzutragen.')+'</p>';
   const btns = [{label:'Schließen', cls:'primary'}];
-  if (scores.length) btns.push({label:'Liste löschen', cls:'link', fn:()=>ask('Alle Highscores löschen?','Löschen',()=>{ scores=[]; saveScores(); render(); })});
+  if (scores.length) btns.push({label:'Liste löschen', cls:'link', fn:()=>ask('Alle Highscores aller Modi löschen?','Löschen',()=>{ scores=[]; saveScores(); render(); })});
   dialog(html, btns, true);
+  dlg.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>showHighscores(markTs, b.dataset.f));
 }
 function endGame(){
   if (!started()) { toast('Noch nichts angekreuzt'); return; }
-  const pts = total(), rec = scores.length && pts > best();
-  dialog('<h2>Spiel beenden</h2><div class="big">'+pts+'</div><p>'+(rec ? 'Neuer Rekord! 🎉' : 'Punkte in diesem Spiel')+'</p>', [
+  const pts = total(), mine = ofMode(state.mode), rec = mine.length && pts > best(mine);
+  dialog('<h2>Spiel beenden</h2><div class="big">'+pts+'</div><p>'+(rec ? 'Neuer Rekord im Modus „'+modeName(state.mode)+'“! 🎉' : 'Punkte · Modus „'+modeName(state.mode)+'“')+'</p>', [
     {label:'In Highscore speichern', cls:'primary', fn:()=>{
-      const ts = Date.now(); scores.push({pts, ts}); saveScores();
-      state=fresh(); history=[]; save(); render(); showHighscores(ts);
+      const ts = Date.now(); scores.push({pts, ts, mode:state.mode}); saveScores();
+      newGame(); showHighscores(ts, state.mode);
     }},
-    {label:'Ohne Speichern neu starten', fn:()=>{ state=fresh(); history=[]; save(); render(); }},
+    {label:'Ohne Speichern neu starten', fn:()=>newGame()},
     {label:'Weiterspielen', cls:'link'}
   ], true);
 }
 
 function render(){
-  document.getElementById('rows').innerHTML = ROWS.map((def,r)=>{
+  document.getElementById('rows').innerHTML = COLORS.map((cls,r)=>{
     const st = state.rows[r], rm = rightmost(r);
-    const cells = def.nums.map((n,i)=>{
+    const cells = state.orders[r].map((n,i)=>{
       const cls = 'cell' + (st.marks[i]?' x':'') + (!st.marks[i] && i<rm ? ' skip':'') + (popAt===r+':'+i?' pop':'');
       return '<div class="'+cls+'" data-r="'+r+'" data-i="'+i+'"><span class="num">'+n+'</span>'+(st.marks[i]?icon('x'):'')+'</div>';
     }).join('');
     const lock = '<div class="cell lock'+(st.locked?' x':'')+(st.closed?' other':'')+'" data-r="'+r+'" data-l="1"><svg><use href="#i-lock"/></svg></div>';
-    return '<div class="row '+def.cls+((st.locked||st.closed)?' closed':'')+'">'+cells+lock+'</div>';
+    return '<div class="row '+cls+((st.locked||st.closed)?' closed':'')+'">'+cells+lock+'</div>';
   }).join('');
   popAt = null;
 
@@ -324,8 +376,11 @@ function render(){
   for(let r=0;r<4;r++) document.getElementById('s'+r).textContent=rowScore(r);
   document.getElementById('sp').textContent = state.pen*5;
   document.getElementById('st').textContent = total();
-  document.getElementById('rec').innerHTML = scores.length
-    ? '<span class="chip"><svg><use href="#i-trophy"/></svg>Rekord <b>'+best()+'</b></span><span class="chip">'+scores.length+' Spiel'+(scores.length===1?'':'e')+'</span>' : '';
+  const mine = ofMode(state.mode);
+  document.getElementById('rec').innerHTML = '<button class="chip mode" id="modebtn" aria-label="Spielmodus wählen">'+modeName(state.mode)
+    + '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+    + (mine.length ? '<span class="chip"><svg><use href="#i-trophy"/></svg>Rekord <b>'+best(mine)+'</b></span>' : '');
+  document.getElementById('modebtn').onclick = showModes;
   document.getElementById('undo').disabled = history.length===0;
 }
 
@@ -361,7 +416,7 @@ render();
 fit();
 if ('serviceWorker' in navigator && location.protocol==='https:') {
   navigator.serviceWorker.register('sw.js', {scope:'./'}).catch(()=>{});
-  if (navigator.onLine && window.caches) caches.open('qwixx-v4')
+  if (navigator.onLine && window.caches) caches.open('qwixx-v5')
     .then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon-180.png','icon-512.png'])).catch(()=>{});
 }
 }
