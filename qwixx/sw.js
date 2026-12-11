@@ -1,6 +1,6 @@
 // Qwixx-Block: eigener Service Worker nur für den Ordner /qwixx/.
 // Löscht ausschließlich eigene Caches (qwixx-*), damit die Fitness-App im selben Repo unberührt bleibt.
-const CACHE = 'qwixx-v2';
+const CACHE = 'qwixx-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
