@@ -70,8 +70,19 @@
 
   .info{color:var(--muted);font-size:12px;text-align:center;line-height:1.4}
   @media (orientation:landscape) and (max-height:500px){ .info{display:none} }
-  .banner{display:none;background:#111;border:2px solid var(--yellow);border-radius:12px;padding:10px;text-align:center;font-weight:700}
-  .banner.show{display:block}
+  .rec{color:var(--muted);font-size:13px;font-weight:600;margin-right:auto}
+  .rec b{color:var(--yellow)}
+  .hs{list-style:none;margin:0 0 14px;padding:0;text-align:left;max-height:50vh;overflow:auto}
+  .hs li{display:flex;gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid #ffffff14;font-size:16px}
+  .hs li .n{width:26px;color:var(--muted);font-weight:700}
+  .hs li .pts{font-weight:800;min-width:44px}
+  .hs li .d{color:var(--muted);font-size:13px;margin-left:auto}
+  .hs li.top .pts{color:var(--yellow)}
+  .hs li.now{background:#ffffff12;border-radius:8px}
+  .empty{color:var(--muted);margin:0 0 14px}
+  .dialog h2{margin:0 0 10px;font-size:19px}
+  .dialog .actions.col{flex-direction:column}
+  .btn.link{background:none;color:var(--muted);font-size:13px;padding:6px}
 
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%) translateY(20px);
          background:#000c;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:9}
@@ -90,11 +101,11 @@
 <div class="wrap">
   <header>
     <h1><span>Q</span><span>w</span><span>i</span><span>x</span><span>x</span></h1>
-    <button class="btn" id="undo">↶ Zurück</button>
-    <button class="btn" id="new">Neues Spiel</button>
+    <button class="btn" id="hsbtn" aria-label="Highscore">🏆</button>
+    <button class="btn" id="undo">↶</button>
+    <button class="btn" id="new">Spiel beenden</button>
   </header>
-
-  <div class="banner" id="banner"></div>
+  <div class="rec" id="rec"></div>
 
   <div class="sheet">
     <div id="rows"></div>
@@ -111,14 +122,11 @@
     </div>
   </div>
 
-  <div class="info">Von links nach rechts ankreuzen · letzte Zahl erst ab 5 Kreuzen · Schloss antippen, wenn ein Mitspieler die Reihe geschlossen hat · letztes Kreuz einer Reihe nochmal antippen zum Entfernen</div>
+  <div class="info">Von links nach rechts ankreuzen · letzte Zahl erst ab 5 Kreuzen · Schloss antippen, wenn ein Mitspieler die Reihe geschlossen hat · Spielende bestimmt ihr selbst über „Spiel beenden“ · letztes Kreuz einer Reihe nochmal antippen zum Entfernen</div>
 </div>
 
 <div class="toast" id="toast"></div>
-<div class="modal" id="modal"><div class="dialog">
-  <p id="mtext"></p>
-  <div class="actions"><button class="btn" id="mno">Abbrechen</button><button class="btn primary" id="myes">Ja</button></div>
-</div></div>
+<div class="modal" id="modal"><div class="dialog" id="dlg"></div></div>
 
 <script>
 const ROWS = [
@@ -127,7 +135,11 @@ const ROWS = [
   {cls:'green',  nums:[12,11,10,9,8,7,6,5,4,3,2]},
   {cls:'blue',   nums:[12,11,10,9,8,7,6,5,4,3,2]},
 ];
-const KEY = 'qwixx-state-v1';
+const KEY = 'qwixx-state-v1', HKEY = 'qwixx-highscores-v1';
+let scores = [];
+try { scores = JSON.parse(localStorage.getItem(HKEY)) || []; } catch(e){ scores = []; }
+const saveScores = () => { try { localStorage.setItem(HKEY, JSON.stringify(scores)); } catch(e){} };
+const best = () => scores.reduce((m,x)=>Math.max(m,x.pts), -Infinity);
 const tri = n => n*(n+1)/2;
 
 function fresh(){ return {rows: ROWS.map(()=>({marks:Array(11).fill(false), locked:false, closed:false})), pen:0}; }
@@ -149,12 +161,48 @@ function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg
   clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),1600); }
 function shake(el){ el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 
+const modal = document.getElementById('modal'), dlg = document.getElementById('dlg');
+const close = () => modal.classList.remove('show');
+modal.addEventListener('click', e => { if (e.target === modal) close(); });
+// Dialog mit Text/HTML und Knöpfen [{label, cls, fn}]
+function dialog(html, buttons, col){
+  dlg.innerHTML = html + '<div class="actions'+(col?' col':'')+'"></div>';
+  const a = dlg.querySelector('.actions');
+  buttons.forEach(b=>{ const el=document.createElement('button'); el.className='btn '+(b.cls||''); el.textContent=b.label;
+    el.onclick=()=>{ close(); b.fn && b.fn(); }; a.appendChild(el); });
+  modal.classList.add('show');
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function ask(text, yesLabel, onYes){
-  const m=document.getElementById('modal'); document.getElementById('mtext').textContent=text;
-  document.getElementById('myes').textContent=yesLabel;
-  m.classList.add('show');
-  document.getElementById('myes').onclick=()=>{m.classList.remove('show'); onYes();};
-  document.getElementById('mno').onclick=()=>m.classList.remove('show');
+  dialog('<p>'+esc(text)+'</p>', [{label:'Abbrechen'},{label:yesLabel, cls:'primary', fn:onYes}]);
+}
+const fmtDate = ts => new Date(ts).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'});
+
+function showHighscores(markTs){
+  const list = scores.slice().sort((a,b)=>b.pts-a.pts || a.ts-b.ts).slice(0,10);
+  const html = '<h2>🏆 Highscore</h2>' + (list.length
+    ? '<ol class="hs">' + list.map((x,i)=>'<li class="'+(i===0?'top ':'')+(x.ts===markTs?'now':'')+'"><span class="n">'+(i+1)+'.</span><span class="pts">'+x.pts+'</span><span>Punkte</span><span class="d">'+fmtDate(x.ts)+'</span></li>').join('') + '</ol>'
+      + '<p class="empty">'+scores.length+' Spiel'+(scores.length===1?'':'e')+' gespielt · Schnitt '+Math.round(scores.reduce((s,x)=>s+x.pts,0)/scores.length)+' Punkte</p>'
+    : '<p class="empty">Noch keine Spiele gespeichert. Beende ein Spiel über „Spiel beenden“, um deine Punkte einzutragen.</p>');
+  const btns = [{label:'Schließen', cls:'primary'}];
+  if (scores.length) btns.push({label:'Liste löschen', cls:'link', fn:()=>ask('Alle Highscores löschen?','Löschen',()=>{ scores=[]; saveScores(); render(); })});
+  dialog(html, btns, true);
+}
+
+function total(){ let t=0; for(let r=0;r<4;r++) t+=rowScore(r); return t - state.pen*5; }
+const started = () => state.pen>0 || state.rows.some(x=>x.marks.some(Boolean));
+
+function endGame(){
+  if (!started()) { toast('Noch nichts angekreuzt'); return; }
+  const pts = total(), b = best();
+  dialog('<h2>Spiel beenden</h2><p>Du hast <b>'+pts+' Punkte</b>.'+(scores.length && pts>b ? ' Das ist ein neuer Rekord! 🎉' : '')+'</p>', [
+    {label:'In Highscore speichern', cls:'primary', fn:()=>{
+      const ts = Date.now(); scores.push({pts, ts}); saveScores();
+      state=fresh(); history=[]; save(); render(); showHighscores(ts);
+    }},
+    {label:'Ohne Speichern neu starten', fn:()=>{ state=fresh(); history=[]; save(); render(); }},
+    {label:'Weiterspielen', cls:'link'}
+  ], true);
 }
 
 function tapCell(r,i,el){
@@ -209,33 +257,25 @@ function render(){
   document.querySelectorAll('.pbox').forEach(b=>{
     const p=+b.dataset.p; b.classList.toggle('x', p<state.pen); b.onclick=()=>tapPen(p,b);
   });
-  let total=0;
-  for(let r=0;r<4;r++){ const s=rowScore(r); total+=s; document.getElementById('s'+r).textContent=s; }
-  const pen = state.pen*5; total -= pen;
-  document.getElementById('sp').textContent = pen;
-  document.getElementById('st').textContent = total;
-
-  const closedRows = state.rows.filter(x=>x.locked||x.closed).length;
-  const b = document.getElementById('banner');
-  if (state.pen>=4 || closedRows>=2){
-    b.textContent = (state.pen>=4 ? '4 Fehlwürfe' : '2 Reihen geschlossen') + ' – Spielende! Deine Punkte: ' + total;
-    b.classList.add('show');
-  } else b.classList.remove('show');
+  for(let r=0;r<4;r++) document.getElementById('s'+r).textContent=rowScore(r);
+  document.getElementById('sp').textContent = state.pen*5;
+  document.getElementById('st').textContent = total();
+  document.getElementById('rec').innerHTML = scores.length
+    ? 'Rekord: <b>'+best()+'</b> Punkte · '+scores.length+' Spiel'+(scores.length===1?'':'e') : '';
   document.getElementById('undo').disabled = history.length===0;
 }
 
 document.getElementById('undo').onclick=()=>{
   if(!history.length) return; state = JSON.parse(history.pop()); save(); render();
 };
-document.getElementById('new').onclick=()=>ask('Neues Spiel starten? Der aktuelle Block wird gelöscht.','Neues Spiel',()=>{
-  state=fresh(); history=[]; save(); render();
-});
+document.getElementById('new').onclick=endGame;
+document.getElementById('hsbtn').onclick=()=>showHighscores();
 
 render();
 if ('serviceWorker' in navigator && location.protocol==='https:') {
   navigator.serviceWorker.register('sw.js', {scope:'./'}).catch(()=>{});
   // Offline-Kopie bei jedem Start auffrischen (falls ein anderer Cache sie entfernt hat)
-  if (navigator.onLine && window.caches) caches.open('qwixx-v1')
+  if (navigator.onLine && window.caches) caches.open('qwixx-v2')
     .then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon-180.png','icon-512.png'])).catch(()=>{});
 }
 </script>
