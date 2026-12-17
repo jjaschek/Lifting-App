@@ -1,6 +1,6 @@
 // Tab „Training“: heutiger Plan, laufendes Training, letzte Einheiten
 import { esc, fk, fs, num, uid, dk, dur, longDate, addDays, monday, WD, icon, mmss } from '../util.js';
-import { S, save, safeColor, beatsPR, exById, exName, planById, planFor, workoutsOn, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt, setKg } from '../store.js';
+import { S, save, safeColor, beatsPR, exById, exName, planById, planFor, workoutsOn, isSick, setSick, SICK_COLOR, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt, setKg } from '../store.js';
 import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
 import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
@@ -26,12 +26,25 @@ function idleView() {
   const today = dk(), plan = planFor(today), done = workoutsOn(today);
   const mon = monday(new Date());
   const strip = WD.map((w, i) => {
-    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, cd = cardioOn(k).length > 0;
-    const col = did ? safeColor(planById(workoutsOn(k)[0].planId)?.color, '#a3e635') : (p ? safeColor(p.color) : '');
-    return `<button class="${k === today ? 'today' : ''}" data-tab="plan">${w}<span class="mark ${did ? 'done' : p ? '' : 'none'}" style="--pc:${col || 'transparent'}">${did ? icon('check') : ''}</span><span class="cdot" style="background:${cd ? CARDIO_COLOR : 'transparent'}"></span></button>`;
+    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, cd = cardioOn(k).length > 0, sk = isSick(k) && !did;
+    const col = did ? safeColor(planById(workoutsOn(k)[0].planId)?.color, '#a3e635') : sk ? SICK_COLOR : (p ? safeColor(p.color) : '');
+    return `<button class="${k === today ? 'today' : ''}" data-tab="plan">${w}<span class="mark ${did ? 'done' : sk ? 'sick' : p ? '' : 'none'}" style="--pc:${col || 'transparent'}">${did ? icon('check') : sk ? icon('thermo') : ''}</span><span class="cdot" style="background:${cd ? CARDIO_COLOR : 'transparent'}"></span></button>`;
   }).join('');
   const ws = sortedW(), list = showAll ? ws : ws.slice(0, 4);
-  const pc = safeColor(plan?.color, '#a3e635');
+  const sick = isSick(today) && !done.length;
+  const pc = sick ? SICK_COLOR : safeColor(plan?.color, '#a3e635');
+  if (sick) return `<div class="hero sickhero" style="--pc:${pc}">
+      <div class="hero-d">${longDate(new Date())}</div>
+      <div class="hero-t">${icon('thermo')} Krank</div>
+      <div class="hero-s">Gute Besserung! Heute wird nicht trainiert${plan ? ` (statt ${esc(plan.name)})` : ''} – deine Trainingsserie bleibt erhalten.</div>
+      <button class="btn ghost" style="margin:0" data-act="sickToday" data-v="0">Doch nicht krank</button>
+    </div>
+    <div class="strip">${strip}</div>
+    ${hintsCard()}
+    ${stepsCard()}
+    ${gameCard()}
+    ${cardioSection()}
+    ${recentSection(ws, list)}`;
   return `<div class="hero" style="--pc:${pc}">
       <div class="hero-d">${longDate(new Date())}</div>
       <div class="hero-t">${done.length ? 'Erledigt' : plan ? esc(plan.name) : 'Ruhetag'}</div>
@@ -41,15 +54,19 @@ function idleView() {
       ${plan && !done.length ? `<button class="btn primary" data-act="startPlan" data-id="${plan.id}">${icon('dumbbell')} ${esc(plan.name)} starten</button>` : ''}
       <div class="grid2"><button class="btn ghost" style="margin:0" data-act="chooseStart">${plan && !done.length ? 'Anderes Training' : 'Krafttraining'}</button>
       <button class="btn ghost" style="margin:0;color:${CARDIO_COLOR};border-color:color-mix(in srgb,${CARDIO_COLOR} 40%,transparent)" data-act="cardioNew">${icon("flame")} Cardio</button></div>
+      ${done.length ? '' : `<button class="sicklink" data-act="sickToday" data-v="1">${icon('thermo')} Heute krank</button>`}
     </div>
     <div class="strip">${strip}</div>
     ${hintsCard()}
     ${stepsCard()}
     ${gameCard()}
     ${cardioSection()}
-    <div class="sec">Letzte Krafttrainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
-    ${list.length ? list.map(histCard).join('') : '<div class="card empty">Noch keine Trainings gespeichert.</div>'}`;
+    ${recentSection(ws, list)}`;
 }
+const recentSection = (ws, list) => `<div class="sec">Letzte Krafttrainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
+    ${list.length ? list.map(histCard).join('') : '<div class="card empty">Noch keine Trainings gespeichert.</div>'}`;
+/** Heute krank melden bzw. zurücknehmen */
+A.sickToday = d => { const on = d.v === '1'; setSick(dk(), on); render(); toast(on ? 'Gute Besserung! Heute ist als Krankheitstag eingetragen.' : 'Krankheitstag entfernt'); };
 function histCard(w) {
   const p = planById(w.planId), d = new Date(w.start);
   return `<details class="card"><summary class="row">

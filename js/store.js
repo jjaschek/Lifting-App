@@ -265,6 +265,8 @@ function normalize(d) {
   d.measures = Array.isArray(d.measures) ? d.measures : [];
   d.templates = Array.isArray(d.templates) ? d.templates : [];
   d.deloads = Array.isArray(d.deloads) ? d.deloads : [];
+  // Krankheitstage (v2.42): Datumsschlüssel, an denen statt Training krank eingetragen ist
+  d.sick = Array.isArray(d.sick) ? [...new Set(d.sick.filter(k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && dk(fromKey(k)) === k))].sort() : [];
   d.settings = Object.assign({ stepGoal: 10000, theme: 'dark', lastBackup: 0, reviewSeen: '' }, d.settings);
   // ab v2.30: eigene Übungsbilder im Backup mitsichern (Standard an)
   if (typeof d.settings.backupImg !== 'boolean') d.settings.backupImg = true;
@@ -552,6 +554,14 @@ export const planFor = key => {
   const p = S.week[wdIdx(fromKey(key))];
   return p ? (planById(p) || null) : null;
 };
+export const SICK_COLOR = '#fbbf24';
+export const isSick = key => S.sick.includes(key);
+/** Tag als krank markieren bzw. die Markierung entfernen */
+export function setSick(key, on) {
+  S.sick = S.sick.filter(k => k !== key);
+  if (on) { S.sick.push(key); S.sick.sort(); }
+  save();
+}
 export const workoutsOn = key => S.workouts.filter(w => dk(new Date(w.start)) === key);
 
 // ---- Ernährung ----

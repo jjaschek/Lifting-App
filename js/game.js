@@ -59,16 +59,27 @@ function dayKeys() {
 const allSupps = k => SUPPS.every(x => suppOn(k)[x.id]);
 const activeOn = k => S.workouts.some(w => dk(new Date(w.start)) === k) || (S.cardio || []).some(c => dk(new Date(c.start)) === k);
 const loggedOn = k => dayEntries(k).length > 0;
+const sickOn = k => (S.sick || []).includes(k);
 /** Serie: aufeinanderfolgende Tage bis heute (heute darf noch offen sein) */
-function streak(test) {
+// skip: Tage, die eine Serie überbrücken, ohne mitzuzählen (Krankheitstage bei der Trainingsserie)
+const noSkip = () => false;
+function streak(test, skip = noSkip) {
   let d = new Date(), n = 0;
   if (!test(dk(d))) d = addDays(d, -1);
-  while (test(dk(d))) { n++; d = addDays(d, -1); }
+  for (let guard = 0; guard < 4000; guard++) {
+    const k = dk(d);
+    if (test(k)) n++; else if (!skip(k)) break;
+    d = addDays(d, -1);
+  }
   return n;
 }
-function bestStreak(test, keys) {
-  const ok = new Set(keys.filter(test)); let best = 0;
-  for (const k of ok) { if (ok.has(dk(addDays(fromKey(k), -1)))) continue; let n = 0, d = fromKey(k); while (ok.has(dk(d))) { n++; d = addDays(d, 1); } best = Math.max(best, n); }
+function bestStreak(test, keys, skip = noSkip) {
+  const ok = [...new Set(keys.filter(test))].sort(); let best = 0, run = 0, prev = null;
+  for (const k of ok) {
+    let linked = false;
+    if (prev) { let d = addDays(fromKey(prev), 1), g = 0; while (dk(d) < k && skip(dk(d)) && g++ < 4000) d = addDays(d, 1); linked = dk(d) === k; }
+    run = linked ? run + 1 : 1; best = Math.max(best, run); prev = k;
+  }
   return best;
 }
 
@@ -273,8 +284,14 @@ function computeGameNow() {
   const rel = { bench: bwNow ? big.bench / bwNow : 0, squat: bwNow ? big.squat / bwNow : 0, dead: bwNow ? big.dead / bwNow : 0 };
   // längste Serie an Wochen mit mind. 3 Trainings
   let bestWeeks = 0;
-  { const ks = Object.keys(perWeek).filter(k => perWeek[k] >= 3).sort(); let run = 0, prev = null;
-    for (const k of ks) { run = prev && dk(addDays(fromKey(prev), 7)) === k ? run + 1 : 1; bestWeeks = Math.max(bestWeeks, run); prev = k; } }
+  { // Wochen mit mind. 3 Krankheitstagen überbrücken die Serie (zählen aber nicht mit)
+    const sickWk = {}; for (const k of S.sick || []) { const mk = dk(monday(fromKey(k))); sickWk[mk] = (sickWk[mk] || 0) + 1; }
+    const ks = Object.keys(perWeek).filter(k => perWeek[k] >= 3).sort(); let run = 0, prev = null;
+    for (const k of ks) {
+      let linked = false;
+      if (prev) { let d = addDays(fromKey(prev), 7), g = 0; while (dk(d) < k && (sickWk[dk(d)] || 0) >= 3 && g++ < 600) d = addDays(d, 7); linked = dk(d) === k; }
+      run = linked ? run + 1 : 1; bestWeeks = Math.max(bestWeeks, run); prev = k;
+    } }
   // meiste trainierte Muskelgruppen in einer Woche
   let maxMus = 0;
   { const byWeek = {}; for (const w of ws) { const mk = dk(monday(new Date(w.start))); for (const e of w.entries) { const n = work(e.sets).length; if (n) (byWeek[mk] = byWeek[mk] || []).push([exById(e.exId), n]); } }
@@ -290,8 +307,8 @@ function computeGameNow() {
     logDays, protDays, kcalDays, fibDays, foods: Object.keys(S.food.foods || {}).length, tpls: (S.templates || []).length, suppDays,
     bwN: S.bw.length, measN, lost: maxBw && bwNow ? Math.max(0, maxBw - bwNow) : 0,
     maxMus, deloads: (S.deloads || []).filter(d => d.to < today).length, sec,
-    streaks: { active: streak(activeOn), supp: streak(allSupps), log: streak(loggedOn) },
-    bestActive: bestStreak(activeOn, keys), bestSupp: bestStreak(allSupps, keys), bestLog: bestStreak(loggedOn, keys),
+    streaks: { active: streak(activeOn, sickOn), supp: streak(allSupps), log: streak(loggedOn) },
+    bestActive: bestStreak(activeOn, keys, sickOn), bestSupp: bestStreak(allSupps, keys), bestLog: bestStreak(loggedOn, keys),
   };
   const mk = ([id, cat, title, desc, tier, icon, fn, goal, secret]) => { const v = fn(g) || 0; return { id, cat, title, desc, tier, icon, goal, secret: !!secret, value: v, unlocked: v >= goal }; };
   const base = ACH.filter(a => a[1] !== SA).map(mk);

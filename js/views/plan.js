@@ -1,6 +1,6 @@
 // Tab „Plan“: Wochenkalender, Trainingspläne, Übungen
 import { esc, fk, uid, dk, addDays, monday, WD, WDL, isoWeek, icon, fromKey, wdIdx, longDate } from '../util.js';
-import { S, save, safeColor, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS } from '../store.js';
+import { S, save, safeColor, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS, isSick, setSick, SICK_COLOR } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
 import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
 import { cardioOn } from './cardio.js';
@@ -12,19 +12,20 @@ export const title = () => 'Plan';
 export function view() {
   const mon = addDays(monday(new Date()), off * 7), today = dk();
   const days = WD.map((w, i) => {
-    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, ov = S.overrides[k] !== undefined;
-    return `<button class="day ${p ? 'has' : ''} ${k === today ? 'today' : ''} ${k < today && !did ? 'past' : ''}" style="--pc:${safeColor(p?.color)}" data-act="dayPick" data-k="${k}">
-      <span class="dn">${w}</span><span class="dd">${d.getDate()}</span><span class="dp">${p ? esc(p.name) : 'Ruhe'}</span>
+    const d = addDays(mon, i), k = dk(d), p = planFor(k), did = workoutsOn(k).length > 0, ov = S.overrides[k] !== undefined, sk = isSick(k) && !did;
+    return `<button class="day ${p || sk ? 'has' : ''} ${sk ? 'sick' : ''} ${k === today ? 'today' : ''} ${k < today && !did ? 'past' : ''}" style="--pc:${sk ? SICK_COLOR : safeColor(p?.color)}" data-act="dayPick" data-k="${k}">
+      <span class="dn">${w}</span><span class="dd">${d.getDate()}</span><span class="dp">${sk ? 'Krank' : p ? esc(p.name) : 'Ruhe'}</span>
       ${did ? `<span class="ok">${icon('check')}</span>` : ''}${cardioOn(k).length ? '<span class="cd" title="Cardio"></span>' : ''}${ov ? '<span class="ov"></span>' : ''}</button>`;
   }).join('');
   const end = addDays(mon, 6);
-  const planned = WD.filter((_, i) => planFor(dk(addDays(mon, i)))).length;
+  const planned = WD.filter((_, i) => { const k = dk(addDays(mon, i)); return planFor(k) && !(isSick(k) && !workoutsOn(k).length); }).length;
+  const sickN = WD.filter((_, i) => { const k = dk(addDays(mon, i)); return isSick(k) && !workoutsOn(k).length; }).length;
   const doneN = WD.filter((_, i) => workoutsOn(dk(addDays(mon, i))).length).length;
   return `<div class="wk-nav"><button class="ic" data-act="wk" data-v="-1" aria-label="Vorige Woche">${icon('chevL')}</button>
       <div><b>KW ${isoWeek(mon)}${off === 0 ? ' · diese Woche' : ''}</b><span>${mon.getDate()}.${mon.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.${end.getFullYear()}</span></div>
       <button class="ic" data-act="wk" data-v="1" aria-label="Nächste Woche">${icon('chevR')}</button></div>
     <div class="wk">${days}</div>
-    <div class="row between mt mute small" style="padding:0 4px"><span>${planned ? `${doneN} von ${planned} geplanten Trainings erledigt` : `${doneN} ${doneN === 1 ? 'Training' : 'Trainings'} in dieser Woche`}</span>${off ? '<button class="pill" style="border:0" data-act="wk" data-v="0">Zu heute</button>' : ''}</div>
+    <div class="row between mt mute small" style="padding:0 4px"><span>${planned ? `${doneN} von ${planned} geplanten Trainings erledigt` : `${doneN} ${doneN === 1 ? 'Training' : 'Trainings'} in dieser Woche`}${sickN ? ` · ${sickN} ${sickN === 1 ? 'Krankheitstag' : 'Krankheitstage'}` : ''}</span>${off ? '<button class="pill" style="border:0" data-act="wk" data-v="0">Zu heute</button>' : ''}</div>
     <div class="mute tiny" style="padding:6px 4px 0">Tippe auf einen Tag, um ein Training einzuplanen. Grauer Punkt unten = einmalige Änderung, pinker Punkt = Cardio erledigt.</div>
 
     <div class="sec">Trainingspläne <button data-act="planNew">${'+ Neuer Plan'}</button></div>
@@ -105,7 +106,9 @@ A.dayPick = d => {
     return `${sheetHead(longDate(date))}
       <div class="seg"><button class="${scope === 'week' ? 'on' : ''}" data-act="dayScope" data-v="week">Jeden ${WDL[wd]}</button><button class="${scope === 'once' ? 'on' : ''}" data-act="dayScope" data-v="once">Nur an diesem Tag</button></div>
       <div class="card list" style="padding:2px 14px">${S.plans.map(p => opt(p.id, p.name, safeColor(p.color), cur?.id === p.id)).join('')}${opt('rest', 'Ruhetag', '#5d6575', !cur)}</div>
-      ${ov ? '<button class="btn ghost" data-act="dayReset">Einmalige Änderung entfernen</button>' : ''}`;
+      ${ov ? '<button class="btn ghost" data-act="dayReset">Einmalige Änderung entfernen</button>' : ''}
+      ${dayKey <= dk() && (isSick(dayKey) || !workoutsOn(dayKey).length) ? `<button class="btn ${isSick(dayKey) ? '' : 'ghost'} sickbtn" data-act="daySick">${icon('thermo')} ${isSick(dayKey) ? 'Krankheitstag entfernen' : 'Als Krankheitstag eintragen'}</button>
+      <div class="mute tiny" style="padding:0 4px">Krankheitstage ersetzen das geplante Training und unterbrechen deine Trainingsserie nicht.</div>` : ''}`;
   });
 };
 A.dayScope = d => { scope = d.v; refreshSheet(); };
@@ -115,6 +118,7 @@ A.dayAssign = d => {
   else S.overrides[dayKey] = d.id;
   save(); closeSheet(); render();
 };
+A.daySick = () => { const on = !isSick(dayKey); setSick(dayKey, on); closeSheet(); render(); toast(on ? 'Als Krankheitstag eingetragen' : 'Krankheitstag entfernt'); };
 A.dayReset = () => { delete S.overrides[dayKey]; save(); closeSheet(); render(); };
 
 // ---------- Plan bearbeiten ----------
