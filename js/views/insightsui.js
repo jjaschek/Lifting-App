@@ -118,7 +118,7 @@ export function stepsStats() {
 // ---------------- Diät-Check-in ----------------
 export function checkinCard() {
   const wc = weightCheck(), M = MODES[wc.mode];
-  const head = `<div class="row between"><h3 style="margin:0">Diät-Check-in</h3><span class="pill" style="background:color-mix(in srgb,${M.color} 18%,transparent);color:${M.color}">${M.label}</span></div>`;
+  const head = `<div class="row between"><h3 style="margin:0">Diät-Check-in</h3><span class="pill" style="background:color-mix(in srgb,${M.color} 18%,transparent);color:${M.ink}">${M.label}</span></div>`;
   if (!wc.ok) return `<div class="card">${head}<div class="mute small mt">Für den Wochenvergleich brauchst du mindestens 3 Gewichtseinträge in den letzten 7 Tagen und 3 in den 7 Tagen davor (vor 7–13 Tagen) – am besten morgens nach dem Aufstehen.</div>${tdeeBlock()}</div>`;
   const col = wc.level === 'warn' ? 'var(--warn)' : wc.level === 'info' ? 'var(--carb)' : 'var(--acc)';
   const sign = v => (v > 0 ? '+' : '') + fk(v, 2);
@@ -137,13 +137,13 @@ function tdeeBlock() {
   const head = '<div class="tdee"><div class="mute small" style="font-weight:700;margin:14px 0 6px">Kalorienbedarf (Schätzung)</div>';
   if (!e.ok) return `${head}<div class="mute small">Für eine Schätzung aus deinem Gewichtsverlauf und dem, was du isst, fehlt noch:</div>
     <ul class="mute small tdee-need" style="margin:6px 0 0;padding-left:18px">${e.need.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
-  const tip = { cut: `≈ 0,5–0,75 % Abnahme pro Woche (${fk(e.cutRange[0], 0)}–${fk(e.cutRange[1], 0)} kcal)`, maintain: 'Gewicht halten', bulk: '≈ +0,25 % pro Woche' }[e.mode];
+  const tip = { cut: `≈ 0,5–0,75 % Abnahme pro Woche (${fk(e.cutRange[0], 0)}–${fk(e.cutRange[1], 0)} kcal)`, maintain: 'Gewicht halten', bulk: '≈ +0,25 % pro Woche', reverse: 'Zielwert der Reverse Diet = geschätzte Erhaltung' }[e.mode];
   const same = Math.abs(e.target - e.goal) < 50;
   return `${head}<div class="grid2" style="margin-bottom:8px">
       <div class="kpi"><span>Ø gegessen</span><b>${fk(Math.round(e.intake), 0)} <small>kcal</small></b></div>
       <div class="kpi"><span>Bedarf ≈</span><b>${fk(e.tdee, 0)} <small>kcal</small></b></div>
-      <div class="kpi"><span>Empfohlen · ${M.label}</span><b style="color:${M.color}">${fk(e.target, 0)} <small>kcal</small></b></div>
-      <div class="kpi"><span>Dein Ziel</span><b>${fk(e.goal, 0)} <small>kcal</small></b></div></div>
+      <div class="kpi"><span>${e.mode === 'reverse' ? 'Erhaltung (Reverse-Ziel)' : 'Empfohlen · ' + M.label}</span><b style="color:${M.ink}">${fk(e.target, 0)} <small>kcal</small></b></div>
+      <div class="kpi"><span>${e.mode === 'reverse' ? 'Dein Zielwert' : 'Dein Ziel'}</span><b>${fk(e.goal, 0)} <small>kcal</small></b></div></div>
     ${e.odd ? '<div class="hintline" style="border-color:var(--carb)">Die Schätzung wirkt unplausibel – vermutlich sind nicht alle Mahlzeiten eingetragen. Trag ein paar Tage vollständig ein, dann wird sie genauer.</div>'
       : same ? `<div class="mute small">Dein Ziel passt bereits zur Schätzung (${esc(tip)}).</div>`
       : `<div class="mute small" style="margin-bottom:8px">Ziel für ${M.label}: ${esc(tip)}.</div><button class="btn sm primary" data-act="tdeeApply" data-v="${e.target}">Ziel auf ${fk(e.target, 0)} kcal setzen</button>`}
@@ -152,6 +152,10 @@ function tdeeBlock() {
 A.tdeeApply = async d => {
   const mode = modeOn(dk()), kcal = +d.v, g = S.goalModes[mode], dc = Math.round((kcal - g.kcal) / 4);
   if (!(kcal > 0)) return;
+  if (mode === 'reverse') {
+    if (!(await ask(`Zielwert der Reverse Diet auf ${fk(kcal, 0)} kcal setzen? Die wöchentliche Steigerung läuft dann bis zu diesem Wert.`, 'Übernehmen'))) return;
+    S.revCfg.target = kcal; save(); render(); toast(`Reverse-Zielwert: ${fk(kcal, 0)} kcal`); return;
+  }
   if (!(await ask(`${MODES[mode].label}-Ziel auf ${fk(kcal, 0)} kcal setzen? Protein (${fk(g.p, 0)} g) und Fett bleiben gleich, Kohlenhydrate ${dc >= 0 ? '+' : '−'}${fk(Math.abs(dc), 0)} g.`, 'Übernehmen'))) return;
   applyKcalGoal(mode, kcal); render(); toast(`Ziel für ${MODES[mode].label}: ${fk(kcal, 0)} kcal`);
 };

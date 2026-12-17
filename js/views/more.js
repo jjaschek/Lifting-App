@@ -1,6 +1,6 @@
 // Tab „Mehr“: Körpergewicht, Ziele, Einstellungen, Datensicherung
 import { fk, dk, icon, mmss, fromKey } from '../util.js';
-import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageInfo, MODES, modeOn, setModeFrom, NK } from '../store.js';
+import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageInfo, MODES, modeOn, setModeFrom, NK, reverseInfo, revPhase, editReverse } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
@@ -9,7 +9,7 @@ import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush, restPushOn, setRestPush, pushFeatures, loadFeatures } from '../push.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.40';
+export const VERSION = '2.41';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -25,12 +25,14 @@ export function openBw() {
 }
 
 let editMode = null;
+const REV_LABEL = { kcal: 'Start-Kalorien', p: 'Protein (bleibt gleich)', c: 'Kohlenhydrate zum Start', f: 'Fett zum Start' };
 const GOALS = [['kcal', 'Kalorien', 'kcal', 50], ['p', 'Protein', 'g', 5], ['c', 'Kohlenhydrate', 'g', 5], ['f', 'Fett', 'g', 5], ['fib', 'Ballaststoffe', 'g', 1]];
 
 export function view() {
   const last = S.bw.slice().sort((a, b) => a.d.localeCompare(b.d)).pop();
   const active = modeOn(dk()); if (!editMode) editMode = active;
-  const g = S.goalModes[editMode], kFromMacros = g.p * 4 + g.c * 4 + g.f * 9, M = MODES[editMode];
+  const rv = editMode === 'reverse' ? reverseInfo(dk()) : null, rp = rv ? revPhase(rv.from) : null;   // laufende Reverse-Phase
+  const g = rp ? rp.start : S.goalModes[editMode], kFromMacros = g.p * 4 + g.c * 4 + g.f * 9, M = MODES[editMode];
   const b = S.body;
   return `<div class="sec" style="margin-top:4px">Körperdaten</div>
     <div class="card" style="padding:2px 16px">
@@ -53,9 +55,12 @@ export function view() {
     <div class="sec">Ernährungsziele je Modus</div>
     <div class="seg">${Object.entries(MODES).map(([k, m]) => `<button class="${editMode === k ? 'on' : ''}" data-act="goalMode" data-v="${k}">${m.label}${active === k ? ' ●' : ''}</button>`).join('')}</div>
     <div class="card" style="padding:12px 16px 2px;border-color:color-mix(in srgb,${M.color} 40%,transparent)">
-      <div class="row between"><div><b style="color:${M.color};font-size:17px">${M.label}</b><div class="mute small">${M.desc}</div></div>
-      ${active === editMode ? '<span class="pill" style="background:color-mix(in srgb,' + M.color + ' 18%,transparent);color:' + M.color + '">aktiv</span>' : '<button class="btn sm" style="width:auto" data-act="goalActivate">Ab heute aktiv</button>'}</div>
-      ${GOALS.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="goalPad" data-k="${k}">${fk(g[k], 0)} ${u}</button></div>`).join('')}</div>
+      <div class="row between"><div><b style="color:${M.ink};font-size:17px">${M.label}</b><div class="mute small">${M.desc}</div></div>
+      ${active === editMode ? '<span class="pill" style="background:color-mix(in srgb,' + M.color + ' 18%,transparent);color:' + M.ink + '">aktiv</span>' : '<button class="btn sm" style="width:auto" data-act="goalActivate">Ab heute aktiv</button>'}</div>
+      ${GOALS.map(([k, l, u]) => `<div class="cfgrow"><span>${editMode === 'reverse' ? REV_LABEL[k] || l : l}</span><button class="valbtn" data-act="goalPad" data-k="${k}">${fk(g[k], 0)} ${u}</button></div>`).join('')}
+      ${editMode === 'reverse' ? `<div class="cfgrow"><span>Zielwert (Erhaltung)<small>${rp ? 'laufende Phase' : S.revCfg.target ? 'eigener Wert' : 'aus dem Kalorienziel von Maintain'}</small></span><button class="valbtn" data-act="revTarget">${fk(rp ? rp.target : S.revCfg.target || S.goalModes.maintain.kcal, 0)} kcal</button></div>
+      <div class="cfgrow"><span>Steigerung<small>pro Woche, in kcal</small></span><div class="chips" style="flex-wrap:nowrap;flex:none">${[50, 100, 150].map(v => `<button class="chip ${(rp ? rp.step : S.revCfg.step) === v ? 'on' : ''}" data-act="revStep" data-v="${v}">+${v}</button>`).join('')}</div></div>` : ''}</div>
+    ${editMode === 'reverse' ? `<div class="mute tiny" style="padding:0 4px 6px">Startwerte = dein Diät-Niveau (beim Wechsel im Ernährung-Tab werden die Ziele des bisherigen Modus übernommen). Jede Woche steigen die Kalorien um den gewählten Schritt, bis der Zielwert erreicht ist – Protein bleibt gleich, das Plus geht zu ≈ 70 % in Kohlenhydrate, 30 % in Fett. Üblich sind 50–150 kcal pro Woche über 4–10 Wochen. Steigt dein Gewicht schneller als ≈ 0,5 % pro Woche, setz eine Woche aus.</div>` : ''}
     <div class="mute tiny" style="padding:0 4px">Aus deinen Makros ergeben sich ${fk(kFromMacros, 0)} kcal${Math.abs(kFromMacros - g.kcal) > 100 ? ' – das weicht von deinem Kalorienziel ab.' : '.'}</div>
 
     ${PUSH_URL ? pushCard() : ''}
@@ -123,10 +128,20 @@ A.keyOpen = () => openKeySetup();
 A.keyDel = async () => { if (await ask('Schlüssel für die Internetsuche entfernen?', 'Entfernen', true)) { setKey(''); render(); } };
 A.goalPad = d => {
   const [k, l, u, st] = GOALS.find(x => x[0] === d.k);
+  if (editMode === 'reverse') {   // Startwerte: laufende Phase (falls aktiv) und Vorlage für die nächste
+    const rv = reverseInfo(dk()), cur = rv ? revPhase(rv.from).start : S.goalModes.reverse;
+    return numpad({ title: `Reverse · ${l}`, value: cur[k], unit: u, dec: false, steps: [-st, st], onOk: v => { if (v > 0) { editReverse({}, { [k]: v }); render(); } } });
+  }
   numpad({ title: `${MODES[editMode].label} · ${l}`, value: S.goalModes[editMode][k], unit: u, dec: false, steps: [-st, st], onOk: v => { if (v > 0) { S.goalModes[editMode][k] = v; save(); render(); } } });
 };
 A.goalMode = d => { editMode = d.v; render(); };
-A.goalActivate = () => { setModeFrom(dk(), editMode); render(); toast(MODES[editMode].label + ' ist ab heute aktiv'); };
+A.revTarget = () => { const rv = reverseInfo(dk()), cur = rv ? revPhase(rv.from).target : S.revCfg.target || S.goalModes.maintain.kcal;
+  numpad({ title: 'Reverse · Zielwert (Erhaltung)', value: cur, unit: 'kcal', dec: false, steps: [-50, 50],
+    onOk: v => { if (!(v > 0)) return; if (v < 1000 || v > 6000) return toast('Bitte einen Wert zwischen 1.000 und 6.000 kcal');
+      editReverse({ target: v === S.goalModes.maintain.kcal ? 0 : v }); render(); } }); };
+A.revStep = d => { editReverse({ step: +d.v }); render(); };
+A.goalActivate = () => {
+  if (editMode === 'reverse' && !S.revCfg.phases[dk()]) S.revCfg.phases[dk()] = { start: { ...S.goalModes.reverse }, target: S.revCfg.target || S.goalModes.maintain.kcal, step: S.revCfg.step }; setModeFrom(dk(), editMode); render(); toast(MODES[editMode].label + ' ist ab heute aktiv'); };
 A.themeSet = d => { S.settings.theme = d.v; save(); applyTheme(); render(); };
 A.restDef = d => { S.settings.rest = +d.v; save(); render(); };
 A.backupImgTgl = () => { S.settings.backupImg = !S.settings.backupImg; save(); render(); };

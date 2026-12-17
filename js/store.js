@@ -1,5 +1,5 @@
 // Datenhaltung: alles liegt lokal im Gerät (IndexedDB, Spiegel in localStorage), mit Migration von Version 1
-import { uid, dk, fromKey, wdIdx } from './util.js';
+import { uid, dk, fromKey, wdIdx, addDays } from './util.js';
 
 const KEY = 'lift.v1';
 export const GROUPS = ['Brust', 'Rücken', 'Schultern', 'Bizeps', 'Trizeps', 'Beine', 'Core', 'Sonstige'];
@@ -191,9 +191,10 @@ function addUpperLower(d) {
   d.plans.push(...days.filter(p => p.ex.length));
 }
 export const MODES = {
-  cut: { label: 'Cut', color: '#60a5fa', desc: 'Kaloriendefizit · Fett verlieren, Muskeln halten' },
-  maintain: { label: 'Maintain', color: '#a3e635', desc: 'Erhaltung · Gewicht halten' },
-  bulk: { label: 'Bulk', color: '#fb923c', desc: 'Überschuss · Muskeln aufbauen' },
+  cut: { label: 'Cut', color: '#60a5fa', ink: 'var(--m-cut)', desc: 'Kaloriendefizit · Fett verlieren, Muskeln halten' },
+  maintain: { label: 'Maintain', color: '#a3e635', ink: 'var(--m-maintain)', desc: 'Erhaltung · Gewicht halten' },
+  bulk: { label: 'Bulk', color: '#fb923c', ink: 'var(--m-bulk)', desc: 'Überschuss · Muskeln aufbauen' },
+  reverse: { label: 'Reverse', color: '#22d3ee', ink: 'var(--m-reverse)', desc: 'Reverse Diet · nach der Diät Kalorien Woche für Woche bis zur Erhaltung anheben' },
 };
 /** Nur echte Farbwerte übernehmen (#hex) – z. B. aus importierten Backups; sonst Standardfarbe */
 export const safeColor = (c, def = '#5d6575') => typeof c === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c) ? c : def;
@@ -237,7 +238,25 @@ function normalize(d) {
   d.goals = Object.assign({ kcal: 2000, p: 140, c: 220, f: 70, fib: 30 }, d.goals);
   // Ernährungs-Modi (ab v2.5): eigene Ziele je Modus, Verlauf welcher Modus ab wann galt
   if (!d.goalModes) { d.goalModes = { cut: { ...d.goals }, maintain: { ...d.goals }, bulk: { ...d.goals } }; }
+  if (!d.goalModes.reverse && d.goalModes.cut) d.goalModes.reverse = { ...d.goalModes.cut };   // v2.41: Reverse startet vom Diät-Niveau
   for (const m of Object.keys(MODES)) d.goalModes[m] = Object.assign({ ...d.goals }, d.goalModes[m]);
+  // Reverse Diet (v2.41): Zielwert (0 = Kalorienziel von Maintain), Steigerung pro Woche, ausgesetzte Wochen je Start
+  d.revCfg = Object.assign({ target: 0, step: 100, holds: {} }, d.revCfg && typeof d.revCfg === 'object' ? d.revCfg : {});
+  if (![50, 100, 150].includes(d.revCfg.step)) d.revCfg.step = 100;
+  if (!(d.revCfg.target >= 0)) d.revCfg.target = 0;
+  const obj = o => o && typeof o === 'object' && !Array.isArray(o), KEY = /^\d{4}-\d{2}-\d{2}$/;
+  if (!obj(d.revCfg.holds)) d.revCfg.holds = {};
+  for (const k of Object.keys(d.revCfg.holds)) {
+    const l = Array.isArray(d.revCfg.holds[k]) ? [...new Set(d.revCfg.holds[k].filter(w => Number.isInteger(w) && w >= 1 && w < 1000))] : [];
+    if (KEY.test(k) && l.length) d.revCfg.holds[k] = l; else delete d.revCfg.holds[k];
+  }
+  // je Reverse-Phase (Starttag) festgehaltene Startwerte, Zielwert und Schritt – spätere Änderungen wirken nicht rückwirkend
+  if (!obj(d.revCfg.phases)) d.revCfg.phases = {};
+  for (const k of Object.keys(d.revCfg.phases)) {
+    const ph = d.revCfg.phases[k], st = ph && obj(ph.start) ? ph.start : null;
+    if (!KEY.test(k) || !st || !(+st.kcal > 0) || !(+ph.target > 0) || ![50, 100, 150].includes(ph.step)) { delete d.revCfg.phases[k]; continue; }
+    ph.start = Object.assign({ ...d.goalModes.reverse }, st);
+  }
   if (!Array.isArray(d.modeHist) || !d.modeHist.length) d.modeHist = [{ from: '2000-01-01', mode: 'maintain' }];
   d.cardio = Array.isArray(d.cardio) ? d.cardio : [];
   d.body = Object.assign({ height: null, age: null, sex: null }, d.body);
@@ -569,7 +588,61 @@ export function modeOn(key) {
   for (const h of S.modeHist.slice().sort((a, b) => a.from.localeCompare(b.from))) if (h.from <= key) m = h.mode;
   return m;
 }
-export const goalsFor = key => S.goalModes[modeOn(key)];
+/** Reverse Diet an einem Tag: Woche seit Start, heutiges Kalorienziel, Zielwert, nächste Steigerung.
+ *  Jede Woche (ab Start) steigt das Ziel um „step“ kcal, bis der Zielwert (Erhaltung) erreicht ist.
+ *  Ausgesetzte Wochen (holds) zählen nicht als Steigerung – frühere Tage behalten ihr Ziel. */
+export function reverseInfo(key = dk()) {
+  if (modeOn(key) !== 'reverse') return null;
+  const h = S.modeHist.filter(x => x.from <= key).sort((a, b) => a.from.localeCompare(b.from)).pop();
+  const from = h ? h.from : key, cfg = S.revCfg, ph = revPhase(from);
+  const start = ph.start.kcal, target = Math.max(start, ph.target), step = ph.step;
+  const week = Math.floor(Math.round((fromKey(key) - fromKey(from)) / 864e5) / 7);   // 0 = erste Woche
+  const held = new Set((cfg.holds[from] || []).filter(w => w <= week));
+  const steps = week + 1 - held.size, kcal = Math.min(target, start + step * steps);
+  const weeks = Math.max(1, Math.ceil((target - start) / step)) + (cfg.holds[from] || []).length;
+  return { from, base: ph.start, week: week + 1, weeks, kcal, start, target, step, add: kcal - start, done: kcal >= target,
+    heldNow: held.has(week), next: dk(addDays(fromKey(from), 7 * (week + 1))), nextKcal: Math.min(target, kcal + step) };
+}
+/** Ziele eines Tages; bei Reverse Diet: Startwerte plus Steigerung (Protein bleibt, ≈ 70 % Kohlenhydrate, 30 % Fett) */
+export function goalsFor(key) {
+  const m = modeOn(key);
+  if (m !== 'reverse') return S.goalModes[m];
+  const r = reverseInfo(key), g = r.base;
+  return { ...g, kcal: r.kcal, c: Math.round(g.c + r.add * .7 / 4), f: Math.round(g.f + r.add * .3 / 9) };
+}
+/** Reverse-Phase ab Starttag „from“: festgehaltene Werte, sonst die aktuellen Einstellungen (ältere Daten ohne Eintrag) */
+export function revPhase(from) {
+  return S.revCfg.phases[from] || { start: S.goalModes.reverse, target: S.revCfg.target || S.goalModes.maintain.kcal, step: S.revCfg.step };
+}
+/** Startwerte, die eine neue Reverse-Phase heute bekäme (Ziele des aktiven Modus) */
+export function reversePreview(key = dk()) {
+  if (S.revCfg.phases[key]) return S.revCfg.phases[key];
+  const g = goalsFor(key);
+  return { start: { kcal: g.kcal, p: g.p, c: g.c, f: g.f, fib: g.fib }, target: S.revCfg.target || S.goalModes.maintain.kcal, step: S.revCfg.step };
+}
+/** Reverse Diet beginnen: Start = Ziele des bisher aktiven Modus (z. B. Cut). Wurde heute schon eine Phase
+ *  begonnen (z. B. versehentlich kurz zu Maintain gewechselt), bleibt deren Startwert erhalten. */
+export function startReverse(key = dk()) {
+  if (modeOn(key) === 'reverse') return;
+  const ph = reversePreview(key);
+  S.revCfg.phases[key] = { start: { ...ph.start }, target: ph.target, step: ph.step };
+  S.goalModes.reverse = { ...ph.start };
+  setModeFrom(key, 'reverse');
+}
+/** Einstellungen der laufenden Reverse-Phase ändern (wirkt auf die ganze laufende Phase, nicht auf frühere Phasen) */
+export function editReverse(patch, startPatch) {
+  if (startPatch) Object.assign(S.goalModes.reverse, startPatch);
+  if (patch.target !== undefined) S.revCfg.target = patch.target;
+  if (patch.step !== undefined) S.revCfg.step = patch.step;
+  const r = reverseInfo(dk());
+  if (r && S.revCfg.phases[r.from]) {
+    const ph = S.revCfg.phases[r.from];
+    if (startPatch) Object.assign(ph.start, startPatch);
+    if (patch.target !== undefined) ph.target = patch.target || S.goalModes.maintain.kcal;
+    if (patch.step !== undefined) ph.step = patch.step;
+  }
+  save();
+}
 /** Modus ab heute wechseln (frühere Tage behalten ihren Modus) */
 export function setModeFrom(key, mode) {
   S.modeHist = S.modeHist.filter(h => h.from < key);

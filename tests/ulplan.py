@@ -3,6 +3,7 @@
 import asyncio, json, subprocess, sys, time
 from playwright.async_api import async_playwright
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'tests', 'out'); os.makedirs(OUT, exist_ok=True)
 srv = subprocess.Popen([sys.executable,'-m','http.server','8800','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 URL = 'http://localhost:8800/'
 STATE = "async () => { const st = await import('/js/store.js'); return JSON.parse(JSON.stringify(st.S)); }"
@@ -44,7 +45,7 @@ async def main():
         assert len(S3['plans']) == 7, len(S3['plans'])
         await pg.click('nav [data-tab=plan]'); await pg.wait_for_timeout(500)
         txt = await pg.inner_text('main'); assert 'Upper A' in txt and 'Lower B' in txt, 'Pläne nicht im Plan-Tab'
-        await pg.screenshot(path='/tmp/cdprev/ulplan.png', full_page=True)
+        await pg.screenshot(path=os.path.join(OUT, 'ulplan.png'), full_page=True)
         await b.close()
     print('ERR', errs)
 asyncio.run(main()); srv.terminate()

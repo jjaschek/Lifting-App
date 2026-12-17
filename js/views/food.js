@@ -1,6 +1,6 @@
 // Tab „Ernährung“: Kalorien, Makros, Mahlzeiten, Suche & Barcode-Scanner
 import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2 } from '../util.js';
-import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals } from '../store.js';
+import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals, reverseInfo, startReverse, reversePreview } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
@@ -18,6 +18,20 @@ document.addEventListener('visibilitychange', () => {
 });
 export const title = () => 'Ernährung';
 
+/** Reverse Diet: Woche, heutiges Ziel, nächste Steigerung, Fortschritt bis zur Erhaltung */
+function reverseCard(day, isToday) {
+  const r = reverseInfo(day); if (!r) return '';
+  const C = MODES.reverse.color, pct = r.target > r.start ? (r.kcal - r.start) / (r.target - r.start) * 100 : 100;
+  const nextDate = fromKey(r.next).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  return `<div class="card revcard" style="border-color:color-mix(in srgb,${C} 45%,transparent)">
+    <div class="row between"><b style="color:${MODES.reverse.ink};white-space:nowrap">Reverse Diet · Woche ${r.week}${r.done ? '' : `/${r.weeks}`}</b><span class="mute small" style="white-space:nowrap">+${fk(r.step, 0)} kcal/Woche</span></div>
+    <div class="row between mt"><span class="mute small">Start ${fk(r.start, 0)}</span><b>${r.done ? 'Erhaltung erreicht' : `heute ${fk(r.kcal, 0)} kcal`}</b><span class="mute small">Ziel ${fk(r.target, 0)}</span></div>
+    <div class="bar" style="margin:8px 0"><i style="width:${Math.max(3, Math.min(100, pct)).toFixed(1)}%;background:${C}"></i></div>
+    ${r.done ? `<div class="mute small">Du isst jetzt auf Erhaltungsniveau. Beobachte 1–2 Wochen dein Gewicht und wechsle dann zu Maintain.</div>${isToday ? '<button class="btn sm primary mt" data-act="revDone">Zu Maintain wechseln</button>' : ''}`
+      : `<div class="mute small">${r.heldNow ? `Diese Woche bleibt das Ziel gleich. ` : ''}Nächste Steigerung am ${nextDate} auf ${fk(r.nextKcal, 0)} kcal. Protein bleibt gleich, das Plus kommt zu ≈ 70 % aus Kohlenhydraten und 30 % aus Fett.</div>
+      ${isToday && r.week > 1 ? `<button class="btn sm mt" data-act="revHold">${r.heldNow ? 'Steigerung diese Woche doch machen' : 'Diese Woche nicht erhöhen'}</button>` : ''}`}
+  </div>`;
+}
 const bar = (v, goal, color) => `<div class="bar"><i style="width:${Math.min(100, goal ? v / goal * 100 : 0).toFixed(1)}%;background:${color}"></i></div>`;
 
 export function view() {
@@ -32,7 +46,8 @@ export function view() {
       <button class="ic" data-act="fday" data-v="1" aria-label="Nächster Tag" ${isToday ? 'disabled style="opacity:.3"' : ''}>${icon('chevR')}</button></div>
 
     ${isToday ? `<div class="seg" style="margin-bottom:12px">${Object.entries(MODES).map(([k, m]) => `<button class="${mode === k ? 'on' : ''}" style="${mode === k ? `background:${m.color};color:#0b0d12` : ''}" data-act="modeSet" data-v="${k}">${m.label}</button>`).join('')}</div>`
-      : `<div class="pill mb" style="background:color-mix(in srgb,${MODES[mode].color} 18%,transparent);color:${MODES[mode].color}">Modus an diesem Tag: ${MODES[mode].label}</div>`}
+      : `<div class="pill mb" style="background:color-mix(in srgb,${MODES[mode].color} 18%,transparent);color:${MODES[mode].ink}">Modus an diesem Tag: ${MODES[mode].label}</div>`}
+    ${mode === 'reverse' ? reverseCard(day, isToday) : ''}
     <div class="card fhero">
       <div class="ringwrap">${ring(frac, { size: 150, thick: 15 })}<div class="c"><b>${fk(Math.abs(Math.round(left)), 0)}</b><span>${left >= 0 ? 'kcal übrig' : 'kcal drüber'}</span></div></div>
       <div class="fstat">
@@ -202,10 +217,26 @@ A.qkDel = async () => {
 
 A.modeSet = async d => {
   if (d.v === modeOn(dk())) return;
+  if (d.v === 'reverse') {
+    const pv = reversePreview(dk());
+    if (pv.start.kcal >= pv.target && !(await ask(`Dein aktuelles Ziel (${fk(pv.start.kcal, 0)} kcal) liegt schon auf oder über der Erhaltung (${fk(pv.target, 0)} kcal). Die Reverse Diet ist für die Zeit nach einer Diät gedacht. Trotzdem starten?`, 'Starten'))) return;
+    startReverse(dk()); render(); const r = reverseInfo(dk());
+    toast(`Reverse Diet: Start ${fk(r.start, 0)} kcal, diese Woche ${fk(r.kcal, 0)} kcal, Ziel ${fk(r.target, 0)} kcal`); return;
+  }
   setModeFrom(dk(), d.v); render();
   const g = S.goalModes[d.v];
   toast(`${MODES[d.v].label}: ${fk(g.kcal, 0)} kcal · ${fk(g.p, 0)} g Protein`);
 };
+/** Reverse Diet: Steigerung dieser Woche aussetzen bzw. wieder aufnehmen (frühere Wochen bleiben) */
+A.revHold = () => {
+  const r = reverseInfo(dk()); if (!r) return;
+  const l = S.revCfg.holds[r.from] = (S.revCfg.holds[r.from] || []).filter(w => w !== r.week - 1);
+  if (!r.heldNow) l.push(r.week - 1);
+  save(); render(); toast(r.heldNow ? 'Steigerung diese Woche wieder aktiv' : 'Diese Woche bleibt das Ziel gleich');
+};
+A.revDone = () => { const r = reverseInfo(dk()), g = S.goalModes.maintain;
+  if (r && r.target !== g.kcal) { g.c = Math.max(0, g.c + Math.round((r.target - g.kcal) / 4)); g.kcal = r.target; }   // Maintain übernimmt den erreichten Wert
+  setModeFrom(dk(), 'maintain'); render(); toast(`Maintain: ${fk(S.goalModes.maintain.kcal, 0)} kcal`); };
 A.suppToggle = d => {
   const m = S.food.supp[day] = S.food.supp[day] || {};
   m[d.id] = !m[d.id]; if (!m[d.id]) delete m[d.id];

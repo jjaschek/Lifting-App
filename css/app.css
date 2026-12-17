@@ -806,3 +806,11 @@ header::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px;b
 [data-theme=light] .card{border:1px solid var(--line);box-shadow:var(--shadow)}
 [data-theme=light] nav{border:1px solid rgba(15,23,42,.16);border-bottom:0;box-shadow:0 -6px 24px -10px rgba(15,23,42,.28)}
 [data-theme=light] header::after{background:linear-gradient(var(--bg),rgba(227,230,236,0))}
+/* Ausgeblendete Meldung ist unsichtbar, darf aber keine Tipps (z. B. auf die Tab-Leiste) abfangen */
+#toast{pointer-events:none}
+#toast.show{pointer-events:auto}
+/* Reverse Diet */
+.revcard .bar{height:8px}
+/* Textfarben der Ernährungs-Modi: im hellen Modus dunkler für ausreichenden Kontrast */
+:root{--m-cut:#60a5fa;--m-maintain:#a3e635;--m-bulk:#fb923c;--m-reverse:#22d3ee}
+[data-theme=light]{--m-cut:#1d4ed8;--m-maintain:#4d7c0f;--m-bulk:#c2410c;--m-reverse:#0e7490}

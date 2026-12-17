@@ -56,6 +56,10 @@ export function weightCheck() {
     if (pct > .5) { level = 'warn'; msg = 'Du nimmst schneller zu als 0,5 % pro Woche – vermutlich mehr Fett als nötig. Etwas weniger essen.'; }
     else if (pct >= .1) msg = 'Gutes Tempo für einen Lean Bulk: 0,1–0,5 % pro Woche.';
     else { level = 'info'; msg = 'Kaum Zunahme. Für Muskelaufbau ca. 150–250 kcal mehr einplanen.'; }
+  } else if (mode === 'reverse') {
+    if (pct > .5) { level = 'warn'; msg = 'Dein Gewicht steigt schneller als 0,5 % pro Woche – setz die nächste Steigerung aus („Diese Woche nicht erhöhen“), bis es sich beruhigt.'; }
+    else if (pct >= -.25) msg = 'Passt zur Reverse Diet: Gewicht stabil oder leicht steigend (anfangs oft Wasser und Glykogen). Steigerung fortsetzen.';
+    else { level = 'info'; msg = 'Du nimmst noch ab – die Steigerung kann weiterlaufen, ggf. mit größerem Schritt (+150 kcal).'; }
   } else {
     if (Math.abs(pct) > .5) { level = 'info'; msg = `Dein Gewicht ${pct > 0 ? 'steigt' : 'sinkt'} um mehr als 0,5 % pro Woche – für Erhaltung ggf. Kalorien anpassen.`; }
     else msg = 'Gewicht stabil – passt zur Erhaltung.';
@@ -95,7 +99,8 @@ export function tdeeEstimate() {
   const wk = p => p / 100 * kg * KCAL_PER_KG / 7;   // kcal pro Tag für p % Körpergewicht pro Woche
   const rec = { cut: Math.max(1200, r50(tdee - wk(.625))), maintain: r50(tdee), bulk: r50(tdee + wk(.25)) };
   return { ok: true, mode, len: r.len, foodDays: r.days.length, intake, tdee, odd, kg, kgWk: perDay * 7, pctWk: perDay * 7 / kg * 100,
-    rec, cutRange: [r50(tdee - wk(.75)), r50(tdee - wk(.5))], target: rec[mode], goal: S.goalModes[mode].kcal };
+    rec, cutRange: [r50(tdee - wk(.75)), r50(tdee - wk(.5))], target: mode === 'reverse' ? rec.maintain : rec[mode],
+    goal: mode === 'reverse' ? Math.max(S.goalModes.reverse.kcal, S.revCfg.target || S.goalModes.maintain.kcal) : S.goalModes[mode].kcal };
 }
 /** Kalorienziel eines Modus setzen: Protein und Fett bleiben, Kohlenhydrate gleichen die Differenz aus */
 export function applyKcalGoal(mode, kcal) {
