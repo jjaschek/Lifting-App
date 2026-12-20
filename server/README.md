@@ -43,13 +43,30 @@ Art des Pushs: Vor jedem Push vermerkt der Worker unter `last:<id>`, ob es ein P
 `GET /status` liefert sie als `push` (nur, wenn höchstens 130 s alt) – der Service Worker zeigt „Pause vorbei“ nur bei
 `push: "rest"`. Bitte den Worker nach diesem Update neu einspielen.
 
+## Freunde (ab App-Version 2.43)
+
+Kein zusätzliches Setup nötig – nur den aktuellen `worker.js` einspielen (Dashboard: Code ersetzen → Deploy, oder `npx wrangler deploy`).
+Prüfen: `…/features` zeigt `"social":true`.
+
+- Profil: zufällige 12-stellige ID + 64-stelliger geheimer Schlüssel; der Server speichert nur den SHA-256-Hash.
+  Die App hält beides nur im `localStorage` des Geräts (nicht im Backup).
+- Freundschaft nur nach Anfrage + Bestätigung; den geteilten Stand (`ss:<id>`, max. 120 KB) dürfen nur bestätigte Freunde abrufen.
+- KV-Schlüssel: `su:<id>` Name + Hash, `sr:<id>` Beziehungen (f/i/o), `ss:<id>` geteilter Stand.
+- Endpunkte (alle POST, JSON): `/social/register`, `/social/name`, `/social/state`, `/social/publish`, `/social/request`,
+  `/social/accept`, `/social/decline`, `/social/remove`, `/social/friend`, `/social/delete`, `/social/lookup`.
+- Die App veröffentlicht nur bei Änderung und höchstens alle 5 Minuten – das schont das KV-Schreibkontingent (Free-Plan: 1.000/Tag).
+- Missbrauchsschutz: höchstens 60 neue Profile pro Tag für alle zusammen (wer es ausschöpft, blockiert neue Profile bis zum nächsten Tag – für eine private App vertretbar) und 5 pro IP und Stunde, höchstens 30 offene ausgehende und 50 eingehende Anfragen.
+- Ablauf: geteilter Stand nach 90 Tagen ohne Aktualisierung, Profile und Beziehungen nach 400 Tagen ohne Nutzung (wird beim Teilen monatlich verlängert).
+- Einseitige Einträge (KV ist nicht transaktional) werden bei `/social/state` erkannt und repariert; Daten gibt es nur bei beidseitiger Freundschaft.
+- `/social/lookup` liefert zu einem Freundescode nur den Namen (für die Rückfrage vor einer Anfrage).
+
 ## Gespeicherte Daten (pro Gerät)
 - Push-Abo (Endpoint des Apple/Google-Push-Dienstes), Zeitzone, Erinnerungs-Stunde
 - Datum + Liste der heute noch offenen Supplemente
 - Optional: Schrittzahlen der letzten 90 Tage, geschickt von einem iOS-Kurzbefehl (`steps:<key>`)
 - Während einer Satzpause: Ende der Pause + Name der nächsten Übung (wird nach spätestens 10 Minuten gelöscht)
 
-Keine sonstigen Trainings-, Ernährungs- oder Körperdaten.
+Keine sonstigen Trainings-, Ernährungs- oder Körperdaten – außer man legt ein Freunde-Profil an: dann den geteilten Stand (siehe „Freunde“), nur für bestätigte Freunde abrufbar.
 
 ## Endpunkte
 `GET /vapid` · `GET /features` · `POST /subscribe` · `POST /status` · `GET /status?id=` (enthält `rest`, wenn gerade eine Pause

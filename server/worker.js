@@ -6,6 +6,8 @@
 // und ist nicht alles abgehakt, wird eine Push-Nachricht ohne Inhalt gesendet.
 // Der Service Worker der App holt sich dann die offene Liste und zeigt die Benachrichtigung.
 //
+// Freunde (ab v2.43): Profile, Freundschaftsanfragen und geteilter Trainingsstand – siehe Abschnitt „Freunde“.
+//
 // Pausenende (ab v2.30): Die App meldet Ende der Satzpause + Übungsname (POST /rest), der Worker schickt
 // zum Zeitpunkt einen Push ohne Inhalt; der Service Worker holt den Text über GET /status (Feld „rest“).
 //  - präzise: Durable Object „RestTimer“ (Binding „REST“, SQLite-backed, Free-Plan) mit Alarm je Gerät
@@ -144,6 +146,116 @@ export class RestTimer {
   }
 }
 
+// ---- Freunde (ab v2.43) ----
+// Jedes Gerät hat ein Profil (id + geheimer Schlüssel, nur der SHA-256-Hash liegt hier). Freundschaft nur nach
+// Anfrage + Bestätigung. Gespeichert werden je Nutzer: Name (su:), Beziehungen (sr: f = Freunde, i = eingehende,
+// o = ausgehende Anfragen) und der zuletzt veröffentlichte Stand (ss:), den nur bestätigte Freunde abrufen können.
+const okSid = id => typeof id === 'string' && /^[0-9a-f]{12}$/.test(id);
+const SNAP_MAX = 120000, REL_MAX = 200, OUT_MAX = 30, REG_DAY = 60;
+const DAY = 86400, TTL_USER = 400 * DAY, TTL_SNAP = 90 * DAY;   // inaktive Profile verfallen, geteilter Stand nach 90 Tagen ohne Aktualisierung
+const regIp = new Map();   // pro Isolate: Registrierungen je IP und Stunde (zusätzlich zum Tageslimit in KV)
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const sha = async t => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+const cleanName = n => typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f<>\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().slice(0, 30) : '';
+const relOf = async (env, id) => Object.assign({ f: [], i: [], o: [] }, await env.LIFT.get('sr:' + id, 'json'));
+const relPut = (env, id, r) => env.LIFT.put('sr:' + id, JSON.stringify({ f: r.f.slice(0, REL_MAX), i: r.i.slice(0, REL_MAX), o: r.o.slice(0, OUT_MAX) }), { expirationTtl: TTL_USER });
+const without = (l, x) => l.filter(v => v !== x), withOne = (l, x) => l.includes(x) ? l : [...l, x];
+async function socialAuth(env, b) {
+  if (!okSid(b.uid) || typeof b.secret !== 'string' || b.secret.length !== 64) return null;
+  const u = await env.LIFT.get('su:' + b.uid, 'json');
+  return u && u.h === await sha(b.secret) ? u : null;
+}
+const plainObj = o => o && typeof o === 'object' && !Array.isArray(o);
+async function social(env, path, b, ip = '') {
+  if (path === '/social/register') {
+    const name = cleanName(b.name); if (!name) return json({ error: 'name' }, 400);
+    // Missbrauchsschutz: je IP höchstens 5 pro Stunde (pro Isolate) und insgesamt REG_DAY pro Tag (schont das KV-Kontingent)
+    const hr = Math.floor(Date.now() / 3600000), ipk = ip + '|' + hr, n = regIp.get(ipk) || 0;
+    if (ip && n >= 5) return json({ error: 'rate' }, 429);
+    if (regIp.size > 5000) regIp.clear(); regIp.set(ipk, n + 1);
+    const dkey = 'regday:' + new Date().toISOString().slice(0, 10), cnt = +(await env.LIFT.get(dkey)) || 0;
+    if (cnt >= REG_DAY) return json({ error: 'rate' }, 429);
+    await env.LIFT.put(dkey, String(cnt + 1), { expirationTtl: 2 * DAY });
+    const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12), secret = hex(crypto.getRandomValues(new Uint8Array(32)));
+    await env.LIFT.put('su:' + id, JSON.stringify({ name, h: await sha(secret), t: Date.now(), r: Date.now() }), { expirationTtl: TTL_USER });
+    return json({ id, secret, name });
+  }
+  if (path === '/social/lookup') {   // Name zu einem Freundescode (für die Rückfrage vor einer Anfrage)
+    if (!okSid(b.who)) return json({ error: 'who' }, 400);
+    const u = await env.LIFT.get('su:' + b.who, 'json'); return u ? json({ name: u.name }) : json({ error: 'unknown' }, 404);
+  }
+  const me = await socialAuth(env, b); if (!me) return json({ error: 'auth' }, 401);
+  const id = b.uid, other = b.who;
+  if (path === '/social/name') { const name = cleanName(b.name); if (!name) return json({ error: 'name' }, 400); me.name = name; me.r = Date.now(); await env.LIFT.put('su:' + id, JSON.stringify(me), { expirationTtl: TTL_USER }); return json({ ok: true, name }); }
+  if (path === '/social/state') {
+    const r = await relOf(env, id), names = {};
+    for (const x of new Set([...r.f, ...r.i, ...r.o])) { const u = await env.LIFT.get('su:' + x, 'json'); if (u) names[x] = u.name; }
+    // Reparatur einseitiger Einträge (KV ist nicht transaktional): nur beidseitige Freundschaften zählen,
+    // eine verlorene eingehende Anfrage beim Gegenüber wird nachgetragen
+    let fix = false;
+    for (const x of [...r.f, ...r.o]) {
+      if (names[x] === undefined) { r.f = without(r.f, x); r.o = without(r.o, x); fix = true; continue; }
+      const o = await relOf(env, x);
+      if (r.f.includes(x) && !o.f.includes(id)) {
+        if (o.o.includes(id) || o.i.includes(id)) continue;   // Gegenüber hat noch eine offene Anfrage → abwarten
+        r.f = without(r.f, x); fix = true;
+      } else if (r.o.includes(x) && !o.i.includes(id) && !o.f.includes(id)) { o.i = withOne(o.i, id); await relPut(env, x, o); }
+    }
+    if (fix) await relPut(env, id, r);
+    const upd = {}; for (const x of r.f) { const s = await env.LIFT.get('ss:' + x, 'json'); upd[x] = s ? s.t : 0; }
+    const list = (l, extra) => l.filter(x => names[x] !== undefined).map(x => ({ id: x, name: names[x], ...(extra ? { t: upd[x] || 0 } : {}) }));
+    return json({ me: { id, name: me.name }, friends: list(r.f, true), incoming: list(r.i), outgoing: list(r.o) });
+  }
+  if (path === '/social/publish') {
+    if (!plainObj(b.snap)) return json({ error: 'snap' }, 400);
+    const snap = JSON.stringify(b.snap); if (new TextEncoder().encode(snap).length > SNAP_MAX) return json({ error: 'size' }, 413);
+    await env.LIFT.put('ss:' + id, JSON.stringify({ t: Date.now(), snap: b.snap }), { expirationTtl: TTL_SNAP });
+    if (Date.now() - (me.r || 0) > 30 * DAY) {   // Profil und Beziehungen höchstens monatlich verlängern (wenige Schreibvorgänge)
+      me.r = Date.now(); await env.LIFT.put('su:' + id, JSON.stringify(me), { expirationTtl: TTL_USER }); await relPut(env, id, await relOf(env, id));
+    }
+    return json({ ok: true });
+  }
+  if (path === '/social/delete') {
+    const r = await relOf(env, id);
+    for (const x of new Set([...r.f, ...r.i, ...r.o])) { const o = await relOf(env, x); o.f = without(o.f, id); o.i = without(o.i, id); o.o = without(o.o, id); await relPut(env, x, o); }
+    await env.LIFT.delete('su:' + id); await env.LIFT.delete('sr:' + id); await env.LIFT.delete('ss:' + id);
+    return json({ ok: true });
+  }
+  if (!okSid(other) || other === id) return json({ error: 'who' }, 400);
+  const ou = await env.LIFT.get('su:' + other, 'json'); if (!ou) return json({ error: 'unknown' }, 404);
+  const r = await relOf(env, id), o = await relOf(env, other);
+  if (path === '/social/request') {
+    if (r.f.includes(other)) return json({ status: 'friends', name: ou.name });
+    if (r.i.includes(other)) {   // die andere Person hat schon angefragt → direkt befreundet
+      r.i = without(r.i, other); o.o = without(o.o, id); r.f = withOne(r.f, other); o.f = withOne(o.f, id);
+      await relPut(env, id, r); await relPut(env, other, o); return json({ status: 'friends', name: ou.name });
+    }
+    if (r.o.includes(other)) return json({ status: 'requested', name: ou.name });   // schon angefragt – nichts schreiben
+    if (o.i.length >= 50 || r.o.length >= OUT_MAX) return json({ error: 'full' }, 429);
+    r.o = withOne(r.o, other); o.i = withOne(o.i, id); await relPut(env, id, r); await relPut(env, other, o);
+    return json({ status: 'requested', name: ou.name });
+  }
+  if (path === '/social/accept') {
+    if (!r.i.includes(other) || !o.o.includes(id)) {   // Anfrage muss auf beiden Seiten bestehen (sonst verwaisten Rest entfernen)
+      if (r.i.includes(other)) { r.i = without(r.i, other); await relPut(env, id, r); }
+      return json({ error: 'no request' }, 409);
+    }
+    r.i = without(r.i, other); o.o = without(o.o, id); r.f = withOne(r.f, other); o.f = withOne(o.f, id);
+    await relPut(env, id, r); await relPut(env, other, o); return json({ status: 'friends' });
+  }
+  if (path === '/social/decline' || path === '/social/remove') {   // ablehnen, zurückziehen oder Freundschaft beenden
+    r.i = without(r.i, other); r.o = without(r.o, other); r.f = without(r.f, other);
+    o.i = without(o.i, id); o.o = without(o.o, id); o.f = without(o.f, id);
+    await relPut(env, id, r); await relPut(env, other, o); return json({ ok: true });
+  }
+  if (path === '/social/friend') {
+    if (!r.f.includes(other) || !o.f.includes(id)) return json({ error: 'not friends' }, 403);
+    const s = await env.LIFT.get('ss:' + other, 'json');
+    return json({ name: ou.name, t: s ? s.t : 0, snap: s ? s.snap : null });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -153,7 +265,7 @@ export default {
       // Welche Zusatzfunktionen dieser Server kann (Pausen-Push: Durable Object oder Minuten-Cron läuft)
       if (req.method === 'GET' && path === '/features') {
         const cron = +(await env.LIFT.get('cron:minute')) || 0;
-        return json({ rest: !!env.REST || Date.now() - cron < 2 * 3600000, precise: !!env.REST });
+        return json({ rest: !!env.REST || Date.now() - cron < 2 * 3600000, precise: !!env.REST, social: true });
       }
       if (req.method === 'GET' && path === '/status') {
         const id = url.searchParams.get('id'); if (!okId(id)) return json({ error: 'id' }, 400);
@@ -182,7 +294,9 @@ export default {
         return new Response(`OK – ${n} Schritte für ${d} gespeichert`, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       }
       if (req.method !== 'POST') return json({ error: 'not found' }, 404);
+      if (+(req.headers.get('Content-Length') || 0) > 150000) return json({ error: 'size' }, 413);
       const body = await req.json().catch(() => ({}));
+      if (path.startsWith('/social/')) return await social(env, path, body, req.headers.get('CF-Connecting-IP') || '');
       if (path === '/subscribe') {
         const s = body.sub;
         if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint)) return json({ error: 'sub' }, 400);

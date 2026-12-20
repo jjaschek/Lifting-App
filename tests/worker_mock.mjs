@@ -63,10 +63,10 @@ const cron = (env, t, expr = '* * * * *') => W.scheduled({ scheduledTime: t, cro
 {
   const env = { LIFT: kv() };
   let f = await call(env, 'GET', '/features');
-  assert.deepEqual(f.j, { rest: false, precise: false }, 'ohne DO und ohne Cron keine Pausen-Pushes');
+  assert.deepEqual(f.j, { rest: false, precise: false, social: true }, 'ohne DO und ohne Cron keine Pausen-Pushes');
   await cron(env, Date.now());
   f = await call(env, 'GET', '/features');
-  assert.deepEqual(f.j, { rest: true, precise: false }, 'Minuten-Cron schaltet Funktion frei');
+  assert.deepEqual(f.j, { rest: true, precise: false, social: true }, 'Minuten-Cron schaltet Funktion frei');
   const w0 = env.LIFT.writes; for (let i = 1; i <= 5; i++) await cron(env, Date.now() + i * 60000);
   assert.equal(env.LIFT.writes, w0, 'Cron schreibt cron:minute höchstens stündlich');
 
@@ -141,7 +141,7 @@ const cron = (env, t, expr = '* * * * *') => W.scheduled({ scheduledTime: t, cro
 // ================= 3) Präzise: Durable Object mit Alarm =================
 {
   const ref = {}, env = { LIFT: kv() }; ref.env = env; env.REST = doNs(ref);
-  assert.deepEqual((await call(env, 'GET', '/features')).j, { rest: true, precise: true });
+  assert.deepEqual((await call(env, 'GET', '/features')).j, { rest: true, precise: true, social: true });
   const { j: { id } } = await call(env, 'POST', '/subscribe', subBody('d'));
   const at = Date.now() + 120000;
   await call(env, 'POST', '/rest', { id, at, ex: 'Latzug · Satz 3', t: 10 });
@@ -175,6 +175,63 @@ const cron = (env, t, expr = '* * * * *') => W.scheduled({ scheduledTime: t, cro
   await call(env, 'POST', '/unsubscribe', { id });
   assert.equal(o.state.alarm, null, 'Abmelden storniert Pause');
   console.log('Durable Object: ok');
+}
+// ================= 3) Freunde =================
+{
+  const env = { LIFT: kv() };
+  const reg = async name => (await call(env, 'POST', '/social/register', { name })).j;
+  const A = await reg('Jonas'), B = await reg('  Max<script>  '), C = await reg('Eve');
+  assert.match(A.id, /^[0-9a-f]{12}$/); assert.equal(A.secret.length, 64); assert.equal(B.name, 'Maxscript');
+  assert.ok(!JSON.stringify([...env.LIFT.m.values()]).includes(A.secret), 'Schlüssel nur als Hash gespeichert');
+  assert.equal((await call(env, 'POST', '/social/register', { name: '   ' })).status, 400, 'Name nötig');
+  const as = (u, extra = {}) => ({ uid: u.id, secret: u.secret, ...extra });
+  assert.equal((await call(env, 'POST', '/social/state', { uid: A.id, secret: B.secret })).status, 401, 'falscher Schlüssel');
+  // Stand veröffentlichen, aber noch nicht befreundet → kein Zugriff
+  await call(env, 'POST', '/social/publish', as(A, { snap: { level: 7 } }));
+  assert.equal((await call(env, 'POST', '/social/friend', as(B, { who: A.id }))).status, 403, 'vor Bestätigung kein Zugriff');
+  assert.equal((await call(env, 'POST', '/social/publish', as(A, { snap: { x: 'y'.repeat(130000) } }))).status, 413, 'zu groß');
+  // Anfrage B → A, A sieht sie, Ablehnen geht, erneute Anfrage + Annehmen
+  let r = await call(env, 'POST', '/social/request', as(B, { who: A.id })); assert.equal(r.j.status, 'requested'); assert.equal(r.j.name, 'Jonas');
+  let st = (await call(env, 'POST', '/social/state', as(A))).j; assert.deepEqual(st.incoming, [{ id: B.id, name: 'Maxscript' }]);
+  assert.deepEqual((await call(env, 'POST', '/social/state', as(B))).j.outgoing, [{ id: A.id, name: 'Jonas' }]);
+  assert.equal((await call(env, 'POST', '/social/friend', as(B, { who: A.id }))).status, 403, 'nur Anfrage → kein Zugriff');
+  await call(env, 'POST', '/social/decline', as(A, { who: B.id }));
+  st = (await call(env, 'POST', '/social/state', as(B))).j; assert.deepEqual(st.outgoing, [], 'abgelehnt');
+  await call(env, 'POST', '/social/request', as(B, { who: A.id }));
+  assert.equal((await call(env, 'POST', '/social/accept', as(C, { who: B.id }))).status, 409, 'nur eigene Anfragen annehmen');
+  assert.equal((await call(env, 'POST', '/social/accept', as(A, { who: B.id }))).j.status, 'friends');
+  r = await call(env, 'POST', '/social/friend', as(B, { who: A.id })); assert.equal(r.status, 200); assert.deepEqual(r.j.snap, { level: 7 }); assert.equal(r.j.name, 'Jonas');
+  assert.equal((await call(env, 'POST', '/social/friend', as(A, { who: B.id }))).j.snap, null, 'B hat noch nichts geteilt');
+  assert.equal((await call(env, 'POST', '/social/friend', as(C, { who: A.id }))).status, 403, 'Fremde sehen nichts');
+  st = (await call(env, 'POST', '/social/state', as(A))).j; assert.equal(st.friends.length, 1); assert.ok(st.friends[0].t === 0);
+  // Gegenseitige Anfrage → sofort befreundet
+  await call(env, 'POST', '/social/request', as(A, { who: C.id }));
+  assert.equal((await call(env, 'POST', '/social/request', as(C, { who: A.id }))).j.status, 'friends');
+  assert.equal((await call(env, 'POST', '/social/request', as(A, { who: A.id }))).status, 400, 'nicht sich selbst');
+  assert.equal((await call(env, 'POST', '/social/request', as(A, { who: 'ffffffffffff' }))).status, 404);
+  // Entfernen beendet den Zugriff für beide
+  await call(env, 'POST', '/social/remove', as(C, { who: A.id }));
+  assert.equal((await call(env, 'POST', '/social/friend', as(C, { who: A.id }))).status, 403);
+  // Profil löschen räumt bei Freunden auf
+  await call(env, 'POST', '/social/delete', as(A));
+  assert.equal((await call(env, 'POST', '/social/state', as(A))).status, 401);
+  st = (await call(env, 'POST', '/social/state', as(B))).j; assert.deepEqual(st.friends, [], 'gelöschtes Profil verschwindet bei Freunden');
+  assert.ok(![...env.LIFT.m.keys()].some(k => k.endsWith(A.id)), 'alle Daten von A gelöscht');
+  // Härtung: Typprüfung, Name nachschlagen, doppelte Anfrage ohne Schreiben, einseitige Freundschaft repariert, Limits
+  const D = await reg('Dora'), E = await reg('Emil');
+  assert.equal((await call(env, 'POST', '/social/publish', as(D, { snap: '<img>' }))).status, 400, 'Stand muss ein Objekt sein');
+  assert.equal((await call(env, 'POST', '/social/lookup', { who: D.id })).j.name, 'Dora');
+  await call(env, 'POST', '/social/request', as(E, { who: D.id })); const w1 = env.LIFT.writes;
+  await call(env, 'POST', '/social/request', as(E, { who: D.id })); assert.equal(env.LIFT.writes, w1, 'doppelte Anfrage schreibt nicht');
+  await call(env, 'POST', '/social/accept', as(D, { who: E.id }));
+  const ed = JSON.parse(env.LIFT.m.get('sr:' + E.id)); ed.f = []; env.LIFT.m.set('sr:' + E.id, JSON.stringify(ed));   // E „verliert“ die Freundschaft
+  assert.deepEqual((await call(env, 'POST', '/social/state', as(D))).j.friends, [], 'einseitige Freundschaft wird nicht angezeigt');
+  // Tageslimit für neue Profile
+  for (let i = 0; i < 70; i++) await call(env, 'POST', '/social/register', { name: 'x' + i });
+  assert.equal((await call(env, 'POST', '/social/register', { name: 'zu viel' })).status, 429, 'Tageslimit');
+  const big = await W.fetch(new Request('https://w.example/social/publish', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': '999999' }, body: '{}' }), env);
+  assert.equal(big.status, 413, 'zu großer Body vor dem Parsen abgewiesen');
+  console.log('Freunde: ok');
 }
 Date.now = realNow;
 console.log('WORKER OK');

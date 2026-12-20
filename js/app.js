@@ -13,6 +13,8 @@ import { celebrate } from './views/gameui.js';
 import './views/review.js';
 import { applyTheme } from './theme.js';
 import { pullSteps } from './insights.js';
+import { handleFriendLink } from './views/friends.js';
+import { publish } from './social.js';
 applyTheme();
 import * as train from './views/train.js';
 import * as plan from './views/plan.js';
@@ -88,7 +90,11 @@ window.addEventListener('lift-save-failed', () => {
 });
 window.addEventListener('lift-save-ok', () => { const b = document.getElementById('savebar'); if (b) b.remove(); toast('Wieder gespeichert'); });
 let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); syncSupps(); stepSync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); syncSupps(); stepSync(); socialSync(); } else publish(false, true).catch(() => {}); });
+// Freunde: Freundes-Link aus der Adresse verarbeiten, eigenen Stand teilen (nur bei Änderung, gedrosselt)
+function socialSync() { publish().catch(() => {}); }
+setTimeout(() => { handleFriendLink(); socialSync(); }, 1200);
+addEventListener('hashchange', () => handleFriendLink());
 syncSupps();
 function stepSync() { pullSteps().then(n => { if (n > 0 && document.getElementById('modal').hidden) render(); }); }
 setTimeout(stepSync, 800);

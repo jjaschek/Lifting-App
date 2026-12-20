@@ -825,3 +825,15 @@ header::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px;b
 .sickbtn{display:flex;align-items:center;justify-content:center;gap:8px}
 :root{--sick-ink:#fbbf24}
 [data-theme=light]{--sick-ink:#b45309}
+/* Freunde (v2.43) */
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpis .kpi{padding:10px 10px}.kpis .kpi b{font-size:18px}
+.frcard{display:flex;align-items:center;gap:12px;padding:14px 16px;color:inherit;font:inherit}
+.fr-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc);flex:none}
+.fr-ic svg{width:22px;height:22px}
+.fr-av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;margin-right:10px;font-weight:800;background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 60%,#fff),var(--acc2));color:#0b0d12}
+.frbadge{background:var(--warn);color:#fff}
+.frreq{padding:4px 0 10px;border-bottom:1px solid var(--line)}.frreq:last-child{border-bottom:0}
+.frreq .li{border:0}
+.frbadge{background:var(--warn);color:#1a0306;font-weight:800}
+.frcode{border:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;font-size:13px}

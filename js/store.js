@@ -265,6 +265,9 @@ function normalize(d) {
   d.measures = Array.isArray(d.measures) ? d.measures : [];
   d.templates = Array.isArray(d.templates) ? d.templates : [];
   d.deloads = Array.isArray(d.deloads) ? d.deloads : [];
+  // Freunde (v2.43): was Freunde sehen dürfen (Zugangsdaten liegen NICHT in S, sondern nur auf dem Gerät)
+  d.share = Object.assign({ train: true, pr: true, body: true, food: true }, d.share && typeof d.share === 'object' ? d.share : {});
+  for (const k of ['train', 'pr', 'body', 'food']) d.share[k] = d.share[k] !== false;
   // Krankheitstage (v2.42): Datumsschlüssel, an denen statt Training krank eingetragen ist
   d.sick = Array.isArray(d.sick) ? [...new Set(d.sick.filter(k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && dk(fromKey(k)) === k))].sort() : [];
   d.settings = Object.assign({ stepGoal: 10000, theme: 'dark', lastBackup: 0, reviewSeen: '' }, d.settings);

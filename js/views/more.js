@@ -7,9 +7,10 @@ import { openKeySetup } from './food.js';
 import { stepKey } from '../insights.js';
 import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush, restPushOn, setRestPush, pushFeatures, loadFeatures } from '../push.js';
+import { friendsCard } from './friends.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.42';
+export const VERSION = '2.43';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -34,7 +35,7 @@ export function view() {
   const rv = editMode === 'reverse' ? reverseInfo(dk()) : null, rp = rv ? revPhase(rv.from) : null;   // laufende Reverse-Phase
   const g = rp ? rp.start : S.goalModes[editMode], kFromMacros = g.p * 4 + g.c * 4 + g.f * 9, M = MODES[editMode];
   const b = S.body;
-  return `<div class="sec" style="margin-top:4px">Körperdaten</div>
+  return `${friendsCard()}<div class="sec">Körperdaten</div>
     <div class="card" style="padding:2px 16px">
       <div class="cfgrow"><span>Körpergewicht<small>${last ? (last.d === dk() ? 'heute eingetragen' : 'zuletzt am ' + fromKey(last.d).toLocaleDateString('de-DE')) : 'noch kein Eintrag'}</small></span><button class="valbtn" data-act="bwOpen">${last ? fk(last.kg, 1) + ' kg' : '–'}</button></div>
       <div class="cfgrow"><span>Körpergröße</span><button class="valbtn" data-act="bodyPad" data-k="height">${b.height ? fk(b.height, 0) + ' cm' : '–'}</button></div>
