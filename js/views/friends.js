@@ -57,7 +57,7 @@ const fView = () => {
       <div class="searchrow"><input id="socCode" class="field" type="text" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="12-stelliger Code"><button class="btn primary" style="width:auto" data-act="socAddCode">Senden</button></div></div>
     ${st?.incoming?.length ? `<div class="sec">Anfragen</div><div class="card list" style="padding:2px 14px">${st.incoming.map(f => `<div class="frreq">${row(f, '')}<div class="grid2"><button class="btn sm primary" style="margin:0" data-act="socAccept" data-id="${esc(f.id)}">Annehmen</button><button class="btn sm" style="margin:0" data-act="socDecline" data-id="${esc(f.id)}">Ablehnen</button></div></div>`).join('')}</div>` : ''}
     <div class="sec">Deine Freunde</div>
-    <div class="card list" style="padding:2px 14px">${!st ? '<div class="mute small" style="padding:12px 0">Lädt …</div>' : st.friends.length ? st.friends.map(f => `<button class="li" data-act="friendView" data-id="${esc(f.id)}" style="width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit"><span class="fr-av">${esc(f.name.slice(0, 1).toUpperCase())}</span><div class="t"><b>${esc(f.name)}</b><span>geteilt ${ago(f.t)}</span></div><span class="v">${icon('chevR')}</span></button>`).join('')
+    <div class="card list" style="padding:2px 14px">${!st ? '<div class="mute small" style="padding:12px 0">Lädt …</div>' : st.friends.length ? st.friends.map(f => `<div class="li frrow"><button class="frmain" data-act="friendView" data-id="${esc(f.id)}"><span class="fr-av">${esc(f.name.slice(0, 1).toUpperCase())}</span><div class="t"><b>${esc(f.name)}</b><span>geteilt ${ago(f.t)}</span></div></button><button class="ic frdel" data-act="friendDel" data-id="${esc(f.id)}" aria-label="${esc(f.name)} entfernen">${icon('x')}</button></div>`).join('')
       : '<div class="mute small" style="padding:12px 0">Noch keine Freunde. Teile deinen Link – sobald du eine Anfrage bestätigst, erscheint die Person hier.</div>'}</div>
     ${st?.outgoing?.length ? `<div class="sec">Gesendete Anfragen</div><div class="card list" style="padding:2px 14px">${st.outgoing.map(f => row(f, `<button class="btn sm" style="width:auto;margin:0" data-act="socDecline" data-id="${esc(f.id)}">Zurückziehen</button>`)).join('')}</div>` : ''}
     <div class="sec">Das sehen deine Freunde</div>
@@ -143,6 +143,13 @@ A.friendView = async d => {
   openSheet(frView, { mounted: sh => mountCharts(sh) });
   try { fr = { id: d.id, ...(await friendData(d.id)) }; } catch (e) { fr = { id: d.id, error: e.code === 403 ? 'Ihr seid nicht mehr befreundet.' : 'Konnte nicht geladen werden.' }; }
   refreshSheet();
+};
+/** Direkt aus der Liste entfernen (mit Rückfrage) */
+A.friendDel = async d => {
+  const f = (cachedState()?.friends || []).find(x => x.id === d.id), name = f ? f.name : 'Freund';
+  if (!(await ask(`${name} entfernen? Ihr seht danach gegenseitig nichts mehr. Später könnt ihr euch wieder neu hinzufügen.`, 'Entfernen', true))) return;
+  try { await removeFriend(d.id); } catch (e) { return toast('Entfernen hat nicht geklappt – bitte später erneut'); }
+  await refresh(); render(); toast(`${name} entfernt`);
 };
 A.friendRemove = async () => {
   if (!(await ask(`${fr.name || 'Freund'} entfernen? Ihr seht danach gegenseitig nichts mehr.`, 'Entfernen', true))) return;

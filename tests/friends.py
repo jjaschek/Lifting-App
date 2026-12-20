@@ -85,8 +85,12 @@ async def main():
         await A.click('[data-act=socShareSet][data-k=food]'); await A.wait_for_timeout(800)
         await B.keyboard.press('Escape'); await B.wait_for_timeout(300); await B.click('[data-act=friendView]'); await B.wait_for_timeout(800)
         assert 'Ernährung' not in await B.locator('#sheet').inner_text()
-        # B entfernt A → beide ohne Freunde
-        await B.click('[data-act=friendRemove]'); await B.click('[data-act=askYes]'); await B.wait_for_timeout(800)
+        # B entfernt A direkt aus der Liste (erst abbrechen, dann bestätigen) → beide ohne Freunde
+        await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
+        await B.click('[data-act=friendDel]'); await B.wait_for_selector('[data-act=askYes]'); await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
+        assert await B.locator('[data-act=friendDel]').count() == 1, 'Abbrechen hat entfernt'
+        await B.click('[data-act=friendDel]'); await B.click('[data-act=askYes]'); await B.wait_for_timeout(800)
+        assert await B.locator('[data-act=friendDel]').count() == 0 and 'Noch keine Freunde' in await B.locator('#sheet').inner_text()
         st = await A.evaluate("async () => (await import('/js/social.js')).loadState()"); assert st['friends'] == [], st
         # Freundescode eingeben (z. B. wenn der Link im Browser statt in der App aufging)
         cc, C = await user(b, errs); await C.goto(URL); await C.wait_for_selector('nav button')

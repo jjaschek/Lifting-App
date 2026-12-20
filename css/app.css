@@ -837,3 +837,7 @@ header::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px;b
 .frreq .li{border:0}
 .frbadge{background:var(--warn);color:#1a0306;font-weight:800}
 .frcode{border:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;font-size:13px}
+.frrow{display:flex;align-items:center;gap:6px}
+.frmain{flex:1;min-width:0;display:flex;align-items:center;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0}
+.frmain .t{min-width:0}
+.frdel{flex:none;color:var(--mute)}

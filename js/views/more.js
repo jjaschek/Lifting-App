@@ -10,7 +10,7 @@ import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, di
 import { friendsCard } from './friends.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.43';
+export const VERSION = '2.44';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
