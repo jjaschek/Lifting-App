@@ -13,8 +13,8 @@ import { celebrate } from './views/gameui.js';
 import './views/review.js';
 import { applyTheme } from './theme.js';
 import { pullSteps } from './insights.js';
-import { handleFriendLink } from './views/friends.js';
-import { publish } from './social.js';
+import { handleFriendLink, pollMessages, updateBadge, openChatFromUrl } from './views/friends.js';
+import { publish, linkPush } from './social.js';
 applyTheme();
 import * as train from './views/train.js';
 import * as plan from './views/plan.js';
@@ -38,6 +38,7 @@ function render() {
   resetCharts();
   $('#main').innerHTML = mod.view();
   mountCharts($('#main'));
+  updateBadge();
   hydrateMedia($('#main'));
   train.tick();
   // Feiern (XP/Level/Abzeichen) nur prüfen, wenn sich seit der letzten Prüfung Daten geändert haben
@@ -92,8 +93,9 @@ window.addEventListener('lift-save-ok', () => { const b = document.getElementByI
 let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => mountCharts($('#main')), 150); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkUpdate(); syncSupps(); stepSync(); socialSync(); } else publish(false, true).catch(() => {}); });
 // Freunde: Freundes-Link aus der Adresse verarbeiten, eigenen Stand teilen (nur bei Änderung, gedrosselt)
-function socialSync() { publish().catch(() => {}); }
-setTimeout(() => { handleFriendLink(); socialSync(); }, 1200);
+function socialSync() { publish().catch(() => {}); linkPush().catch(() => {}); pollMessages(true); }
+setTimeout(() => { handleFriendLink(); openChatFromUrl(); socialSync(); }, 1200);
+setInterval(() => pollMessages(), 60000);   // solange Lift offen ist: jede Minute nach neuen Nachrichten sehen
 addEventListener('hashchange', () => handleFriendLink());
 syncSupps();
 function stepSync() { pullSteps().then(n => { if (n > 0 && document.getElementById('modal').hidden) render(); }); }

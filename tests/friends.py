@@ -88,8 +88,22 @@ async def main():
         # Nachrichten: A schreibt B (mit HTML), B sieht „neu“, antwortet; A liest die Antwort
         await A.evaluate("async () => { const s = await import('/js/social.js'); await s.sendMsg(s.cachedState().friends[0].id, '<img src=x onerror=window.__xss=9> Training heute 18 Uhr?'); }")
         await B.keyboard.press('Escape'); await B.wait_for_timeout(300); await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
-        await B.evaluate("async () => { const s = await import('/js/social.js'); await s.loadState(); }")
-        await B.click('nav [data-tab=train]'); await B.click('nav [data-tab=more]'); await B.wait_for_timeout(300)
+        await B.click('nav [data-tab=train]'); await B.wait_for_timeout(200)
+        await B.evaluate("async () => { const f = await import('/js/views/friends.js'); await f.pollMessages(); }")
+        assert 'Neue Nachricht von Jonas' in await B.locator('#toast').inner_text(), 'kein Hinweis in der App'
+        assert await B.locator('nav [data-tab=more] .navbadge').inner_text() == '1', 'kein Zähler an der Tab-Leiste'
+        await B.screenshot(path=os.path.join(OUT, 'friends_notify.png'))
+        await B.click('#toast [data-act=chatLatest]'); await B.wait_for_selector('.msg .bub'); await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
+        assert await B.locator('nav [data-tab=more] .navbadge').count() == 0, 'Zähler bleibt nach dem Lesen'
+        # Minütliche Abfrage nimmt einem Eingabefeld nicht den Fokus
+        await B.click('nav [data-tab=plan]'); await B.wait_for_timeout(200)
+        inp = B.locator('main input').first
+        if await inp.count():
+            await inp.click(); await B.keyboard.type('bank')
+            await B.evaluate("async () => { const f = await import('/js/views/friends.js'); await f.pollMessages(); await f.pollMessages(true); }")
+            assert await B.evaluate("() => document.activeElement && document.activeElement.tagName") == 'INPUT', 'Fokus verloren'
+        await B.evaluate("async () => { const s = await import('/js/social.js'); s.readMap(); localStorage.removeItem('lift.social.read'); await s.loadState(); }")
+        await B.click('nav [data-tab=more]'); await B.wait_for_timeout(300)
         assert '1 Nachricht' in await B.locator('.frcard').inner_text()
         await B.click('[data-act=friendsOpen]'); await B.wait_for_selector('.frchat.on')
         await B.click('.frchat.on'); await B.wait_for_selector('.msg .bub')

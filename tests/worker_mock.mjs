@@ -238,6 +238,19 @@ const cron = (env, t, expr = '* * * * *') => W.scheduled({ scheduledTime: t, cro
   assert.ok(mm[0].x.length <= 500 && !mm[0].x.includes('\u202e') && !mm[0].x.includes('\n\n\n'), 'Text bereinigt und gekürzt');
   for (let i = 0; i < 49; i++) await call(env, 'POST', '/social/send', as(F, { who: G.id, text: 'm' + i }));
   assert.equal((await call(env, 'POST', '/social/send', as(F, { who: G.id, text: 'zu viel' }))).status, 429, 'Tageslimit je Absender');
+  // Push an den Empfänger: G verknüpft sein Push-Abo; F schreibt → Push + /status liefert Absender und Text
+  const { j: { id: gp } } = await call(env, 'POST', '/subscribe', { ...subBody('g'), hour: -1 });
+  assert.equal(JSON.parse(env.LIFT.m.get('sub:' + gp)).hour, -1, 'Supplement-Erinnerung aus');
+  assert.equal((await call(env, 'POST', '/social/pushlink', as(G, { pid: '00000000-0000-0000-0000-000000000000' }))).status, 400, 'unbekanntes Abo');
+  await call(env, 'POST', '/social/pushlink', as(G, { pid: gp }));
+  pushes.length = 0; off += 86400e3;   // nach dem Tageslimit-Test: neuer Tag
+  const sr = await call(env, 'POST', '/social/send', as(F, { who: G.id, text: 'Bist du heute im Gym?' }));
+  assert.equal(sr.j.pushed, true); assert.equal(pushes.length, 1, 'genau ein Push');
+  const gstat = (await call(env, 'GET', '/status?id=' + gp)).j;
+  assert.equal(gstat.hour, -1); assert.equal(gstat.msg.from, 'Fred'); assert.equal(gstat.msg.x, 'Bist du heute im Gym?'); assert.equal(gstat.msg.fid, F.id);
+  off += 5 * 60000; const late = (await call(env, 'GET', '/status?id=' + gp)).j; assert.equal(late.msg.from, 'Fred', 'verspätet zugestellt: Nachricht weiter da');
+  assert.equal((await call(env, 'GET', '/status?id=' + gp + '&seen=' + gstat.msg.t)).j.msg, undefined, 'schon gezeigte Nachricht nicht doppelt');
+  const un = (await call(env, 'POST', '/social/unread', as(G))).j; assert.ok(un.m[F.id] > 0 && un.inc === 0);
   const gs = (await call(env, 'POST', '/social/state', as(G))).j; assert.ok(gs.friends[0].m > 0, 'neue Nachricht im Status');
   assert.equal((await call(env, 'POST', '/social/messages', as(C, { who: F.id }))).status, 403, 'Fremde lesen nicht mit');
   await call(env, 'POST', '/social/remove', as(G, { who: F.id }));

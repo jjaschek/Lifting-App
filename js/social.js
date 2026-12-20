@@ -4,7 +4,7 @@
 // sie stehen nicht in S und damit auch nicht im Backup.
 import { S, sortedW, work, volume, setE1, setTxt, exName, planById, dayTotals, goalsFor, modeOn, MODES, isSick } from './store.js';
 import { computeGame } from './game.js';
-import { PUSH_URL } from './push.js';
+import { PUSH_URL, pushId } from './push.js';
 import { dk, addDays, fk, fromKey, monday } from './util.js';
 import { burnedOn } from './energy.js';
 import { stepsOn, stepsKcal } from './insights.js';
@@ -38,7 +38,7 @@ export async function register(name) {
 export async function rename(name) { const j = await api('name', { name }); const a = account(); write(KEY, { ...a, name: j.name }); publish(true).catch(() => {}); return j; }
 export async function deleteProfile() { await api('delete'); write(KEY, null); write(PUB, null); }
 /** Nur das lokale Profil vergessen (z. B. wenn es auf dem Server nicht mehr existiert) */
-export const forget = () => { write(KEY, null); write(PUB, null); };
+export const forget = () => { const a = account(); if (a && pushId()) api('pushlink', { pid: '' }).catch(() => {}); write(KEY, null); write(PUB, null); write('lift.social.pl', null); };
 
 let stateCache = null, stateAt = 0;
 export const cachedState = () => stateCache;
@@ -129,6 +129,14 @@ export async function publish(force = false, leaving = false) {
   finally { pubBusy = false; }
 }
 export const lastPublished = () => (read(PUB) || {}).t || 0;
+/** Push-Abo dieses Geräts mit dem Freunde-Profil verknüpfen (für Benachrichtigungen bei Nachrichten) */
+const PL = 'lift.social.pl';
+export async function linkPush(force = false) {
+  const a = account(); if (!a) return false;
+  const pid = pushId(), done = read(PL);
+  if (!force && done && done.id === a.id && done.pid === pid) return false;
+  await api('pushlink', { pid }); write(PL, { id: a.id, pid }); return true;
+}
 
 // ---------- Wochen-Ranking (Montag–Sonntag) ----------
 /** Eigene Werte der laufenden Woche – je nach Freigabe (Trainings: kcal/Schritte, Ernährung: Ziel-Tage, Bestwerte: Übungen) */
@@ -159,6 +167,13 @@ export const readMap = () => read(READ) || {};
 export const markRead = (id, t) => { const m = readMap(); if (!(m[id] >= t)) { m[id] = t; write(READ, m); } };
 export const unreadFrom = f => !!(f && f.m > 0 && f.m > (readMap()[f.id] || 0));
 export const unreadCount = () => (stateCache?.friends || []).filter(unreadFrom).length;
+/** Schlanke Abfrage für die minütliche Prüfung: nur Nachrichtenzeiten und Zahl der Anfragen (wenige Lesezugriffe) */
+export async function loadUnread() {
+  const j = await api('unread'); if (!stateCache) return null;
+  for (const f of stateCache.friends) f.m = num(j.m?.[f.id], 1e14);
+  const newFriend = Object.keys(j.m || {}).some(id => !stateCache.friends.some(f => f.id === id));
+  return { inc: num(j.inc, 1e4), stale: newFriend || num(j.inc, 1e4) !== (stateCache.incoming || []).length };
+}
 export const sendMsg = (who, text) => api('send', { who, text: String(text || '').slice(0, 500) });
 export async function loadMsgs(who) {
   const j = await api('messages', { who });

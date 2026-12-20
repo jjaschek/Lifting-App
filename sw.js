@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline-fähig. Bei Updates die Versionsnummer erhöhen.
 const PUSH_URL = 'https://lift-push.r7dyn4m2cy.workers.dev';   // Lift-Push-Server (Cloudflare Worker)
-const CACHE = 'lift-v2.45';
+const CACHE = 'lift-v2.46';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/util.js', './js/store.js', './js/ui.js', './js/charts.js', './js/exsheets.js', './js/off.js', './js/websearch.js', './js/anim.js', './js/media.js', './js/energy.js', './js/views/cardio.js', './js/push.js', './js/game.js', './js/fx.js', './js/muscles.js', './js/insights.js', './js/theme.js', './js/views/insightsui.js', './js/views/review.js', './js/views/gameui.js', './js/views/wedit.js', './js/social.js', './js/views/friends.js', './vendor/zxing-browser.min.js',
@@ -29,7 +29,8 @@ self.addEventListener('fetch', e => {
   );
 });
 
-// ---- Push ohne Inhalt: Pausenende oder Supplement-Erinnerung ----
+// ---- Push ohne Inhalt: Pausenende, Nachricht eines Freundes oder Supplement-Erinnerung ----
+// Reihenfolge: Pause (Art 'rest') zuerst, dann eine noch nicht gezeigte Nachricht (eigener Schlüssel, 1 h gültig), sonst Supplemente.
 // Der Server liefert über /status, worum es geht: push = Art des zuletzt gesendeten Pushs ('rest' | 'supp' | 'test'),
 // rest = Details der Satzpause. „Pause vorbei“ nur bei einem echten Pausen-Push.
 self.addEventListener('push', e => {
@@ -39,10 +40,21 @@ self.addEventListener('push', e => {
       const r = await (await caches.open('lift-meta')).match('push-id');
       const id = r && await r.text();
       if (id && PUSH_URL) {
-        const j = await (await fetch(PUSH_URL + '/status?id=' + encodeURIComponent(id), { cache: 'no-store' })).json();
-        if (isRestPush(j)) {
+        const meta = await caches.open('lift-meta'), sr = await meta.match('msg-seen'), seen = sr ? +(await sr.text()) || 0 : 0;
+        const j = await (await fetch(PUSH_URL + '/status?id=' + encodeURIComponent(id) + '&seen=' + seen, { cache: 'no-store' })).json();
+        // Treffen Pausen- und Nachrichten-Push fast gleichzeitig ein, zeigt der erste die neuere Meldung und der zweite
+        // (Nachricht dann schon gesehen) die andere – so geht keine verloren
+        const msgNewer = j.msg && j.msg.from && !(j.rest && j.rest.sent && j.msg.t <= j.rest.sent);
+        if (isRestPush(j) && !msgNewer) {
           return self.registration.showNotification('Pause vorbei – nächster Satz', { body: j.rest && j.rest.ex ? String(j.rest.ex) : 'Weiter geht’s!', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'rest', renotify: true, vibrate: [200, 100, 200], data: { url: './?tab=train' } });
         }
+        if (j.msg && j.msg.from && j.push !== 'supp' && j.push !== 'test') {   // neue Nachricht eines Freundes (auch verspätet zugestellt)
+          const m = j.msg, fid = /^[0-9a-f]{12}$/.test(m.fid || '') ? m.fid : '';
+          await meta.put('msg-seen', new Response(String(+m.t || Date.now())));
+          return self.registration.showNotification('Nachricht von ' + String(m.from).slice(0, 30), { body: String(m.x || '').slice(0, 140) || 'Neue Nachricht', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'msg-' + fid, renotify: true, data: { url: './?chat=' + fid } });
+        }
+        // Supplement-Erinnerung ausgeschaltet → nie einen Supplement-Text zeigen
+        if (j.hour === -1 && j.push !== 'test') return self.registration.showNotification('Lift', { body: 'Neues in Lift – tippe zum Öffnen', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'lift', data: { url: './?tab=more' } });
         const st = j.status;
         if (st && st.date === j.today && st.missing.length) body = 'Noch nicht abgehakt: ' + st.missing.join(', ');
         else if (!st || st.date !== j.today) body = 'Heute noch keine Supplemente abgehakt.';

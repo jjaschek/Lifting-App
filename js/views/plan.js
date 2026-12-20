@@ -1,6 +1,6 @@
 // Tab „Plan“: Wochenkalender, Trainingspläne, Übungen
 import { esc, fk, uid, dk, addDays, monday, WD, WDL, isoWeek, icon, fromKey, wdIdx, longDate } from '../util.js';
-import { S, save, safeColor, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS, isSick, setSick, SICK_COLOR } from '../store.js';
+import { S, save, safeColor, exById, exName, planById, planFor, workoutsOn, GROUPS, COLORS, isSick, setSick, SICK_COLOR, exMatches } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
 import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
 import { cardioOn } from './cardio.js';
@@ -84,7 +84,7 @@ A.planCov = d => openSheet(() => { const p = planById(d.id); return p ? `${sheet
 function exListHtml() {
   const q = exQ.trim().toLowerCase();
   const h = GROUPS.map(g => {
-      const list = S.exercises.filter(e => !e.hidden && e.group === g && (!q || e.name.toLowerCase().includes(q) || g.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      const list = S.exercises.filter(e => !e.hidden && e.group === g && (!q || exMatches(e.name, q) || g.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       if (!list.length) return '';
       return `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${g} · ${list.length}</div><div class="card list" style="padding:2px 14px">${list.map(e =>
         `<button class="li" data-act="exCfgList" data-id="${e.id}">${exVisual(e, 46)}<div class="t"><b>${esc(e.name)}</b><span>${e.uni ? '<b class="unitag">L/R</b> ' : ''}${e.cfg.sets} × ${e.cfg.repMin}–${e.cfg.repMax} ${/plank|seitstütz/i.test(e.name) ? 'Sek.' : 'Wdh'}${e.cfg.warm ? ' · ' + e.cfg.warm + ' Aufwärmsätze' : ''}${e.cfg.kg ? ' · Start ' + fk(e.cfg.kg) + ' kg' : e.cfg.kg === 0 ? ' · Körpergewicht' : ''}</span></div>${icon('gear')}</button>`).join('')}</div>`;

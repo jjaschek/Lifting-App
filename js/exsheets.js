@@ -1,7 +1,7 @@
 // Gemeinsame Sheets für Übungen: Auswahl und Einstellungen
 import { bodyMap, musclesFor, muscleChips, MUSCLES, MKEYS } from './muscles.js';
 import { esc, fk, icon, uid } from './util.js';
-import { S, save, exById, GROUPS } from './store.js';
+import { S, save, exById, GROUPS, exMatches } from './store.js';
 import { A, openSheet, refreshSheet, closeSheet, sheetHead, numpad, ask, render, toast } from './ui.js';
 import { ANIM, animFor, animSvg } from './anim.js';
 import { putImage, delImage } from './media.js';
@@ -26,7 +26,7 @@ export function openExPicker(cb, title = 'Übung hinzufügen') {
 }
 function pickList() {
   const q = pickQ.trim().toLowerCase();
-  const ex = S.exercises.filter(e => !e.hidden && e.name.toLowerCase().includes(q));
+  const ex = S.exercises.filter(e => !e.hidden && exMatches(e.name, q));
   const exact = S.exercises.some(e => !e.hidden && e.name.toLowerCase() === q);
   let h = q && !exact ? `<button class="btn ghost" data-act="exNew">${icon('plus')} „${esc(pickQ.trim())}“ anlegen</button>` : '';
   for (const g of GROUPS) {

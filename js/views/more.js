@@ -8,9 +8,10 @@ import { stepKey } from '../insights.js';
 import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush, restPushOn, setRestPush, pushFeatures, loadFeatures } from '../push.js';
 import { friendsCard } from './friends.js';
+import { linkPush } from '../social.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.45';
+export const VERSION = '2.46';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -90,8 +91,8 @@ export function view() {
 function pushCard() {
   const on = !!pushId(), h = pushHour();
   let inner;
-  if (on) inner = `<div class="row between"><div><b>Aktiv</b><div class="mute small">Täglich um ${h}:00 Uhr, wenn ein Supplement noch nicht abgehakt ist</div></div></div>
-      <div class="chips mt">${[18, 19, 20, 21, 22].map(x => `<button class="chip ${x === h ? 'on' : ''}" data-act="pushHour" data-v="${x}">${x}:00</button>`).join('')}</div>
+  if (on) inner = `<div class="row between"><div><b>Benachrichtigungen aktiv</b><div class="mute small">${h >= 0 ? `Supplement-Erinnerung täglich um ${h}:00 Uhr, wenn ein Supplement noch nicht abgehakt ist` : 'Supplement-Erinnerung aus – Nachrichten von Freunden und Pausen-Push kommen weiter'}</div></div></div>
+      <div class="chips mt">${[18, 19, 20, 21, 22].map(x => `<button class="chip ${x === h ? 'on' : ''}" data-act="pushHour" data-v="${x}">${x}:00</button>`).join('')}<button class="chip ${h < 0 ? 'on' : ''}" data-act="pushHour" data-v="-1">Aus</button></div>
       <div class="grid2 mt"><button class="btn sm" data-act="pushTest">Test senden</button><button class="btn sm danger" data-act="pushOff">Ausschalten</button></div>
       ${restRow()}`;
   else if (!isStandalone()) inner = `<div class="mute small">Öffne Lift über das Icon auf dem Home-Bildschirm (nicht in Safari), um Erinnerungen einzuschalten. Benötigt iOS 16.4 oder neuer.</div>`;
@@ -109,11 +110,11 @@ function restRow() {
 }
 A.restPushTgl = () => { if (!pushFeatures().rest) return; setRestPush(!restPushOn()); render(); toast(restPushOn() ? 'Push bei Pausenende eingeschaltet' : 'Push bei Pausenende ausgeschaltet'); };
 A.pushOn = async () => {
-  try { await enablePush(); render(); toast('Erinnerung eingeschaltet'); }
+  try { await enablePush(pushHour() < 0 ? 20 : pushHour()); linkPush().catch(() => {}); render(); toast('Erinnerung eingeschaltet'); }
   catch (e) { toast(e.code === 'denied' ? 'Mitteilungen wurden nicht erlaubt – in den iPhone-Einstellungen unter Mitteilungen → Lift änderbar' : 'Einschalten hat nicht geklappt. Bitte erneut versuchen.'); }
 };
-A.pushOff = async () => { if (await ask('Supplement-Erinnerung ausschalten?', 'Ausschalten', true)) { await disablePush(); render(); toast('Erinnerung ausgeschaltet'); } };
-A.pushHour = async d => { try { await setPushHour(+d.v); render(); toast('Erinnerung um ' + d.v + ':00 Uhr'); } catch (e) { toast('Speichern hat nicht geklappt'); } };
+A.pushOff = async () => { if (await ask('Alle Benachrichtigungen ausschalten? Dann kommen auch keine Nachrichten von Freunden und kein Pausen-Push mehr. Nur die Supplement-Erinnerung abschalten geht über den Chip „Aus“.', 'Alle ausschalten', true)) { await disablePush(); linkPush().catch(() => {}); render(); toast('Benachrichtigungen ausgeschaltet'); } };
+A.pushHour = async d => { try { await setPushHour(+d.v); render(); toast(+d.v < 0 ? 'Supplement-Erinnerung aus' : 'Erinnerung um ' + d.v + ':00 Uhr'); } catch (e) { toast('Speichern hat nicht geklappt'); } };
 A.pushTest = async () => { try { const r = await testPush(); toast(r.pushStatus >= 200 && r.pushStatus < 300 ? 'Test gesendet – gleich sollte sie erscheinen' : 'Push-Dienst meldet Fehler ' + r.pushStatus); } catch (e) { toast('Test fehlgeschlagen'); } };
 A.bwOpen = () => openBw();
 A.bodyPad = d => {

@@ -52,10 +52,10 @@ function localNow(tz, d = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour };
 }
-async function remove(env, id) { await env.LIFT.delete('sub:' + id); await env.LIFT.delete('status:' + id); await env.LIFT.delete('last:' + id); await restCancel(env, id, 9e15).catch(() => {}); }
+async function remove(env, id) { await env.LIFT.delete('sub:' + id); await env.LIFT.delete('status:' + id); await env.LIFT.delete('last:' + id); await env.LIFT.delete('lastmsg:' + id); await restCancel(env, id, 9e15).catch(() => {}); }
 /** Art des zuletzt gesendeten Pushs vermerken (VOR dem Senden, damit /status sie schon kennt, wenn der
  *  Service Worker sofort nachfragt): 'rest' = Pausenende, 'supp' = Supplement-Erinnerung, 'test' = Test */
-const markPush = (env, id, kind) => env.LIFT.put('last:' + id, JSON.stringify({ kind, t: Date.now() }), { expirationTtl: 3600 }).catch(() => {});
+const markPush = (env, id, kind, extra = {}) => env.LIFT.put('last:' + id, JSON.stringify({ ...extra, kind, t: Date.now() }), { expirationTtl: 3600 }).catch(() => {});
 const PUSH_KIND_MAX = 130000;   // Pausen-Push hat TTL 120 s – älter kann der gerade eingetroffene Push keiner davon sein
 
 // ---- Pausenende ----
@@ -228,6 +228,17 @@ async function social(env, path, b, ip = '') {
     await env.LIFT.delete('su:' + id); await env.LIFT.delete('sr:' + id); await env.LIFT.delete('ss:' + id);
     return json({ ok: true });
   }
+  if (path === '/social/unread') {   // schlank für die minütliche Abfrage: je Freund nur die Zeit der letzten eingehenden Nachricht + Zahl der Anfragen
+    const r = await relOf(env, id), m = {};
+    for (const x of r.f) { const l = await msgsOf(env, x, id); m[x] = l.length ? l[l.length - 1].t : 0; }
+    return json({ m, inc: r.i.length });
+  }
+  if (path === '/social/pushlink') {   // Push-Abo dieses Geräts für Nachrichten verknüpfen ('' = trennen)
+    const pid = b.pid === '' ? '' : b.pid;
+    if (pid && (!okId(pid) || !(await env.LIFT.get('sub:' + pid)))) return json({ error: 'pid' }, 400);
+    if ((me.p || '') !== pid) { me.p = pid; await env.LIFT.put('su:' + id, JSON.stringify(me), { expirationTtl: TTL_USER }); }
+    return json({ ok: true });
+  }
   if (!okSid(other) || other === id) return json({ error: 'who' }, 400);
   const ou = await env.LIFT.get('su:' + other, 'json'); if (!ou) return json({ error: 'unknown' }, 404);
   const r = await relOf(env, id), o = await relOf(env, other);
@@ -267,7 +278,14 @@ async function social(env, path, b, ip = '') {
       if (sent >= MSG_DAY) return json({ error: 'rate' }, 429);
       const t = Math.max(now, mine.length ? mine[mine.length - 1].t + 1 : 0);
       mine.push({ t, x }); await env.LIFT.put(`sm:${id}:${other}`, JSON.stringify(mine.slice(-MSG_KEEP)), { expirationTtl: TTL_SNAP });
-      return json({ ok: true, t });
+      // Benachrichtigung an den Empfänger (Push ohne Inhalt; der Service Worker holt Absender und Text über /status)
+      let pushed = false;
+      if (ou.p) {
+        const sub = await env.LIFT.get('sub:' + ou.p, 'json');
+        if (sub) { await env.LIFT.put('lastmsg:' + ou.p, JSON.stringify({ from: me.name, x: x.slice(0, 140), fid: id, t: Date.now() }), { expirationTtl: 3600 });
+          try { const st = await sendPush(env, sub.sub, 3600); pushed = st >= 200 && st < 300; if (st === 404 || st === 410) await remove(env, ou.p); } catch (e) {} }
+      }
+      return json({ ok: true, t, pushed });
     }
     const theirs = await msgsOf(env, other, id);
     const all = [...mine.map(m => ({ t: m.t, x: m.x, me: true })), ...theirs.map(m => ({ t: m.t, x: m.x, me: false }))].sort((a, c) => a.t - c.t).slice(-150);
@@ -300,7 +318,11 @@ export default {
         // Art des gerade eingetroffenen Pushs: der Service Worker zeigt „Pause vorbei“ nur bei push === 'rest'
         const last = await env.LIFT.get('last:' + id, 'json'), now = Date.now();
         const push = last && now - last.t <= PUSH_KIND_MAX ? last.kind : null;
-        return json({ today: localNow(sub.tz).date, status: st, now, push, ...(rest ? { rest } : {}) });
+        // Nachricht: eigener Schlüssel (überschreibt keine Pausen-/Supplement-Art), gültig so lange wie der Push (1 h);
+        // der Service Worker schickt mit seen= die zuletzt gezeigte Nachricht, damit sie nicht doppelt erscheint
+        const lm = await env.LIFT.get('lastmsg:' + id, 'json'), seenT = +url.searchParams.get('seen') || 0;
+        const msg = lm && lm.from && now - lm.t <= 3600000 && lm.t > seenT ? { from: lm.from, x: lm.x || '', fid: lm.fid || '', t: lm.t } : null;
+        return json({ today: localNow(sub.tz).date, status: st, now, push, hour: sub.hour, ...(rest ? { rest } : {}), ...(msg ? { msg } : {}) });
       }
       // Schritte aus einem iOS-Kurzbefehl (läuft im Hintergrund) – die App holt sie beim Öffnen ab
       if (req.method === 'GET' && (path === '/steps/put' || path === '/steps')) {
@@ -328,7 +350,7 @@ export default {
         const id = okId(body.id) ? body.id : crypto.randomUUID();
         const tz = typeof body.tz === 'string' && body.tz.length < 64 ? body.tz : 'Europe/Berlin';
         try { localNow(tz); } catch (e) { return json({ error: 'tz' }, 400); }
-        const hour = Number.isInteger(body.hour) && body.hour >= 0 && body.hour <= 23 ? body.hour : 20;
+        const hour = Number.isInteger(body.hour) && body.hour >= -1 && body.hour <= 23 ? body.hour : 20;   // -1 = keine Supplement-Erinnerung (nur andere Pushs)
         await env.LIFT.put('sub:' + id, JSON.stringify({ sub: { endpoint: s.endpoint, keys: s.keys || {} }, tz, hour, created: Date.now() }));
         return json({ id });
       }
@@ -342,7 +364,7 @@ export default {
         return json({ ok: true });
       }
       if (path === '/settings') {
-        if (Number.isInteger(body.hour) && body.hour >= 0 && body.hour <= 23) sub.hour = body.hour;
+        if (Number.isInteger(body.hour) && body.hour >= -1 && body.hour <= 23) sub.hour = body.hour;
         await env.LIFT.put('sub:' + body.id, JSON.stringify(sub));
         return json({ ok: true, hour: sub.hour });
       }

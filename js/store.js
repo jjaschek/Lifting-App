@@ -551,6 +551,28 @@ export function suggestion(exId) {
   if (last.every(s => setReps(s) >= c.repMax)) return { kg: Math.max(...last.map(setKg)) + c.step, reps: c.repMin, up: true };
   return null;
 }
+// Übungssuche: Bindestriche/Leerzeichen egal, englische Begriffe finden die deutschen Namen (z. B. „t-bar row“ → T-Bar-Rudern)
+const SYN = [['pull ups', ['klimmzüg']], ['pull up', ['klimmzüg']], ['pullups', ['klimmzüg']], ['pullup', ['klimmzüg']], ['chin ups', ['chin']], ['leg curl', ['beinbeuger']],
+  ['leg extension', ['beinstrecker']], ['leg press', ['beinpresse']], ['chest press', ['brustpresse', 'chest press']], ['bench press', ['bankdrücken']],
+  ['hip thrust', ['hip thrust', 'hüft']], ['single arm', ['einarmig']], ['one arm', ['einarmig']], ['single leg', ['einbeinig']],
+  ['row', ['rudern', 'row']], ['rows', ['rudern', 'row']], ['bench', ['bank']], ['press', ['drücken', 'presse', 'press']], ['squat', ['kniebeuge', 'squat']], ['squats', ['kniebeuge', 'squat']],
+  ['deadlift', ['kreuzheben']], ['romanian', ['rumänisch']], ['rdl', ['rumänisch']], ['pulldown', ['latzug', 'pulldown']], ['raise', ['heben', 'raise']], ['raises', ['heben', 'raise']],
+  ['lateral', ['seitheben', 'lateral']], ['shoulder', ['schulter', 'shoulder']], ['leg', ['bein', 'leg']], ['legs', ['bein', 'leg']], ['calf', ['wade', 'calf']], ['calves', ['wade', 'calf']],
+  ['lunge', ['ausfallschritt', 'lunge']], ['lunges', ['ausfallschritt', 'lunge']], ['extension', ['strecker', 'extension']], ['dumbbell', ['kurzhantel', 'dumbbell']], ['db', ['kurzhantel']],
+  ['barbell', ['langhantel', 'barbell']], ['bb', ['langhantel']], ['cable', ['kabel', 'cable']], ['incline', ['schräg', 'incline']], ['decline', ['negativ', 'decline']],
+  ['dips', ['dip']], ['chest', ['brust', 'chest']], ['seated', ['sitzend', 'seated', 'maschine']], ['curl', ['curl']], ['fly', ['fly', 'flys', 'butterfly']], ['flies', ['fly']], ['flys', ['fly']]];
+const normQ = t => t.toLocaleLowerCase('de-DE').replace(/[-_/.,()]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** Passt ein Übungsname zur Suche? Jeder Suchbegriff (ein Wort oder eine bekannte Wortgruppe wie „leg press“) muss
+ *  im Namen vorkommen – direkt oder über eine deutsche Entsprechung. Längere Wortgruppen werden zuerst erkannt. */
+export function exMatches(name, q) {
+  const n = normQ(name), nc = n.replace(/ /g, ''), t = normQ(q); if (!t) return true;
+  if (n.includes(t) || nc.includes(t.replace(/ /g, ''))) return true;
+  const has = w => n.includes(w) || nc.includes(w.replace(/ /g, ''));
+  let rest = ` ${t} `; const terms = [];
+  for (const [en, de] of SYN) { const k = ` ${en} `; while (rest.includes(k)) { terms.push([en, ...de]); rest = rest.replace(k, ' '); } }
+  for (const w of rest.trim().split(' ')) if (w) terms.push([w]);
+  return terms.every(alts => alts.some(has));
+}
 export const planFor = key => {
   const o = S.overrides[key];
   if (o !== undefined) return o === 'rest' ? null : (planById(o) || null);

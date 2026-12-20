@@ -7,7 +7,7 @@ export const PUSH_URL = 'https://lift-push.r7dyn4m2cy.workers.dev';   // Lift-Pu
 const ID_KEY = 'lift.pushId', HOUR_KEY = 'lift.pushHour';
 
 export const pushId = () => { try { return localStorage.getItem(ID_KEY) || ''; } catch (e) { return ''; } };
-export const pushHour = () => { try { return +(localStorage.getItem(HOUR_KEY) || 20); } catch (e) { return 20; } };
+export const pushHour = () => { try { const v = localStorage.getItem(HOUR_KEY); return v == null ? 20 : +v; } catch (e) { return 20; } };   // -1 = Supplement-Erinnerung aus
 export const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 export const pushSupported = () => !!PUSH_URL && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 

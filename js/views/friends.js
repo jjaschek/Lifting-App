@@ -3,8 +3,8 @@ import { S, save } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast, chart, mountCharts, topSheet } from '../ui.js';
 import { esc, fk, icon, fromKey, dk, longDate, monday } from '../util.js';
 import { line, bars } from '../charts.js';
-import { account, register, rename, deleteProfile, forget, loadState, cachedState, request, accept, decline, removeFriend, friendData, friendLink, takeFriendLink, publish, lastPublished, SHARE, socialReady, stateAge, lookup, validCode, unreadFrom, unreadCount, markRead, sendMsg, loadMsgs, weekStats } from '../social.js';
-import { isStandalone } from '../push.js';
+import { account, register, rename, deleteProfile, forget, loadState, cachedState, request, accept, decline, removeFriend, friendData, friendLink, takeFriendLink, publish, lastPublished, SHARE, socialReady, stateAge, lookup, validCode, unreadFrom, unreadCount, markRead, sendMsg, loadMsgs, weekStats, linkPush, loadUnread } from '../social.js';
+import { isStandalone, pushId, pushSupported, enablePush } from '../push.js';
 
 const ago = t => {
   if (!t) return 'noch nichts geteilt';
@@ -37,6 +37,64 @@ export function friendsCard() {
     </button>`;
 }
 
+// ---------- Benachrichtigungen ----------
+function notifyCard() {
+  if (pushId()) return '';
+  const body = !isStandalone() ? 'Öffne Lift über das Icon auf dem Home-Bildschirm, um Benachrichtigungen für neue Nachrichten einzuschalten (iOS 16.4 oder neuer).'
+    : !pushSupported() ? 'Dieses Gerät unterstützt keine Benachrichtigungen für Web-Apps.' : '';
+  return `<div class="card frnotify"><b>${icon('chat')} Benachrichtigung bei Nachrichten</b>
+    <div class="mute small" style="margin:4px 0 10px">${body || 'Bekommst du eine Nachricht, erscheint sie auf dem Sperrbildschirm – auch wenn Lift geschlossen ist.'}</div>
+    ${body ? '' : '<button class="btn primary sm" data-act="msgPushOn">Benachrichtigungen einschalten</button>'}</div>`;
+}
+A.msgPushOn = async () => {
+  try { await enablePush(-1); await linkPush(true); toast('Benachrichtigungen für Nachrichten sind an'); refreshSheet(); render(); }
+  catch (e) { toast(e.code === 'denied' ? 'Benachrichtigungen wurden nicht erlaubt – in den iPhone-Einstellungen bei Lift änderbar' : 'Einschalten hat nicht geklappt'); }
+};
+
+// ---------- Neue Nachrichten in der App ----------
+// pro Freund die zuletzt gemeldete Nachrichtenzeit – bleibt über Neustarts (sonst käme der Hinweis bei jedem Öffnen erneut)
+const SEEN = 'lift.social.seen';
+const seenMap = () => { try { return JSON.parse(localStorage.getItem(SEEN) || '{}') || {}; } catch (e) { return {}; } };
+const setSeen = (id, t) => { const m = seenMap(); if (!(m[id] >= t)) { m[id] = t; try { localStorage.setItem(SEEN, JSON.stringify(m)); } catch (e) {} } };
+let polling = false;
+/** Nach neuen Nachrichten sehen: Zähler an der Tab-Leiste, Hinweis mit „Öffnen“. Zeichnet die Ansicht nur neu, wenn sich
+ *  etwas geändert hat und gerade nichts eingegeben wird (sonst würde die Tastatur zuklappen). */
+export async function pollMessages(full = false) {
+  if (!account() || document.hidden || polling) return;
+  polling = true;
+  try {
+    const before = unreadCount() + (cachedState()?.incoming?.length || 0);
+    if (full || !cachedState()) await loadState();
+    else { const u = await loadUnread().catch(() => null); if (u && u.stale) await loadState(); }
+    updateBadge();
+    const sm = seenMap(), fresh = (cachedState()?.friends || []).filter(f => unreadFrom(f) && (sm[f.id] || 0) < f.m);
+    for (const f of fresh) setSeen(f.id, f.m);
+    const inChat = topSheet()?.chat, show = fresh.filter(f => f.id !== inChat);
+    if (show.length) { latest = show.sort((a, b) => b.m - a.m)[0].id; toast(show.length === 1 ? `Neue Nachricht von ${show[0].name}` : `${show.length} neue Nachrichten`, { label: 'Öffnen', act: 'chatLatest', ms: 7000 }); }
+    const after = unreadCount() + (cachedState()?.incoming?.length || 0);
+    const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (after !== before && !typing && document.getElementById('modal').hidden) render();
+  } catch (e) {} finally { polling = false; }
+}
+let latest = '';
+A.chatLatest = () => { if (latest) A.chatOpen({ id: latest }); };
+export function updateBadge() {
+  const b = document.querySelector('nav [data-tab=more]'); if (!b) return;
+  const n = unreadCount() + (cachedState()?.incoming?.length || 0);
+  let el = b.querySelector('.navbadge');
+  if (!n) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('span'); el.className = 'navbadge'; b.appendChild(el); }
+  el.textContent = n > 9 ? '9+' : String(n); b.setAttribute('aria-label', `Mehr, ${n} neu`);
+}
+/** Aus einer Benachrichtigung geöffnet (?chat=<id>): Chat direkt öffnen */
+export async function openChatFromUrl() {
+  const id = new URLSearchParams(location.search).get('chat');
+  if (!id || !/^[0-9a-f]{12}$/.test(id) || !account()) return;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  try { await loadState(); } catch (e) {}
+  A.chatOpen({ id });
+}
+
 // ---------- Freunde-Fenster ----------
 const fView = () => {
   const a = account(), st = cachedState();
@@ -56,6 +114,7 @@ const fView = () => {
       <div class="row between mt"><span class="mute small">Dein Freundescode</span><button class="pill frcode" data-act="socCopyCode">${esc(a.id)}</button></div></div>
     <div class="card"><b>Freundescode eingeben</b><div class="mute small" style="margin:2px 0 8px">Hat dir jemand einen Code geschickt? Hier einfügen – das klappt immer, auch wenn sich der Link im Browser statt in der App geöffnet hat.</div>
       <div class="searchrow"><input id="socCode" class="field" type="text" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="12-stelliger Code"><button class="btn primary" style="width:auto" data-act="socAddCode">Senden</button></div></div>
+    ${notifyCard()}
     ${st?.incoming?.length ? `<div class="sec">Anfragen</div><div class="card list" style="padding:2px 14px">${st.incoming.map(f => `<div class="frreq">${row(f, '')}<div class="grid2"><button class="btn sm primary" style="margin:0" data-act="socAccept" data-id="${esc(f.id)}">Annehmen</button><button class="btn sm" style="margin:0" data-act="socDecline" data-id="${esc(f.id)}">Ablehnen</button></div></div>`).join('')}</div>` : ''}
     <div class="sec">Deine Freunde</div>
     <div class="card list" style="padding:2px 14px">${!st ? '<div class="mute small" style="padding:12px 0">Lädt …</div>' : st.friends.length ? st.friends.map(f => `<div class="li frrow"><button class="frmain" data-act="friendView" data-id="${esc(f.id)}"><span class="fr-av">${esc(f.name.slice(0, 1).toUpperCase())}</span><div class="t"><b>${esc(f.name)}</b><span>${unreadFrom(f) ? '<b class="frnew">Neue Nachricht</b>' : `geteilt ${ago(f.t)}`}</span></div></button><button class="ic frchat ${unreadFrom(f) ? 'on' : ''}" data-act="chatOpen" data-id="${esc(f.id)}" aria-label="Nachricht an ${esc(f.name)}">${icon('chat')}</button><button class="ic frdel" data-act="friendDel" data-id="${esc(f.id)}" aria-label="${esc(f.name)} entfernen">${icon('x')}</button></div>`).join('')
@@ -226,7 +285,7 @@ async function chatLoad(quiet) {
     const j = await loadMsgs(id); if (chat?.id !== id) return;
     const before = chat.msgs.filter(m => !m.pending).length, first = chat.loading;
     Object.assign(chat, { loading: false, error: '', name: j.name || chat.name, msgs: j.msgs });
-    const last = j.msgs.filter(m => !m.me).pop(); if (last) markRead(id, last.t);
+    const last = j.msgs.filter(m => !m.me).pop(); if (last) { markRead(id, last.t); setSeen(id, last.t); updateBadge(); }
     if (first || j.msgs.length !== before) paintChat(first);
   } catch (e) { if (chat?.id !== id || quiet) return; chat.loading = false; chat.error = e.code === 403 ? 'Ihr seid nicht mehr befreundet.' : 'Nachrichten konnten nicht geladen werden.'; paintChat(true); }
 }
