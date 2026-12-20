@@ -5,7 +5,9 @@
 import { S, sortedW, work, volume, setE1, setTxt, exName, planById, dayTotals, goalsFor, modeOn, MODES, isSick } from './store.js';
 import { computeGame } from './game.js';
 import { PUSH_URL } from './push.js';
-import { dk, addDays, fk, fromKey } from './util.js';
+import { dk, addDays, fk, fromKey, monday } from './util.js';
+import { burnedOn } from './energy.js';
+import { stepsOn, stepsKcal } from './insights.js';
 
 const KEY = 'lift.social', PUB = 'lift.social.pub';
 const MEAS = ['waist', 'hip', 'chest', 'arm', 'thigh'];
@@ -109,6 +111,7 @@ export function buildSnap() {
     const m = modeOn(dk()), g = goalsFor(dk());
     snap.food = { mode: MODES[m].label, goal: { kcal: Math.round(g.kcal), p: Math.round(g.p), c: Math.round(g.c), f: Math.round(g.f) }, days };
   }
+  snap.week = weekStats();
   if (sh.train) snap.sickToday = isSick(dk());   // Krankheitstage nur mit Freigabe „Trainings & Level“
   return snap;
 }
@@ -126,6 +129,41 @@ export async function publish(force = false, leaving = false) {
   finally { pubBusy = false; }
 }
 export const lastPublished = () => (read(PUB) || {}).t || 0;
+
+// ---------- Wochen-Ranking (Montag–Sonntag) ----------
+/** Eigene Werte der laufenden Woche – je nach Freigabe (Trainings: kcal/Schritte, Ernährung: Ziel-Tage, Bestwerte: Übungen) */
+export function weekStats() {
+  const sh = S.share, mon = monday(new Date()), today = dk(), w = { wk: dk(mon) };
+  const days = []; for (let d = new Date(mon); dk(d) <= today; d = addDays(d, 1)) days.push(dk(d));
+  if (sh.train) {
+    let str = 0, cardio = 0, steps = 0;
+    for (const k of days) { const b = burnedOn(k); str += b.strength; cardio += b.cardio; steps += stepsOn(k); }
+    Object.assign(w, { str: Math.round(str), cardio: Math.round(cardio), total: Math.round(str + cardio), steps: Math.round(steps), stepKcal: Math.round(stepsKcal(steps) || 0) });
+  }
+  if (sh.food) {
+    let hit = 0, logged = 0;
+    for (const k of days) { const t = dayTotals(k), g = goalsFor(k); if (!(t.kcal > 0)) continue; logged++; if (g.kcal > 0 && Math.abs(t.kcal - g.kcal) <= g.kcal * .1) hit++; }
+    Object.assign(w, { goalDays: hit, logDays: logged, ofDays: days.length });
+  }
+  if (sh.pr) {
+    const best = {}, from = +mon;
+    for (const wo of S.workouts) { if (wo.start < from) continue; for (const e of wo.entries) for (const st of work(e.sets)) { const v = setE1(st); if (v > 0 && (!best[e.exId] || v > best[e.exId].v)) best[e.exId] = { v, st }; } }
+    w.ex = Object.entries(best).slice(0, 40).map(([id, b]) => ({ n: exName(id).slice(0, 60), e1: r1(b.v), top: setTxt(b.st, fk) }));
+  }
+  return w;
+}
+
+// ---------- Nachrichten ----------
+const READ = 'lift.social.read';
+export const readMap = () => read(READ) || {};
+export const markRead = (id, t) => { const m = readMap(); if (!(m[id] >= t)) { m[id] = t; write(READ, m); } };
+export const unreadFrom = f => !!(f && f.m > 0 && f.m > (readMap()[f.id] || 0));
+export const unreadCount = () => (stateCache?.friends || []).filter(unreadFrom).length;
+export const sendMsg = (who, text) => api('send', { who, text: String(text || '').slice(0, 500) });
+export async function loadMsgs(who) {
+  const j = await api('messages', { who });
+  return { name: str(j.name, 30), msgs: arr(j.msgs, 200).map(obj).filter(Boolean).map(m => ({ t: num(m.t, 1e14), x: str(m.x, 500), me: m.me === true })).filter(m => m.x) };
+}
 
 // ---------- Fremde Daten absichern ----------
 // Der Stand eines Freundes kommt von einem anderen Gerät und ist NICHT vertrauenswürdig: nur bekannte Felder
@@ -150,6 +188,12 @@ export function sanitizeSnap(s) {
   const b = obj(s.body);
   if (b) out.body = { bw: arr(b.bw, 150).filter(x => Array.isArray(x) && dkey(x[0])).map(x => [x[0], num(x[1], 1000)]),
     meas: arr(b.meas, 12).map(obj).filter(m => m && dkey(m.d)).map(m => { const o = { d: m.d }; for (const k of MEAS) if (m[k] != null) o[k] = num(m[k], 1000); return o; }) };
+  const w = obj(s.week);
+  if (w && dkey(w.wk)) {
+    out.week = { wk: w.wk };
+    for (const k of ['str', 'cardio', 'total', 'steps', 'stepKcal', 'goalDays', 'logDays', 'ofDays']) if (w[k] != null) out.week[k] = num(w[k], 1e7);
+    if (Array.isArray(w.ex)) out.week.ex = arr(w.ex, 40).map(obj).filter(Boolean).map(e => ({ n: str(e.n, 60), e1: num(e.e1, 1e4), top: str(e.top, 40) })).filter(e => e.n);
+  }
   const f = obj(s.food), g = f && obj(f.goal);
   if (f && g) out.food = { mode: str(f.mode, 20), goal: { kcal: num(g.kcal, 1e5), p: num(g.p, 1e4), c: num(g.c, 1e4), f: num(g.f, 1e4) },
     days: arr(f.days, 14).map(obj).filter(d => d && dkey(d.d)).map(d => ({ d: d.d, kcal: num(d.kcal, 1e5), p: num(d.p, 1e4), c: num(d.c, 1e4), f: num(d.f, 1e4), goal: num(d.goal, 1e5) })) };

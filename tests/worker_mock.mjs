@@ -226,6 +226,22 @@ const cron = (env, t, expr = '* * * * *') => W.scheduled({ scheduledTime: t, cro
   await call(env, 'POST', '/social/accept', as(D, { who: E.id }));
   const ed = JSON.parse(env.LIFT.m.get('sr:' + E.id)); ed.f = []; env.LIFT.m.set('sr:' + E.id, JSON.stringify(ed));   // E „verliert“ die Freundschaft
   assert.deepEqual((await call(env, 'POST', '/social/state', as(D))).j.friends, [], 'einseitige Freundschaft wird nicht angezeigt');
+  // Nachrichten
+  const F = await reg('Fred'), G = await reg('Gina');
+  assert.equal((await call(env, 'POST', '/social/send', as(F, { who: G.id, text: 'hi' }))).status, 403, 'nur an Freunde');
+  await call(env, 'POST', '/social/request', as(F, { who: G.id })); await call(env, 'POST', '/social/accept', as(G, { who: F.id }));
+  assert.equal((await call(env, 'POST', '/social/send', as(F, { who: G.id, text: '   ' }))).status, 400, 'leer');
+  await call(env, 'POST', '/social/send', as(F, { who: G.id, text: 'Hallo\u202e <b>Gina</b>\r\n\n\n\nTraining?' + 'x'.repeat(600) }));
+  off += 5; await call(env, 'POST', '/social/send', as(G, { who: F.id, text: 'Klar!' }));
+  let mm = (await call(env, 'POST', '/social/messages', as(G, { who: F.id }))).j.msgs;
+  assert.equal(mm.length, 2); assert.equal(mm[0].me, false); assert.equal(mm[1].me, true);
+  assert.ok(mm[0].x.length <= 500 && !mm[0].x.includes('\u202e') && !mm[0].x.includes('\n\n\n'), 'Text bereinigt und gekürzt');
+  for (let i = 0; i < 49; i++) await call(env, 'POST', '/social/send', as(F, { who: G.id, text: 'm' + i }));
+  assert.equal((await call(env, 'POST', '/social/send', as(F, { who: G.id, text: 'zu viel' }))).status, 429, 'Tageslimit je Absender');
+  const gs = (await call(env, 'POST', '/social/state', as(G))).j; assert.ok(gs.friends[0].m > 0, 'neue Nachricht im Status');
+  assert.equal((await call(env, 'POST', '/social/messages', as(C, { who: F.id }))).status, 403, 'Fremde lesen nicht mit');
+  await call(env, 'POST', '/social/remove', as(G, { who: F.id }));
+  assert.ok(![...env.LIFT.m.keys()].some(k => k.startsWith('sm:') && (k.includes(F.id) && k.includes(G.id))), 'Verlauf beim Entfernen gelöscht');
   // Tageslimit für neue Profile
   for (let i = 0; i < 70; i++) await call(env, 'POST', '/social/register', { name: 'x' + i });
   assert.equal((await call(env, 'POST', '/social/register', { name: 'zu viel' })).status, 429, 'Tageslimit');

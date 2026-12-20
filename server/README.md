@@ -55,11 +55,12 @@ Prüfen: `…/features` zeigt `"social":true`.
 - Freundschaft nur nach Anfrage + Bestätigung; den geteilten Stand (`ss:<id>`, max. 120 KB) dürfen nur bestätigte Freunde abrufen.
 - KV-Schlüssel: `su:<id>` Name + Hash, `sr:<id>` Beziehungen (f/i/o), `ss:<id>` geteilter Stand.
 - Endpunkte (alle POST, JSON): `/social/register`, `/social/name`, `/social/state`, `/social/publish`, `/social/request`,
-  `/social/accept`, `/social/decline`, `/social/remove`, `/social/friend`, `/social/delete`, `/social/lookup`.
+  `/social/accept`, `/social/decline`, `/social/remove`, `/social/friend`, `/social/delete`, `/social/lookup`, `/social/send`, `/social/messages`.
 - Die App veröffentlicht nur bei Änderung und höchstens alle 5 Minuten – das schont das KV-Schreibkontingent (Free-Plan: 1.000/Tag).
 - Missbrauchsschutz: höchstens 60 neue Profile pro Tag für alle zusammen (wer es ausschöpft, blockiert neue Profile bis zum nächsten Tag – für eine private App vertretbar) und 5 pro IP und Stunde, höchstens 30 offene ausgehende und 50 eingehende Anfragen.
 - Ablauf: geteilter Stand nach 90 Tagen ohne Aktualisierung, Profile und Beziehungen nach 400 Tagen ohne Nutzung (wird beim Teilen monatlich verlängert).
 - Einseitige Einträge (KV ist nicht transaktional) werden bei `/social/state` erkannt und repariert; Daten gibt es nur bei beidseitiger Freundschaft.
+- Nachrichten (ab 2.45): nur zwischen bestätigten Freunden, je Richtung `sm:<von>:<an>` (letzte 100, max. 500 Zeichen, 50 pro Tag und Absender über alle Freunde, Ablauf 90 Tage). Beim Entfernen der Freundschaft oder Löschen des Profils wird der Verlauf gelöscht.
 - `/social/lookup` liefert zu einem Freundescode nur den Namen (für die Rückfrage vor einer Anfrage).
 
 ## Gespeicherte Daten (pro Gerät)

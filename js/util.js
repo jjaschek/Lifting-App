@@ -63,6 +63,7 @@ const P = {
   muscle: '<path d="M4.5 19.5c-.6-4.2 1.2-7.4 4.3-8.8L7.6 6.6l2.6-3 3.2 1.4-1.2 3.8c3.2-1.1 6.9.3 7.8 3.8.9 3.4-1.3 6.9-4.7 6.9z"/><path d="M10.5 15c1.6-1.4 4-1.6 5.6-.2"/>',
   gift: '<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8.5V20M12 8.5C10 5 7 5 7 7s3 1.5 5 1.5zM12 8.5c2-3.5 5-3.5 5-1.5s-3 1.5-5 1.5z"/>',
   thermo: '<path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z"/><path d="M12 10v6"/><circle cx="12" cy="17" r="1.4"/>',
+  chat: '<path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17.5h-1A1.5 1.5 0 0 1 3 16V7a1.5 1.5 0 0 1 1.5-1.5z"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
 };
 export const icon = (n, fill) => `<svg viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;

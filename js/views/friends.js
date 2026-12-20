@@ -1,9 +1,9 @@
 // Freunde (v2.43): Karte unter „Mehr“, Freunde-Fenster (Profil, Link, Anfragen, Freigaben) und Ansicht eines Freundes
 import { S, save } from '../store.js';
-import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast, chart, mountCharts } from '../ui.js';
-import { esc, fk, icon, fromKey, dk, longDate } from '../util.js';
+import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast, chart, mountCharts, topSheet } from '../ui.js';
+import { esc, fk, icon, fromKey, dk, longDate, monday } from '../util.js';
 import { line, bars } from '../charts.js';
-import { account, register, rename, deleteProfile, forget, loadState, cachedState, request, accept, decline, removeFriend, friendData, friendLink, takeFriendLink, publish, lastPublished, SHARE, socialReady, stateAge, lookup, validCode } from '../social.js';
+import { account, register, rename, deleteProfile, forget, loadState, cachedState, request, accept, decline, removeFriend, friendData, friendLink, takeFriendLink, publish, lastPublished, SHARE, socialReady, stateAge, lookup, validCode, unreadFrom, unreadCount, markRead, sendMsg, loadMsgs, weekStats } from '../social.js';
 import { isStandalone } from '../push.js';
 
 const ago = t => {
@@ -26,14 +26,14 @@ async function refresh(rerender = refreshSheet) {
 /** Karte unter „Mehr“ */
 export function friendsCard() {
   if (!socialReady()) return '';
-  const a = account(), st = cachedState(), inc = st?.incoming?.length || 0;
+  const a = account(), st = cachedState(), inc = st?.incoming?.length || 0, unr = unreadCount();
   if (a && (!st || stateAge() > 30000) && !busy) { busy = true; refresh(render).finally(() => { busy = false; }); }   // höchstens alle 30 s neu laden
   return `<div class="sec">Freunde</div>
     <button class="card li frcard" data-act="friendsOpen" style="width:100%;text-align:left">
       <span class="fr-ic">${icon('muscle')}</span>
       <div class="t"><b>${a ? `${st ? st.friends.length : '…'} ${st?.friends.length === 1 ? 'Freund' : 'Freunde'}` : 'Mit Freunden trainieren'}</b>
         <span>${a ? `Du bist „${esc(a.name)}“ · geteilt ${ago(lastPublished())}` : 'Freunde hinzufügen und gegenseitig Fortschritt, Bestwerte und Werte sehen'}</span></div>
-      ${inc ? `<span class="pill frbadge">${inc} neu</span>` : `<span class="v">${icon('chevR')}</span>`}
+      ${inc ? `<span class="pill frbadge">${inc} neu</span>` : unr ? `<span class="pill frbadge">${unr} ${unr === 1 ? 'Nachricht' : 'Nachrichten'}</span>` : `<span class="v">${icon('chevR')}</span>`}
     </button>`;
 }
 
@@ -52,12 +52,13 @@ const fView = () => {
     ${err ? `<div class="card" style="border-color:color-mix(in srgb,var(--warn) 50%,transparent);color:var(--warn)">${esc(err)}${gone ? '<button class="btn sm mt" data-act="socForget">Neues Profil anlegen</button>' : ''}</div>` : ''}
     <div class="card"><div class="row between"><div><b>${esc(a.name)}</b><div class="mute small">Dein Stand wurde ${ago(lastPublished())} geteilt</div></div><button class="btn sm" style="width:auto" data-act="socRename">Name</button></div>
       <button class="btn primary mt" data-act="socShare">${icon('plus')} Freund einladen (Link teilen)</button>
+      ${st?.friends?.length ? `<button class="btn mt" data-act="rankOpen">${icon('trophy')} Wochen-Ranking</button>` : ''}
       <div class="row between mt"><span class="mute small">Dein Freundescode</span><button class="pill frcode" data-act="socCopyCode">${esc(a.id)}</button></div></div>
     <div class="card"><b>Freundescode eingeben</b><div class="mute small" style="margin:2px 0 8px">Hat dir jemand einen Code geschickt? Hier einfügen – das klappt immer, auch wenn sich der Link im Browser statt in der App geöffnet hat.</div>
       <div class="searchrow"><input id="socCode" class="field" type="text" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="12-stelliger Code"><button class="btn primary" style="width:auto" data-act="socAddCode">Senden</button></div></div>
     ${st?.incoming?.length ? `<div class="sec">Anfragen</div><div class="card list" style="padding:2px 14px">${st.incoming.map(f => `<div class="frreq">${row(f, '')}<div class="grid2"><button class="btn sm primary" style="margin:0" data-act="socAccept" data-id="${esc(f.id)}">Annehmen</button><button class="btn sm" style="margin:0" data-act="socDecline" data-id="${esc(f.id)}">Ablehnen</button></div></div>`).join('')}</div>` : ''}
     <div class="sec">Deine Freunde</div>
-    <div class="card list" style="padding:2px 14px">${!st ? '<div class="mute small" style="padding:12px 0">Lädt …</div>' : st.friends.length ? st.friends.map(f => `<div class="li frrow"><button class="frmain" data-act="friendView" data-id="${esc(f.id)}"><span class="fr-av">${esc(f.name.slice(0, 1).toUpperCase())}</span><div class="t"><b>${esc(f.name)}</b><span>geteilt ${ago(f.t)}</span></div></button><button class="ic frdel" data-act="friendDel" data-id="${esc(f.id)}" aria-label="${esc(f.name)} entfernen">${icon('x')}</button></div>`).join('')
+    <div class="card list" style="padding:2px 14px">${!st ? '<div class="mute small" style="padding:12px 0">Lädt …</div>' : st.friends.length ? st.friends.map(f => `<div class="li frrow"><button class="frmain" data-act="friendView" data-id="${esc(f.id)}"><span class="fr-av">${esc(f.name.slice(0, 1).toUpperCase())}</span><div class="t"><b>${esc(f.name)}</b><span>${unreadFrom(f) ? '<b class="frnew">Neue Nachricht</b>' : `geteilt ${ago(f.t)}`}</span></div></button><button class="ic frchat ${unreadFrom(f) ? 'on' : ''}" data-act="chatOpen" data-id="${esc(f.id)}" aria-label="Nachricht an ${esc(f.name)}">${icon('chat')}</button><button class="ic frdel" data-act="friendDel" data-id="${esc(f.id)}" aria-label="${esc(f.name)} entfernen">${icon('x')}</button></div>`).join('')
       : '<div class="mute small" style="padding:12px 0">Noch keine Freunde. Teile deinen Link – sobald du eine Anfrage bestätigst, erscheint die Person hier.</div>'}</div>
     ${st?.outgoing?.length ? `<div class="sec">Gesendete Anfragen</div><div class="card list" style="padding:2px 14px">${st.outgoing.map(f => row(f, `<button class="btn sm" style="width:auto;margin:0" data-act="socDecline" data-id="${esc(f.id)}">Zurückziehen</button>`)).join('')}</div>` : ''}
     <div class="sec">Das sehen deine Freunde</div>
@@ -190,6 +191,123 @@ function frViewInner() {
       ${logged.length ? `<div class="kpis mt">${kpi(fk(avg('kcal'), 0), 'Ø kcal')}${kpi(fk(avg('p'), 0) + ' g', 'Ø Protein')}${kpi(`${fk(logged.length, 0)}/14`, 'Tage erfasst')}</div>` : '<div class="mute small mt">In den letzten 14 Tagen nichts erfasst.</div>'}</div>`);
   }
   if (!t && !s.pr && !s.body && !s.food) out.push(`<div class="card empty">${esc(name)} teilt gerade keine Werte.</div>`);
+  out.splice(1, 0, `<button class="btn primary" style="margin:0 0 12px" data-act="chatOpen" data-id="${esc(fr.id)}">${icon('chat')} Nachricht schreiben</button>`);
   out.push(`<button class="btn ghost" data-act="friendRemove" style="color:var(--warn)">Freund entfernen</button>`);
   return out.join('');
+}
+
+// ---------- Nachrichten ----------
+let chat = null, chatTimer = null;
+const drafts = {};   // Entwürfe je Freund (bleiben beim Schließen des Chats erhalten)
+const tfmt = t => { const d = new Date(t), today = dk(); return (dk(d) === today ? '' : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) + ' ') + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
+const chatListHtml = c => c.error ? `<div class="card empty">${esc(c.error)}</div>` : c.loading ? '<div class="card empty">Lädt …</div>'
+  : c.msgs.length ? c.msgs.map(m => `<div class="msg ${m.me ? 'me' : ''}"><div class="bub">${esc(m.x)}</div><span>${m.pending ? 'wird gesendet …' : tfmt(m.t)}</span></div>`).join('')
+  : `<div class="card empty">Noch keine Nachrichten. Schreib ${esc(c.name || 'deinem Freund')} etwas – z. B. zum nächsten Training.</div>`;
+function chatView() {
+  const c = chat; if (!c) return '';
+  return `${sheetHead(c.name || 'Nachrichten')}<div class="mute tiny" style="padding:0 4px 6px">Nachrichten sehen nur ihr beide. Der Verlauf wird gelöscht, wenn einer die Freundschaft beendet.</div>
+    <div class="chatlist" id="chatList">${chatListHtml(c)}</div>
+    <div class="chatin"><textarea id="chatText" class="field" rows="2" maxlength="500" placeholder="Nachricht …" aria-label="Nachricht">${esc(drafts[c.id] || '')}</textarea>
+      <button class="btn primary" style="width:auto" data-act="chatSend" ${c.error ? 'disabled' : ''} aria-label="Senden">${icon('up')}</button></div>`;
+}
+const sheetEl = () => document.getElementById('sheet');
+const atBottom = () => { const sh = sheetEl(); return !sh || sh.scrollHeight - sh.scrollTop - sh.clientHeight < 80; };
+const toBottom = () => { const sh = sheetEl(); if (sh) sh.scrollTop = sh.scrollHeight; };
+/** Nur die Nachrichtenliste neu zeichnen – Eingabefeld, Fokus und Tastatur bleiben unberührt */
+function paintChat(forceBottom) {
+  const el = document.getElementById('chatList'); if (!el || !chat) return;
+  const stick = forceBottom || atBottom(); el.innerHTML = chatListHtml(chat);
+  const btn = sheetEl()?.querySelector('[data-act=chatSend]'); if (btn) btn.disabled = !!chat.error;
+  if (stick) toBottom();
+}
+async function chatLoad(quiet) {
+  const id = chat?.id; if (!id) return;
+  try {
+    const j = await loadMsgs(id); if (chat?.id !== id) return;
+    const before = chat.msgs.filter(m => !m.pending).length, first = chat.loading;
+    Object.assign(chat, { loading: false, error: '', name: j.name || chat.name, msgs: j.msgs });
+    const last = j.msgs.filter(m => !m.me).pop(); if (last) markRead(id, last.t);
+    if (first || j.msgs.length !== before) paintChat(first);
+  } catch (e) { if (chat?.id !== id || quiet) return; chat.loading = false; chat.error = e.code === 403 ? 'Ihr seid nicht mehr befreundet.' : 'Nachrichten konnten nicht geladen werden.'; paintChat(true); }
+}
+A.chatOpen = d => {
+  const f = (cachedState()?.friends || []).find(x => x.id === d.id);
+  chat = { id: d.id, name: f?.name || fr?.name || '', loading: true, msgs: [] };
+  openSheet(chatView, { chat: d.id, mounted: sh => { const ta = sh.querySelector('#chatText'); if (ta) ta.addEventListener('input', () => { drafts[d.id] = ta.value; }); setTimeout(toBottom, 0); } });
+  chatLoad(false);
+  clearInterval(chatTimer);
+  chatTimer = setInterval(() => {   // solange der Chat offen ist, alle 8 s nachsehen
+    const top = topSheet();
+    if (!chat || !top) { clearInterval(chatTimer); chatTimer = null; render(); return; }
+    if (top.chat !== chat.id || document.hidden) return;
+    chatLoad(true);
+  }, 8000);
+};
+A.chatSend = async () => {
+  const ta = document.getElementById('chatText'), x = (ta?.value || '').trim(), id = chat?.id;
+  if (!x || !id) return;
+  ta.value = ''; drafts[id] = '';
+  chat.msgs.push({ t: Date.now(), x, me: true, pending: true }); paintChat(true);
+  try { await sendMsg(id, x); await chatLoad(true); paintChat(true); }
+  catch (e) {
+    if (chat?.id === id) { chat.msgs = chat.msgs.filter(m => !m.pending); paintChat(true); const f = document.getElementById('chatText'); if (f && !f.value) { f.value = x; drafts[id] = x; } }
+    toast(e.code === 429 ? 'Tageslimit für Nachrichten erreicht (50 pro Tag)' : e.code === 403 ? 'Ihr seid nicht mehr befreundet' : 'Senden hat nicht geklappt');
+  }
+};
+
+// ---------- Wochen-Ranking ----------
+const RK = [
+  ['total', 'Verbrannt', 'kcal Kraft + Cardio', v => fk(v, 0) + ' kcal'],
+  ['str', 'Kraft', 'kcal im Krafttraining', v => fk(v, 0) + ' kcal'],
+  ['cardio', 'Cardio', 'kcal im Cardio', v => fk(v, 0) + ' kcal'],
+  ['steps', 'Schritte', 'Schritte der Woche', (v, w) => `${fk(v, 0)} <small class="mute">≈ ${fk(w.stepKcal || 0, 0)} kcal</small>`],
+  ['goalDays', 'Ziel getroffen', 'Tage mit kcal im Ziel (±10 %)', (v, w) => `${fk(v, 0)} <small class="mute">von ${fk(w.ofDays || 0, 0)} Tagen</small>`],
+  ['ex', 'Übungen', 'bester Satz je Übung (1RM-Schätzung)', null],
+];
+let rk = null;
+A.rankOpen = async () => {
+  rk = { cat: rk?.cat || 'total', ex: rk?.ex || '', loading: true, people: [] };
+  openSheet(rankView);
+  const friends = (cachedState()?.friends || []).slice(0, 40);
+  const me = { name: 'Du', me: true, week: weekStats() };
+  const res = await Promise.all(friends.map(f => friendData(f.id).then(d => ({ name: d.name || f.name, week: d.snap?.week || null })).catch(() => ({ name: f.name, week: null }))));
+  rk.people = [me, ...res]; rk.loading = false; refreshSheet();
+};
+A.rankCat = d => { rk.cat = d.v; refreshSheet(); document.querySelector('.rkchips .chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); };
+A.rankEx = d => { rk.ex = d.v; refreshSheet(); };
+function rankView() {
+  const wk = dk(monday(new Date())), end = new Date(monday(new Date())); end.setDate(end.getDate() + 6);
+  const head = `${sheetHead('Wochen-Ranking')}<div class="mute small" style="margin:-4px 4px 10px">Woche ${fromKey(wk).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })} – ${end.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })} · startet montags neu</div>
+    <div class="chips rkchips">${RK.map(([k, l]) => `<button class="chip ${rk.cat === k ? 'on' : ''}" data-act="rankCat" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (rk.loading) return head + '<div class="card empty">Lädt die Werte deiner Freunde …</div>';
+  const cur = p => p.week && p.week.wk === wk ? p.week : null;   // nur Werte dieser Woche zählen
+  // Gleichstand → gleicher Platz; Medaille nur bei einem Wert über 0
+  const rows = (list, fmt, val) => { let place = 0, prev = null;
+    return list.map((p, i) => { const v = val(p); if (v !== prev) { place = i + 1; prev = v; }
+      const m = v > 0 && place <= 3 ? ` m${place - 1}` : '';
+      return `<div class="li rkrow ${p.me ? 'me' : ''}"><span class="rkpos${m}">${place}</span><div class="t"><b>${esc(p.name)}</b></div><span class="v">${fmt(p)}</span></div>`; }).join(''); };
+  const missing = l => { const me = l.find(p => p.me), others = l.filter(p => !p.me);
+    return (others.length ? `<div class="mute tiny" style="padding:8px 4px 0">Keine Werte diese Woche: ${others.map(p => esc(p.name)).join(', ')} – teilt nichts in dieser Kategorie oder hat die App diese Woche noch nicht geöffnet.</div>` : '')
+      + (me ? '<div class="mute tiny" style="padding:6px 4px 0">Du bist hier nicht dabei, weil du diese Kategorie nicht teilst (Freunde → „Das sehen deine Freunde“).</div>' : ''); };
+  if (rk.cat !== 'ex') {
+    const [k, , desc, fmt] = RK.find(x => x[0] === rk.cat);
+    const has = rk.people.filter(p => cur(p) && cur(p)[k] != null).sort((a, b) => cur(b)[k] - cur(a)[k]);
+    const no = rk.people.filter(p => !(cur(p) && cur(p)[k] != null));
+    return head + `<div class="mute small" style="margin:0 4px 6px">${desc}</div><div class="card list" style="padding:2px 14px">${has.length ? rows(has, p => fmt(cur(p)[k], cur(p)), p => cur(p)[k]) : '<div class="mute small" style="padding:12px 0">Noch keine Werte in dieser Woche.</div>'}</div>${missing(no)}`;
+  }
+  // Übungen: nur Übungen, die mindestens zwei Personen in dieser Woche gemacht haben (sonst gibt es keinen Vergleich)
+  // Gruppierung unabhängig von Groß-/Kleinschreibung und Leerzeichen; je Person nur der beste Eintrag einer Übung
+  const norm = n => n.toLocaleLowerCase('de-DE').replace(/\s+/g, ' ').trim(), by = {}, label = {};
+  for (const p of rk.people) for (const e of cur(p)?.ex || []) {
+    const k = norm(e.n); if (!k) continue; label[k] = label[k] || e.n.trim();
+    const l = by[k] = by[k] || [], old = l.find(x => x.name === p.name && x.me === p.me);
+    if (!old) l.push({ ...p, e }); else if (e.e1 > old.e.e1) old.e = e;
+  }
+  const names = Object.keys(by).filter(n => by[n].length >= 2).sort((a, b) => by[b].length - by[a].length || a.localeCompare(b));
+  if (!names.length) return head + '<div class="card empty">Diese Woche hat noch keine Übung mehr als eine Person gemacht. Sobald zwei von euch dieselbe Übung trainiert haben, erscheint hier der Vergleich von Gewicht und Wiederholungen.</div>';
+  if (!names.includes(rk.ex)) rk.ex = names[0];
+  const list = by[rk.ex].sort((a, b) => b.e.e1 - a.e.e1);
+  return head + `<div class="chips rkchips rkex">${names.map(n => `<button class="chip ${rk.ex === n ? 'on' : ''}" data-act="rankEx" data-v="${esc(n)}"><span>${esc(label[n])}</span> <small>${by[n].length}</small></button>`).join('')}</div>
+    <div class="mute small" style="margin:6px 4px">Bester Satz der Woche (Gewicht × Wiederholungen), sortiert nach geschätztem 1RM</div>
+    <div class="card list" style="padding:2px 14px">${rows(list, p => `${esc(p.e.top)} <small class="mute">${fk(p.e.e1, 1)} kg 1RM</small>`, p => p.e.e1)}</div>`;
 }

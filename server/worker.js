@@ -166,6 +166,12 @@ async function socialAuth(env, b) {
   return u && u.h === await sha(b.secret) ? u : null;
 }
 const plainObj = o => o && typeof o === 'object' && !Array.isArray(o);
+// Nachrichten (ab v2.45): je Richtung eine Liste „sm:<von>:<an>“ – jeder schreibt nur seine eigene Liste, dadurch keine
+// Überschneidungen zwischen den beiden Seiten. Höchstens MSG_KEEP je Richtung, 90 Tage Ablauf, MSG_DAY pro Tag und Person.
+const MSG_KEEP = 100, MSG_LEN = 500, MSG_DAY = 50;   // MSG_DAY: je Absender über alle Freunde zusammen
+const cleanMsg = t => typeof t === 'string' ? t.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, MSG_LEN) : '';
+const msgsOf = async (env, from, to) => { const l = await env.LIFT.get(`sm:${from}:${to}`, 'json'); return Array.isArray(l) ? l : []; };
+const dropMsgs = async (env, a, b) => { await env.LIFT.delete(`sm:${a}:${b}`); await env.LIFT.delete(`sm:${b}:${a}`); };
 async function social(env, path, b, ip = '') {
   if (path === '/social/register') {
     const name = cleanName(b.name); if (!name) return json({ error: 'name' }, 400);
@@ -203,7 +209,8 @@ async function social(env, path, b, ip = '') {
     }
     if (fix) await relPut(env, id, r);
     const upd = {}; for (const x of r.f) { const s = await env.LIFT.get('ss:' + x, 'json'); upd[x] = s ? s.t : 0; }
-    const list = (l, extra) => l.filter(x => names[x] !== undefined).map(x => ({ id: x, name: names[x], ...(extra ? { t: upd[x] || 0 } : {}) }));
+    const msg = {}; for (const x of r.f) { const l = await msgsOf(env, x, id); msg[x] = l.length ? l[l.length - 1].t : 0; }
+    const list = (l, extra) => l.filter(x => names[x] !== undefined).map(x => ({ id: x, name: names[x], ...(extra ? { t: upd[x] || 0, m: msg[x] || 0 } : {}) }));
     return json({ me: { id, name: me.name }, friends: list(r.f, true), incoming: list(r.i), outgoing: list(r.o) });
   }
   if (path === '/social/publish') {
@@ -217,7 +224,7 @@ async function social(env, path, b, ip = '') {
   }
   if (path === '/social/delete') {
     const r = await relOf(env, id);
-    for (const x of new Set([...r.f, ...r.i, ...r.o])) { const o = await relOf(env, x); o.f = without(o.f, id); o.i = without(o.i, id); o.o = without(o.o, id); await relPut(env, x, o); }
+    for (const x of new Set([...r.f, ...r.i, ...r.o])) { const o = await relOf(env, x); o.f = without(o.f, id); o.i = without(o.i, id); o.o = without(o.o, id); await relPut(env, x, o); await dropMsgs(env, id, x); }
     await env.LIFT.delete('su:' + id); await env.LIFT.delete('sr:' + id); await env.LIFT.delete('ss:' + id);
     return json({ ok: true });
   }
@@ -246,7 +253,25 @@ async function social(env, path, b, ip = '') {
   if (path === '/social/decline' || path === '/social/remove') {   // ablehnen, zurückziehen oder Freundschaft beenden
     r.i = without(r.i, other); r.o = without(r.o, other); r.f = without(r.f, other);
     o.i = without(o.i, id); o.o = without(o.o, id); o.f = without(o.f, id);
-    await relPut(env, id, r); await relPut(env, other, o); return json({ ok: true });
+    await relPut(env, id, r); await relPut(env, other, o);
+    if (path === '/social/remove') await dropMsgs(env, id, other);   // Freundschaft beendet → Verlauf beidseitig löschen
+    return json({ ok: true });
+  }
+  if (path === '/social/send' || path === '/social/messages') {
+    if (!r.f.includes(other) || !o.f.includes(id)) return json({ error: 'not friends' }, 403);
+    const mine = await msgsOf(env, id, other);
+    if (path === '/social/send') {
+      const x = cleanMsg(b.text); if (!x) return json({ error: 'text' }, 400);
+      const now = Date.now();
+      let sent = 0; for (const x of r.f) for (const m of (x === other ? mine : await msgsOf(env, id, x))) if (now - m.t < DAY * 1000) sent++;
+      if (sent >= MSG_DAY) return json({ error: 'rate' }, 429);
+      const t = Math.max(now, mine.length ? mine[mine.length - 1].t + 1 : 0);
+      mine.push({ t, x }); await env.LIFT.put(`sm:${id}:${other}`, JSON.stringify(mine.slice(-MSG_KEEP)), { expirationTtl: TTL_SNAP });
+      return json({ ok: true, t });
+    }
+    const theirs = await msgsOf(env, other, id);
+    const all = [...mine.map(m => ({ t: m.t, x: m.x, me: true })), ...theirs.map(m => ({ t: m.t, x: m.x, me: false }))].sort((a, c) => a.t - c.t).slice(-150);
+    return json({ name: ou.name, msgs: all });
   }
   if (path === '/social/friend') {
     if (!r.f.includes(other) || !o.f.includes(id)) return json({ error: 'not friends' }, 403);

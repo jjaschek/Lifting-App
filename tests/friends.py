@@ -85,6 +85,43 @@ async def main():
         await A.click('[data-act=socShareSet][data-k=food]'); await A.wait_for_timeout(800)
         await B.keyboard.press('Escape'); await B.wait_for_timeout(300); await B.click('[data-act=friendView]'); await B.wait_for_timeout(800)
         assert 'Ernährung' not in await B.locator('#sheet').inner_text()
+        # Nachrichten: A schreibt B (mit HTML), B sieht „neu“, antwortet; A liest die Antwort
+        await A.evaluate("async () => { const s = await import('/js/social.js'); await s.sendMsg(s.cachedState().friends[0].id, '<img src=x onerror=window.__xss=9> Training heute 18 Uhr?'); }")
+        await B.keyboard.press('Escape'); await B.wait_for_timeout(300); await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
+        await B.evaluate("async () => { const s = await import('/js/social.js'); await s.loadState(); }")
+        await B.click('nav [data-tab=train]'); await B.click('nav [data-tab=more]'); await B.wait_for_timeout(300)
+        assert '1 Nachricht' in await B.locator('.frcard').inner_text()
+        await B.click('[data-act=friendsOpen]'); await B.wait_for_selector('.frchat.on')
+        await B.click('.frchat.on'); await B.wait_for_selector('.msg .bub')
+        assert 'Training heute 18 Uhr?' in await B.locator('.chatlist').inner_text()
+        assert await B.evaluate('window.__xss') is None and await B.locator('#sheet .chatlist img').count() == 0
+        # Fokus und Entwurf bleiben, wenn neue Nachrichten eintreffen; neue Nachrichten unten sichtbar
+        await B.click('#chatText'); await B.keyboard.type('Entwurf')
+        await A.evaluate("async () => { const s = await import('/js/social.js'); for (let i = 0; i < 12; i++) await s.sendMsg(s.cachedState().friends[0].id, 'Nachricht ' + i); }")
+        await B.wait_for_timeout(9000)
+        f = await B.evaluate("() => [document.activeElement && document.activeElement.id, document.getElementById('chatText').value, (() => { const sh = document.getElementById('sheet'); return sh.scrollHeight - sh.scrollTop - sh.clientHeight; })()]")
+        assert f[0] == 'chatText' and f[1] == 'Entwurf' and f[2] < 80, f
+        assert 'Nachricht 11' in await B.locator('.chatlist').inner_text()
+        await B.fill('#chatText', 'Klar,\nbin dabei!'); await B.click('[data-act=chatSend]'); await B.wait_for_timeout(800)
+        assert await B.locator('.msg.me').count() == 1
+        await B.screenshot(path=os.path.join(OUT, 'friends_chat.png'))
+        m = await A.evaluate("async () => { const s = await import('/js/social.js'); return (await s.loadMsgs(s.cachedState().friends[0].id)).msgs.map(x => [x.me, x.x]); }")
+        assert m[-1] == [False, 'Klar,\nbin dabei!'] and m[0][0] is True and len(m) == 14, m
+        await B.keyboard.press('Escape'); await B.wait_for_timeout(1200)
+        # Wochen-Ranking: beide machen diese Woche dieselbe Übung → Vergleich; Kategorien mit „Du“ und Freund
+        for P, kg in ((A, 100), (B, 90)):
+            await P.evaluate(f"""async () => {{ const st = await import('/js/store.js'), s = await import('/js/social.js'), u = await import('/js/util.js');
+              const ex = st.S.exercises.find(e => e.name === 'Beinpresse schräg').id, t = +u.monday(new Date()) + 10 * 3600e3;
+              st.S.workouts.push({{ id: 'rk{kg}', planId: '', start: t, end: t + 3000e3, entries: [{{ exId: ex, sets: [{{ kg: {kg}, reps: 10, done: true }}] }}] }});
+              st.S.steps[u.dk()] = {kg} * 100; st.save(); await s.publish(true); }}""")
+        await B.click('[data-act=rankOpen]'); await B.wait_for_selector('.rkrow')
+        t = await B.locator('#sheet').inner_text(); assert 'Du' in t and 'Jonas' in t, t[:200]
+        await B.click('[data-act=rankCat][data-v=steps]'); await B.wait_for_timeout(200)
+        names = await B.locator('.rkrow b').all_inner_texts(); assert names[:2] == ['Jonas', 'Du'], names
+        await B.click('[data-act=rankCat][data-v=ex]'); await B.wait_for_timeout(200)
+        t = await B.locator('#sheet').inner_text(); assert 'Beinpresse schräg' in t and '100 × 10' in t and '90 × 10' in t, t[:400]
+        assert (await B.locator('.rkrow b').all_inner_texts())[0] == 'Jonas'
+        await B.screenshot(path=os.path.join(OUT, 'friends_rank.png'))
         # B entfernt A direkt aus der Liste (erst abbrechen, dann bestätigen) → beide ohne Freunde
         await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
         await B.click('[data-act=friendDel]'); await B.wait_for_selector('[data-act=askYes]'); await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
