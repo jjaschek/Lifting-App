@@ -1,5 +1,7 @@
 # Lift Push (Cloudflare Worker)
 
+Deployment: Der Worker ist mit diesem Repo verbunden (Cloudflare Workers Builds, Root directory `server`) – jeder Push auf `main` spielt ihn automatisch ein.
+
 Kleiner Server für die tägliche Supplement-Erinnerung und (ab v2.30) den Push bei Pausenende.
 
 - `worker.js` – der komplette Worker (keine Abhängigkeiten), exportiert zusätzlich die Klasse `RestTimer` (Durable Object)
