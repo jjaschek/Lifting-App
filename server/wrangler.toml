@@ -3,6 +3,10 @@
 name = "lift-push"
 main = "worker.js"
 compatibility_date = "2025-04-01"
+workers_dev = true          # Adresse lift-push.<konto>.workers.dev aktiv lassen (die App nutzt sie)
+
+[observability]
+enabled = true             # Protokolle im Dashboard (Logs), hilft bei der Fehlersuche
 
 [[kv_namespaces]]
 binding = "LIFT"
