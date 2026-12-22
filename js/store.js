@@ -531,7 +531,9 @@ export const setE1 = s => Math.max(e1rm(s.kg, s.reps), isUni(s) ? e1rm(s.kgR, s.
 export const setVol = s => s.kg * s.reps + (isUni(s) ? s.kgR * s.repsR : 0);                    // beide Seiten
 export const setReps = s => isUni(s) ? Math.min(s.reps, s.repsR) : s.reps;                       // schwächere Seite
 export const setKg = s => isUni(s) ? Math.max(s.kg, s.kgR) : s.kg;
-export const setTxt = (s, fk) => isUni(s) ? `L ${fk(s.kg)}×${s.reps} / R ${fk(s.kgR)}×${s.repsR}` : `${fk(s.kg)} × ${s.reps}`;
+/** Satzarten: w = Aufwärmsatz, f = Failure (bis zum Muskelversagen, zählt als Arbeitssatz), sonst Arbeitssatz */
+export const setType = s => s.w ? 'w' : s.f ? 'f' : 'n';
+export const setTxt = (s, fk) => (isUni(s) ? `L ${fk(s.kg)}×${s.reps} / R ${fk(s.kgR)}×${s.repsR}` : `${fk(s.kg)} × ${s.reps}`) + (s.f && !s.w ? ' F' : '');
 export const volume = w => w.entries.reduce((n, e) => n + work(e.sets).reduce((m, s) => m + setVol(s), 0), 0);
 export const workSetCount = w => w.entries.reduce((n, e) => n + work(e.sets).length, 0);
 

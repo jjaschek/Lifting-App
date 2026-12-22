@@ -24,7 +24,7 @@ TESTS = [
     # Push, Service Worker, Update, Pausenende-Push (App + Server-Mock)
     'pushui', 'swtest', 'upd', 'restpush', 'worker',
     # Trainings bearbeiten, Bilder im Backup
-    'wedit', 'imgbak',
+    'wedit', 'imgbak', 'settype',
     # Speichern, mehrere Fenster, Bedienung per Tastatur; IndexedDB-Speicher mit localStorage-Spiegel
     'sync', 'storage', 'storage_hang',
     # Befunde QA-Komplett-Check (Speichern, Import, Timer, Barrierefreiheit …)
