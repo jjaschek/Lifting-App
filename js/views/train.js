@@ -168,8 +168,7 @@ function exCard(en, i) {
     ${e.uni ? '<div class="unibadge">Einseitig · Gewicht und Wiederholungen für links (L) und rechts (R)</div>' : ''}
     <div class="set head"><span>Satz</span><span>kg</span><span>Wdh</span><span></span></div>
     ${rows}
-    <div class="setcnt"><div><span>Aufwärmsätze</span><div class="stp"><button data-act="rmWarm" data-ei="${i}" aria-label="Aufwärmsatz entfernen" ${wi ? '' : 'disabled'}>−</button><b>${wi}</b><button data-act="addWarm" data-ei="${i}" aria-label="Aufwärmsatz hinzufügen" ${wi >= 10 ? 'disabled' : ''}>+</button></div></div>
-      <div><span>Arbeitssätze</span><div class="stp"><button data-act="rmSet" data-ei="${i}" aria-label="Satz entfernen" ${wj > 1 ? '' : 'disabled'}>−</button><b>${wj}</b><button data-act="addSet" data-ei="${i}" aria-label="Satz hinzufügen" ${wj >= 20 ? 'disabled' : ''}>+</button></div></div></div>
+    <button class="btn sm addset" data-act="addSet" data-ei="${i}">${icon('plus')} Satz</button>
     ${i ? '' : '<div class="mute tiny sethint">Satz nach links wischen zum Löschen · auf die Nummer tippen für die Satzart</div>'}
   </div>`;
 }
@@ -181,11 +180,6 @@ A.rmEx = async d => {
   S.active.entries.splice(+d.ei, 1); save(); render();
 };
 A.addSet = d => { const sets = S.active.entries[+d.ei].sets, p = work(sets).pop(); const uni = exById(S.active.entries[+d.ei].exId)?.uni; sets.push({ kg: p && !p.w ? p.kg : '', reps: p && !p.w ? p.reps : '', ...(uni ? { kgR: p && !p.w ? (p.kgR ?? '') : '', repsR: p && !p.w ? (p.repsR ?? '') : '' } : {}), done: false }); save(); render(); };
-A.rmSet = async d => {
-  const en = S.active.entries[+d.ei], ws = work(en.sets), s = ws[ws.length - 1]; if (ws.length <= 1) return;
-  if (s.done && !(await ask('Der letzte Satz ist schon abgehakt. Trotzdem entfernen?', 'Entfernen', true))) return;
-  dropSet(en, s);
-};
 function dropSet(en, s) {
   const k = en.sets.indexOf(s); if (k < 0 || !S.active) return;
   en.sets.splice(k, 1); resetPR(en); save(); render();
@@ -201,23 +195,6 @@ A.delSetUndo = () => {
   const u = undo; undo = null;
   if (!u || S.active?.id !== u.id || !S.active.entries.includes(u.en)) return;
   u.en.sets.splice(Math.min(u.k, u.en.sets.length), 0, u.s); resetPR(u.en); save(); render(); toast('Satz wiederhergestellt');
-};
-/** Aufwärmsätze: solange alle unverändert sind, wird die ganze Staffel (Gewicht, Wdh.) passend neu berechnet */
-function setWarmCount(en, n) {
-  const old = en.sets.filter(s => s.w);
-  if (WARM[Math.max(n, 1)] && old.every(s => s.auto && !s.done)) {
-    en.sets = (WARM[n] || []).map(([p, r]) => ({ kg: '', reps: String(r), done: false, w: true, p, auto: true })).concat(work(en.sets));
-  } else if (n > old.length) {
-    let at = 0; en.sets.forEach((s, k) => { if (s.w) at = k + 1; });
-    en.sets.splice(at, 0, { kg: '', reps: '5', done: false, w: true, p: .75, auto: true });
-  } else { const s = old.filter(x => !x.done).pop() || old[old.length - 1]; en.sets.splice(en.sets.indexOf(s), 1); }
-  save(); render();
-}
-A.addWarm = d => { const en = S.active.entries[+d.ei]; setWarmCount(en, en.sets.filter(s => s.w).length + 1); };
-A.rmWarm = async d => {
-  const en = S.active.entries[+d.ei], w = en.sets.filter(s => s.w); if (!w.length) return;
-  if (w.every(s => s.done) && !(await ask('Der Aufwärmsatz ist schon abgehakt. Trotzdem entfernen?', 'Entfernen', true))) return;
-  setWarmCount(en, w.length - 1);
 };
 /** Satzart ändern: Aufwärmsatz, Arbeitssatz, Failure */
 A.setTypeOpen = d => {

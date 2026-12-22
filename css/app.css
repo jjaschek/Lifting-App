@@ -888,11 +888,7 @@ button.sn{border:0;background:none;padding:0;height:100%;min-height:44px;width:1
 .swipe.mv .swx{visibility:visible;opacity:1}
 .stype{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;background:var(--card3);font-weight:800}
 .stype.w{color:var(--carb)}
-.setcnt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
-.setcnt>div{background:var(--card2);border-radius:14px;padding:8px;text-align:center}
-.setcnt span{display:block;font-size:12px;font-weight:650;color:var(--mute);margin-bottom:6px}
-.setcnt .stp{justify-content:space-between}
-.setcnt .stp button:disabled{opacity:.35}
+.addset{margin-top:4px}
 .sethint{text-align:center;margin-top:10px}
 @media(prefers-reduced-motion:reduce){.swipe .set,.swx{transition:none}}
 [data-theme=light] .set.f.done .chk{color:#fff}

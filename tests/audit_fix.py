@@ -86,18 +86,19 @@ async def main():
         await pg.wait_for_timeout(200); assert await pg.locator('.datenav b').inner_text() == 'Heute'
         print('3 ok'); await ctx.close()
 
-        # ---- 4 + 6 + 13: Pausentimer übersteht Neustart; letzten abgehakten Satz nur mit Nachfrage löschen; Toast-Position ----
+        # ---- 4 + 6 + 13: Pausentimer übersteht Neustart; abgehakten Satz löschen mit Rückgängig; Toast-Position ----
         ctx, pg = await fresh(b)
         await start_plan(pg)
-        card = pg.locator('#main .card').filter(has=pg.locator('[data-act=rmSet]')).first
+        card = pg.locator('#main .card').filter(has=pg.locator('[data-act=addSet]')).first
         n0 = await card.locator('.set:not(.head)').count()
         await card.locator('[data-act=editSet][data-f=kg]').last.click(); await key(pg, '50')
         await card.locator('[data-act=done]').last.click(); await pg.wait_for_timeout(400)
         a = (await pg.evaluate(ST))['active']; assert a.get('rest') and a['rest']['end'] > time.time() * 1000, a.get('rest')
-        await card.locator('[data-act=rmSet]').click(); await pg.wait_for_timeout(200)
-        assert await pg.locator('#sheet [data-act=askYes]').count() == 1, 'keine Nachfrage beim Entfernen eines abgehakten Satzes'
-        await pg.click('#sheet [data-act=closeSheet]'); await pg.wait_for_timeout(200)
-        assert await card.locator('.set:not(.head)').count() == n0
+        # abgehakten Satz löschen (rotes X) → Rückgängig stellt ihn samt Haken wieder her
+        await pg.evaluate("n => import('./js/ui.js').then(m => m.A.delSet({ ei: 0, si: n - 1 }))", n0); await pg.wait_for_timeout(200)
+        assert await card.locator('.set:not(.head)').count() == n0 - 1
+        await pg.click('#toast button'); await pg.wait_for_timeout(400)
+        assert await card.locator('.set:not(.head)').count() == n0 and await card.locator('.set.done').count() == 1
         await pg.reload(); await pg.wait_for_timeout(500)
         assert await pg.locator('#rest').is_visible() and 'Pause' in await pg.locator('#restTxt').inner_text(), 'Timer nach Neustart weg'
         # Toast liegt über der Timer-Leiste, nicht darauf
@@ -105,10 +106,10 @@ async def main():
         tb = await pg.locator('#toast').bounding_box(); rb = await pg.locator('#rest').bounding_box(); lb = await pg.locator('.livebar').bounding_box()
         assert tb['y'] + tb['height'] <= rb['y'] + 1, (tb, rb); assert tb['y'] >= lb['y'] + lb['height'], (tb, lb)
         await pg.screenshot(path='af_rest_toast.png')
-        # nicht abgehakter letzter Satz: ohne Nachfrage
-        card = pg.locator('#main .card').filter(has=pg.locator('[data-act=rmSet]')).nth(1)
-        n1 = await card.locator('.set:not(.head)').count(); await card.locator('[data-act=rmSet]').click(); await pg.wait_for_timeout(200)
-        assert await pg.locator('#sheet [data-act=askYes]').count() == 0 and await card.locator('.set:not(.head)').count() == n1 - 1
+        # Satz hinzufügen
+        card = pg.locator('#main .card').filter(has=pg.locator('[data-act=addSet]')).nth(1)
+        n1 = await card.locator('.set:not(.head)').count(); await card.locator('[data-act=addSet]').click(); await pg.wait_for_timeout(200)
+        assert await card.locator('.set:not(.head)').count() == n1 + 1
         # abgelaufene Pause beim Laden: läuft aus (> 30 s vorbei → weg)
         await pg.wait_for_timeout(400)
         await set_state(pg, "s => { s.active.rest = { end: Date.now() - 60000, len: 90 }; }")

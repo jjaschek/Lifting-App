@@ -1,4 +1,4 @@
-"""Laufendes Training: Satz per Wischen gezielt löschen (rotes X, Rückgängig), Zahl der Aufwärm-/Arbeitssätze, Satzart inkl. Failure."""
+"""Laufendes Training: Satz per Wischen gezielt löschen (rotes X, Rückgängig), Satz hinzufügen, Satzart inkl. Failure."""
 import asyncio, subprocess, sys, time
 from playwright.async_api import async_playwright
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
@@ -14,7 +14,7 @@ async def main():
           S.plans.push({ id: 'tp', name: 'Test', ex: [e.id, l.id], color: '#a3e635' }); save(); u.A.startPlan({ id: 'tp' }); }""")
         await pg.wait_for_timeout(300)
         sets = lambda ei=0: pg.evaluate("async ei => (await import('./js/store.js')).S.active.entries[ei].sets", ei)
-        card = pg.locator('#main .card:has(.setcnt)').first; rows = card.locator('.swipe')
+        card = pg.locator('#main .card:has(.addset)').first; rows = card.locator('.swipe')
         labs = lambda: card.locator('button.sn').all_inner_texts()
         assert await labs() == ['A1', 'A2', '1', '2', '3'], await labs()
         cdp = await c.new_cdp_session(pg)
@@ -41,12 +41,11 @@ async def main():
         assert [s['kg'] for s in (await sets())[2:]] == ['101', '102', '103'], 'Rückgängig'
         # Tippen funktioniert danach normal
         await pg.wait_for_timeout(400); await rows.nth(3).locator('[data-f=kg]').tap(); await pg.wait_for_selector('.np-v'); await pg.click('#sheet [data-act=closeSheet]')
-        # Anzahl
-        await card.locator('[data-act=addWarm]').tap(); s = await sets(); assert [x.get('p') for x in s if x.get('w')] == [.4, .6, .8] and len(s) == 6, s
-        await card.locator('[data-act=rmWarm]').tap(); await card.locator('[data-act=rmWarm]').tap(); await card.locator('[data-act=rmWarm]').tap()
-        assert await labs() == ['1', '2', '3'] and await card.locator('[data-act=rmWarm]').is_disabled()
-        await card.locator('[data-act=addWarm]').tap(); await card.locator('[data-act=addSet]').tap(); assert await labs() == ['A1', '1', '2', '3', '4']
-        await card.locator('[data-act=rmSet]').tap(); assert await labs() == ['A1', '1', '2', '3']
+        # ein Plus-Button je Übung hängt einen Arbeitssatz an
+        assert await card.locator('[data-act=rmSet], [data-act=addWarm], [data-act=rmWarm]').count() == 0
+        await card.locator('[data-act=addSet]').tap(); assert await labs() == ['A1', 'A2', '1', '2', '3', '4']; assert (await sets())[-1]['kg'] == '103'
+        await swipe(rows.nth(5), -90); await rows.nth(5).locator('.swx').tap(); await pg.wait_for_timeout(400)
+        await swipe(rows.nth(1), -90); await rows.nth(1).locator('.swx').tap(); await pg.wait_for_timeout(400); assert await labs() == ['A1', '1', '2', '3']
         # Satzart: Aufwärm → Arbeit (berechnete Werte weg), Arbeit → Failure, Arbeit → Aufwärm
         async def typ(i, t): await rows.nth(i).locator('button.sn').tap(); await pg.wait_for_selector('[data-act=setTypePick]'); await pg.screenshot(path='st_type.png'); await pg.locator(f'[data-act=setTypePick][data-v={t}]').tap(); await pg.wait_for_timeout(150)
         await typ(0, 'n'); s = (await sets())[0]; assert not s.get('w') and s['reps'] == '' and s['kg'] == '', s
@@ -58,7 +57,7 @@ async def main():
         await pg.screenshot(path='st_done.png')
         await pg.evaluate("document.documentElement.dataset.theme='light'"); await swipe(rows.nth(3), -90); await pg.screenshot(path='st_light.png'); await pg.evaluate("document.documentElement.dataset.theme='dark'")
         # einseitige Übung: Wechsel in beide Richtungen, L/R nur bei Arbeitssätzen; Löschen über das Fenster
-        c2 = pg.locator('#main .card:has(.setcnt)').nth(1); assert await c2.locator('.set.uni').count() == 2
+        c2 = pg.locator('#main .card:has(.addset)').nth(1); assert await c2.locator('.set.uni').count() == 2
         await c2.locator('button.sn').first.tap(); await pg.locator('[data-act=setTypePick][data-v=f]').tap(); await pg.wait_for_timeout(150); assert await c2.locator('.set.uni.f').count() == 1
         await c2.locator('button.sn').first.tap(); await pg.locator('[data-act=setTypeDel]').tap(); await pg.wait_for_timeout(150); assert await c2.locator('.set.uni').count() == 2
         await pg.locator('[data-act=finish]').tap(); await pg.locator('[data-act=askYes]').tap(); await pg.wait_for_timeout(500)
