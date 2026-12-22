@@ -2,14 +2,15 @@
 import { esc, fk, uid, dk, addDays, longDate, icon, fromKey } from '../util.js';
 import { S, save } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, numpad, ask, toast } from '../ui.js';
-import { animSvg } from '../anim.js';
+import { animSvg, ANIM } from '../anim.js';
 import { anyCardioCalc, KICK_LEVELS, bwOn, hasBody, DEFAULT_KG, ACT, actLevel } from '../energy.js';
 
 export const CARDIO_COLOR = '#f472b6';
 export const CARDIO_TYPES = { treadmill: 'Laufband', kickbox: 'Kickboxen', ...Object.fromEntries(Object.entries(ACT).map(([k, a]) => [k, a.label])) };
 const typeName = x => CARDIO_TYPES[x.type || 'treadmill'] || 'Cardio';
-/** Bild einer Einheit: Animation für Laufband/Laufen und Kickboxen, sonst Symbol */
-const thumb = (type, size) => type === 'kickbox' ? animSvg('kickbox', size) : ['treadmill', 'run'].includes(type || 'treadmill') ? animSvg('treadmill', size) : `<span class="cdico" style="width:${size}px;height:${size}px">${icon('flame')}</span>`;
+/** Animation einer Sportart (jede hat eine eigene) */
+const animKey = type => ANIM[type]?.cardio ? type : 'treadmill';
+const thumb = (type, size) => animSvg(animKey(type), size);
 const sortedC = () => (S.cardio || []).slice().sort((a, b) => b.start - a.start);
 export const cardioOn = key => (S.cardio || []).filter(c => dk(new Date(c.start)) === key);
 /** Kurzbeschreibung einer Einheit für Listen */
@@ -48,7 +49,7 @@ function view() {
   const kgTxt = kg ? fk(kg, 1) + ' kg Körpergewicht' : DEFAULT_KG + ' kg (noch kein Gewicht eingetragen)';
   return `${sheetHead(editId ? 'Cardio bearbeiten' : 'Cardio eintragen')}
     <div class="chips mb">${shownT.map(k => `<button class="chip ${c.type === k ? 'on' : ''}" data-act="cdType" data-v="${k}">${CARDIO_TYPES[k]}</button>`).join('')}<button class="chip" data-act="cdAll">${allTypes ? 'Weniger' : 'Andere Sportart …'}</button></div>
-    ${act ? '' : `<div class="cdanim">${animSvg(kick ? 'kickbox' : 'treadmill', 150)}</div>`}
+    <div class="cdanim">${animSvg(animKey(c.type), 150)}</div>
     <div class="chips mb">${days.map((d, i) => `<button class="chip ${key === d ? 'on' : ''}" data-act="cdDay" data-d="${d}">${i === 0 ? 'Heute' : i === 1 ? 'Gestern' : longDate(fromKey(d)).split(',')[0]}</button>`).join('')}</div>
     <div class="card" style="padding:2px 16px">
       ${field('min', 'Dauer', fk(c.min, 0), 'min')}

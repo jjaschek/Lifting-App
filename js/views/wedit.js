@@ -23,6 +23,14 @@ A.setTypeDel = () => { const p = pick; closeSheet(); p?.onDel?.(); };
 /** Satzart am Satz eintragen */
 export function applyType(s, t) { delete s.w; delete s.f; delete s.d; if (t !== 'n') s[t] = true; if (t === 'w') delete s.rir; }
 
+// ---------- Notizfenster (Training, Übung) ----------
+let noteT = null;
+export function openNote(title, val, onOk) {
+  noteT = { onOk };
+  openSheet(() => `${sheetHead(title)}<textarea class="field" id="noteIn" rows="4" maxlength="500" placeholder="Deine Notiz" aria-label="Notiz">${esc(val || '')}</textarea><button class="btn primary mt" data-act="noteOk">Speichern</button>`);
+}
+A.noteOk = () => { const v = (document.getElementById('noteIn')?.value || '').trim(), n = noteT; closeSheet(); n?.onOk(v); };
+
 let ed = null;   // { id, w: Kopie, dirty }
 const T = () => ed.w;
 const hm = t => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
@@ -64,10 +72,12 @@ function entryCard(en, i) {
     <div class="row between"><b>${esc(exName(en.exId))}</b><button class="ic" data-act="weRmEx" data-ei="${i}" aria-label="Übung entfernen">${icon('x')}</button></div>
     <div class="set head"><span>Satz</span><span>kg</span><span>Wdh</span><span></span></div>
     ${rows || '<div class="mute small">Keine Sätze</div>'}
-    <button class="btn sm" style="margin-top:6px" data-act="weAddSet" data-ei="${i}">${icon('plus')} Satz hinzufügen</button></div>`;
+    <button class="btn sm" style="margin-top:6px" data-act="weAddSet" data-ei="${i}">${icon('plus')} Satz hinzufügen</button>
+    <button class="exnote ennew ${en.note ? '' : 'blank'}" data-act="weNote" data-ei="${i}" aria-label="Notiz zu ${esc(exName(en.exId))}">${icon('edit')} ${en.note ? esc(en.note) : 'Notiz zu dieser Übung'}</button></div>`;
 }
 const changed = () => { ed.dirty = true; refreshSheet(); };
 
+A.weNote = d => { const en = T().entries[+d.ei]; openNote(`Notiz · ${exName(en.exId)}`, en.note, v => { if (!ed) return; if (v) en.note = v; else delete en.note; changed(); }); };
 A.weDay = d => {
   const w = T(), n = addDays(new Date(w.start), +d.v);
   if (dk(n) > dk()) return;

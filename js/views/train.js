@@ -12,7 +12,7 @@ import { e1rm } from '../store.js';
 import { hintsCard, stepsCard } from './insightsui.js';
 import { deloadActive } from '../insights.js';
 import { scheduleRestPush, cancelRestPush } from '../push.js';
-import { openWEdit, openSetType, applyType } from './wedit.js';
+import { openWEdit, openSetType, applyType, openNote } from './wedit.js';
 import { barOf, plateHtml } from '../plates.js';
 import { readyOn, readyAdj, readyText } from './ready.js';
 
@@ -75,7 +75,7 @@ function histCard(w) {
       <span class="dot" style="--pc:${safeColor(p?.color)}"></span>
       <div class="grow"><b>${esc(p?.name || 'Training')}</b> <span class="mute small">· ${longDate(d)}</span>
       <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ≈ ${fk(workoutKcal(w), 0)} kcal</div></div></summary>
-    <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}${e.ss ? ' <small class="mute">+ Supersatz</small>' : ''}</b><span>${work(e.sets).map(s => setTxt(s, fk)).join(' · ')}</span></div></div>`).join('')}</div>
+    <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}${e.ss ? ' <small class="mute">+ Supersatz</small>' : ''}</b><span>${work(e.sets).map(s => setTxt(s, fk)).join(' · ')}</span>${e.note ? `<span class="ennote">${icon('edit')} ${esc(e.note)}</span>` : ''}</div></div>`).join('')}</div>
     ${w.note ? `<div class="small mt" style="white-space:pre-wrap"><b>Notiz:</b> ${esc(w.note)}</div>` : ''}
     ${kcalNote(w)}
     <div class="grid2 mt"><button class="btn sm" style="margin:0" data-act="editW" data-id="${esc(w.id)}">${icon('edit')} Bearbeiten</button>
@@ -164,7 +164,7 @@ function activeView() {
     ${a.entries.some(e => e.fac) ? `<div class="card hint info" style="margin-top:0"><b>An deine Tagesform angepasst</b><span>${esc(readyText() || 'Etwas leichter als sonst')}. Betroffene Übungen starten leichter${a.entries.some(e => e.fac && readyAdj(exById(e.exId)?.group).less) ? ' und mit einem Satz weniger' : ''}.</span></div>` : ''}
     ${a.entries.length ? a.entries.map(exCard).join('') : '<div class="card empty">Füge deine erste Übung hinzu.</div>'}
     <button class="btn" data-act="addEx">${icon('plus')} Übung hinzufügen</button>
-    <button class="exnote ${a.note ? '' : 'empty'}" data-act="noteW">${icon('edit')} ${a.note ? esc(a.note) : 'Notiz zum Training'}</button>
+    <button class="exnote ${a.note ? '' : 'blank'}" data-act="noteW">${icon('edit')} ${a.note ? esc(a.note) : 'Notiz zum Training'}</button>
     <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
     <button class="btn danger" data-act="discard">Training verwerfen</button>`;
 }
@@ -174,9 +174,14 @@ function liveKcal() {
   const ents = S.active.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(x => x.done).map(x => ({ kg: num(x.kg), reps: parseInt(x.reps, 10), ...sideR(e.exId, x) })) }));
   return strengthCalc(ents, bwOn(dk()), (Date.now() - S.active.start) / 60000);
 }
+/** Notiz zu dieser Übung aus dem jüngsten Training, in dem sie vorkam */
+function lastNote(exId) {
+  let b = null; for (const w of S.workouts) if ((!b || w.start > b.start) && w.entries.some(e => e.exId === exId)) b = w;
+  return b?.entries.find(e => e.exId === exId)?.note || '';
+}
 function exCard(en, i) {
   const e = exById(en.exId) || { name: 'Gelöschte Übung', group: '', cfg: { sets: 0, repMin: 0, repMax: 0 } }, c = e.cfg;
-  const last = lastSets(en.exId), sug = S.active?.deload ? null : suggestion(en.exId);
+  const last = lastSets(en.exId), lastN = lastNote(en.exId), sug = S.active?.deload ? null : suggestion(en.exId);
   let wi = 0, wj = 0;
   const rows = en.sets.map((s, si) => {
     const isW = !!s.w, nr = isW ? ++wi : ++wj, ph = setPh(en, si);
@@ -197,10 +202,12 @@ function exCard(en, i) {
     ${e.note ? `<button class="exnote" data-act="noteEx" data-id="${en.exId}">${icon('edit')} ${esc(e.note)}</button>` : ''}
     ${sug?.up ? `<div class="pill up mb">${icon('up')} Ziel erreicht – heute ${fk(sug.kg)} kg probieren</div>`
       : `<div class="hint">${last ? 'Letztes Mal: ' + last.map(s => setTxt(s, fk)).join(' · ') : 'Erstes Mal – viel Erfolg!'}</div>`}
+    ${lastN ? `<div class="lastnote mute small">Notiz vom letzten Mal: ${esc(lastN)}</div>` : ''}
     ${e.uni ? '<div class="unibadge">Einseitig · Gewicht und Wiederholungen für links (L) und rechts (R)</div>' : ''}
     <div class="set head"><span>Satz</span><span>kg</span><span>Wdh</span><span></span></div>
     ${rows}
     <button class="btn sm addset" data-act="addSet" data-ei="${i}">${icon('plus')} Satz</button>
+    <button class="exnote ennew ${en.note ? '' : 'blank'}" data-act="noteEn" data-ei="${i}" aria-label="Notiz zu ${esc(e.name)}">${icon('edit')} ${en.note ? esc(en.note) : 'Notiz zu dieser Übung'}</button>
     ${i ? '' : '<div class="mute tiny sethint">Satz nach links wischen zum Löschen · auf die Nummer tippen für die Satzart</div>'}
   </div>`;
 }
@@ -219,7 +226,7 @@ A.exMenu = d => {
     const es = S.active?.entries || [], en = es[i]; if (!en) return '';
     const e = exById(en.exId), nx = es[i + 1], row = (act, ic, l, sub = '', x = '') => `<button class="li" data-act="${act}" data-ei="${i}" data-id="${en.exId}" ${x}><span class="mic">${icon(ic)}</span><div class="t"><b>${l}</b>${sub ? `<span style="white-space:normal">${sub}</span>` : ''}</div></button>`;
     return `${sheetHead(exName(en.exId))}<div class="card list" style="padding:2px 14px">
-      ${row('noteEx', 'edit', e?.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen', 'z. B. Sitzhöhe oder Griff – erscheint bei jedem Training')}
+      ${row('noteEx', 'edit', e?.note ? 'Dauerhafte Notiz bearbeiten' : 'Dauerhafte Notiz', 'z. B. Sitzhöhe oder Griff – erscheint bei jedem Training')}
       ${nx ? row('ssTgl', 'bolt', en.ss ? 'Supersatz lösen' : 'Supersatz mit der nächsten Übung', esc(exName(nx.exId)) + (en.ss ? '' : ' · Pause erst nach beiden Übungen')) : ''}
       ${i > 0 ? row('exUp', 'up', 'Nach oben') : ''}${nx ? row('exDown', 'down', 'Nach unten') : ''}
       ${row('rmExM', 'trash', 'Aus diesem Training entfernen')}</div>`;
@@ -237,13 +244,8 @@ function moveEx(i, v) {   // Supersatz-Verbindungen gehören zur Position, nicht
 }
 A.exUp = d => moveEx(+d.ei, -1);
 A.exDown = d => moveEx(+d.ei, 1);
-let noteT = null;
-function openNote(title, val, onOk) {
-  noteT = { onOk };
-  openSheet(() => `${sheetHead(title)}<textarea class="field" id="noteIn" rows="4" maxlength="500" placeholder="Deine Notiz" aria-label="Notiz">${esc(val || '')}</textarea><button class="btn primary mt" data-act="noteOk">Speichern</button>`);
-}
-A.noteOk = () => { const v = (document.getElementById('noteIn')?.value || '').trim(), n = noteT; closeSheet(); n?.onOk(v); };
-A.noteEx = d => { const e = exById(d.id); if (!e) return; if (document.querySelector('#sheet [data-act=ssTgl], #sheet [data-act=rmExM]')) closeSheet(); openNote(`Notiz · ${e.name}`, e.note, v => { if (v) e.note = v; else delete e.note; save(); render(); }); };
+A.noteEx = d => { const e = exById(d.id); if (!e) return; if (document.querySelector('#sheet [data-act=ssTgl], #sheet [data-act=rmExM]')) closeSheet(); openNote(`Dauerhafte Notiz · ${e.name}`, e.note, v => { if (v) e.note = v; else delete e.note; save(); render(); }); };
+A.noteEn = d => { const en = S.active?.entries[+d.ei]; if (en) openNote(`Notiz · ${exName(en.exId)}`, en.note, v => { if (!S.active?.entries.includes(en)) return; if (v) en.note = v; else delete en.note; save(); render(); }); };
 A.noteW = () => openNote('Notiz zum Training', S.active?.note, v => { if (!S.active) return; if (v) S.active.note = v; else delete S.active.note; save(); render(); });
 A.addSet = d => { const sets = S.active.entries[+d.ei].sets, p = work(sets).pop(); const uni = exById(S.active.entries[+d.ei].exId)?.uni; sets.push({ kg: p && !p.w ? p.kg : '', reps: p && !p.w ? p.reps : '', ...(uni ? { kgR: p && !p.w ? (p.kgR ?? '') : '', repsR: p && !p.w ? (p.repsR ?? '') : '' } : {}), done: false }); save(); render(); };
 function dropSet(en, s) {
@@ -384,7 +386,7 @@ function checkPR(en, s) {
 }
 A.finish = async () => {
   const a = S.active;
-  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.d ? { d: true } : s.f ? { f: true } : {}), ...(!s.w && s.rir != null ? { rir: s.rir } : {}) })), ...(e.ss ? { ss: true } : {}) })).filter(e => work(e.sets).length);
+  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.d ? { d: true } : s.f ? { f: true } : {}), ...(!s.w && s.rir != null ? { rir: s.rir } : {}) })), ...(e.ss ? { ss: true } : {}), ...(e.note ? { note: e.note } : {}) })).filter(e => work(e.sets).length);
   if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;

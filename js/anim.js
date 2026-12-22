@@ -3,6 +3,8 @@
 // Winkel für Gliedmaßen: 0° = senkrecht nach unten, 90° = nach vorn (rechts), 180° = nach oben.
 // Rumpfwinkel t: 0° = aufrecht, positiv = nach vorn geneigt, negativ = nach hinten gelehnt.
 
+import { CARDIO_FIGS } from './cardiofigs.js';
+
 const R = Math.PI / 180;
 const LEN = { torso: 50, neck: 6, head: 9, ua: 28, fa: 26, th: 36, sh: 36, foot: 12 };
 const BODY = '#d4dbe7', BODY2 = '#7f8a9e', MUSCLE = '#ff4d5e', EQ = '#566074', EQ2 = '#a6afc0', RIM = '#0a0d13';
@@ -36,7 +38,8 @@ function dumbbell(P, view) {
 function equipment(list, J, view, p) {
   let s = '';
   for (const e of list || []) {
-    if (e.k === 'line') s += ln(e.a, e.b, e.w || 6, e.c || EQ);
+    if (e.k === 'fn') s += e.draw(p, J);   // eigene Zeichnung (js/cardiofigs.js)
+    else if (e.k === 'line') s += ln(e.a, e.b, e.w || 6, e.c || EQ);
     else if (e.k === 'poly') s += poly(e.pts, e.c || EQ);
     else if (e.k === 'pulley') s += dot(e.at, 5, EQ) + dot(e.at, 2, '#0a0c10');
     else if (e.k === 'cable') { for (const h of e.hands || ['W']) s += ln(e.from, J[h], 1.6, EQ2); s += dot(e.from, 5, EQ) + dot(e.from, 2, '#0a0c10'); }
@@ -139,18 +142,20 @@ function side(d, p) {
   let a, E, W;
   if (d.hand) { W = vp(d.hand, p); E = ik(S, W, LEN.ua, LEN.fa, d.elbow || 'minX'); a = angOf(S, E); }
   else { a = v(d.a, p); const f = v(d.f ?? d.a, p); E = add(S, dn(a), LEN.ua); W = add(E, dn(f), LEN.fa); }
-  const leg = (thD, shD, ank, toe, knee) => {
+  const leg = (thD, shD, ank, toe, knee, ft) => {
     let K, A, T;
     if (toe) { const P = vp(toe, p), dir = [(P[0] - H[0]), (P[1] - H[1])], l = Math.hypot(...dir) || 1; K = add(H, [dir[0] / l, dir[1] / l], LEN.th); A = add(H, [dir[0] / l, dir[1] / l], LEN.th + LEN.sh); T = add(A, dn(v(d.ft ?? 10, p)), 8); }
-    else if (ank) { A = vp(ank, p); K = ik(H, A, LEN.th, LEN.sh, knee || 'maxX'); T = add(A, dn(d.ft !== undefined ? v(d.ft, p) : 90), LEN.foot); }
-    else { const th = v(thD ?? 0, p), sh = v(shD ?? 0, p); K = add(H, dn(th), LEN.th); A = add(K, dn(sh), LEN.sh); T = add(A, dn(d.ft !== undefined ? v(d.ft, p) : sh + 90), LEN.foot); }
+    else if (ank) { A = vp(ank, p); K = ik(H, A, LEN.th, LEN.sh, knee || 'maxX'); T = add(A, dn(ft !== undefined ? v(ft, p) : 90), LEN.foot); }
+    else { const th = v(thD ?? 0, p), sh = v(shD ?? 0, p); K = add(H, dn(th), LEN.th); A = add(K, dn(sh), LEN.sh); T = add(A, dn(ft !== undefined ? v(ft, p) : sh + 90), LEN.foot); }
     return [K, A, T];
   };
-  const [K, A, T] = leg(d.th, d.sh, d.ankle, d.toe, d.knee);
-  const [K2, A2, T2] = leg(d.th2 ?? d.th, d.sh2 ?? d.sh, d.ankle2 ?? d.ankle, d.toe, d.knee2 ?? d.knee);
+  const [K, A, T] = leg(d.th, d.sh, d.ankle, d.toe, d.knee, d.ft);
+  const [K2, A2, T2] = leg(d.th2 ?? d.th, d.sh2 ?? d.sh, d.ankle2 ?? d.ankle, d.toe, d.knee2 ?? d.knee, d.ft2 ?? d.ft);
   const th = angOf(H, K), sh = angOf(K, A);
-  let E2, W2; if (d.a2 !== undefined) { const a2 = v(d.a2, p); E2 = add(S, dn(a2), LEN.ua); W2 = add(E2, dn(v(d.f2 ?? d.a2, p)), LEN.fa); }
-  const J = { H, S, E, W, K, A, T, E2, W2 };
+  let E2, W2;
+  if (d.hand2) { W2 = vp(d.hand2, p); E2 = ik(S, W2, LEN.ua, LEN.fa, d.elbow2 || d.elbow || 'minX'); }
+  else if (d.a2 !== undefined) { const a2 = v(d.a2, p); E2 = add(S, dn(a2), LEN.ua); W2 = add(E2, dn(v(d.f2 ?? d.a2, p)), LEN.fa); }
+  const J = { H, S, E, W, K, A, T, E2, W2, K2, A2 };
   const hl = new Set(d.hl || []);
   const th2 = angOf(H, K2), sh2 = angOf(K2, A2), fa = angOf(E, W);
   let s = equipment(d.back, J, 'side', p);
@@ -474,7 +479,7 @@ const MAP = [
   [/beinbeuger|leg curl/i, 'legcurl'], [/abdukt/i, 'abductor'], [/addukt|adukt/i, 'adductor'], [/calf|wade/i, 'calfpress'], [/beinpresse|leg press/i, 'legpress'],
   [/beinbeuger|leg curl/i, 'legcurl'], [/kabelcurl/i, 'hammercable'], [/curl/i, 'curl'],
 ];
-Object.assign(ANIM, CARDIO_ANIM);
+Object.assign(ANIM, CARDIO_ANIM, CARDIO_FIGS);
 export function animFor(ex) {
   if (!ex) return null;
   if (ex.anim && ANIM[ex.anim]) return ex.anim;
@@ -512,11 +517,12 @@ function stylize(s, p, big) {
 export function frame(key, p, big = false, uid = 'a') {
   const d = ANIM[key]; if (!d) return '';
   GU = uid; GN = 0; GDEF = '';
-  const raw = d.view === 'front' ? front(d, p) : side(d, p);
+  const raw = d.view === 'front' ? front(d, p) : side(d, p), [k, cx, cy] = d.sc || [1, 100, 186];
+  const fit = s => d.sc || d.rot ? `<g transform="translate(${cx} ${cy}) rotate(${d.rot || 0}) scale(${k}) translate(${-cx} ${-cy})">${s}</g>` : s;   // Szene verkleinern/neigen
   const hx = d.view === 'front' ? (d.hip ? vp(d.hip, p)[0] : 100) : vp(d.hip, p)[0];
-  const stage = `<ellipse cx="${f1(hx)}" cy="187" rx="38" ry="5" fill="url(#aShadow)"/>`;
+  const stage = d.flat ? '' : `<ellipse cx="${f1(hx)}" cy="187" rx="38" ry="5" fill="url(#aShadow)"/>`;
   // zyklische Cardio-Bewegung: Leuchten weich pulsieren lassen statt am Zyklusende zu springen
-  const out = DEFS + `<defs>${GDEF}</defs>` + stage + stylize(raw, d.cycle ? .5 - .5 * Math.cos(2 * Math.PI * p) : p, big);
+  const out = DEFS + `<defs>${GDEF}</defs>` + stage + fit(stylize(raw, d.cycle ? .5 - .5 * Math.cos(2 * Math.PI * p) : p, big));
   return big ? out : out.replace(RE_LITE, m => LITE[m]);
 }
 // Kleine Vorschaubilder (Listen, ~44–76 px): Silhouette und Geräte heller, damit die Figur auf dem
@@ -525,7 +531,7 @@ const LITE = { '#1c212c': '#3a4354', '#151920': '#2b313d', '#343c4d': '#5d687d',
 const RE_LITE = new RegExp(Object.keys(LITE).join('|'), 'g');
 /** SVG-Platzhalter; der globale Takt zeichnet die Bewegung */
 let UIDN = 0;
-export const animSvg = (key, size = 64, cls = '') => { if (!key) return ''; const uid = 'a' + (++UIDN).toString(36); return `<svg class="anim ${cls}" data-anim="${key}" data-uid="${uid}"${size >= 120 ? ' data-big="1"' : ''} width="${size}" height="${size}" viewBox="20 8 160 182" aria-hidden="true">${frame(key, 0, size >= 120, uid)}</svg>`; };
+export const animSvg = (key, size = 64, cls = '') => { if (!key) return ''; const uid = 'a' + (++UIDN).toString(36); return `<svg class="anim ${cls}" data-anim="${key}" data-uid="${uid}"${ANIM[key]?.wide ? ' data-wide="1"' : ''}${size >= 120 ? ' data-big="1"' : ''} width="${size}" height="${size}" viewBox="20 8 160 182" aria-hidden="true">${frame(key, 0, size >= 120, uid)}</svg>`; };
 
 // Globaler Animationstakt (~30 fps), Bewegung mit sanftem Ein- und Auslaufen und kurzer Pause an den Endpunkten
 let last = 0;
@@ -542,7 +548,7 @@ function loop(ts) {
   els.forEach(el => {
     const r = el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > vh || !r.width) return;   // nur sichtbare Animationen zeichnen
-    const d = ANIM[el.dataset.anim], q = d && d.cycle ? (reduce ? .2 : (x * d.cycle) % 1) : p;
+    const d = ANIM[el.dataset.anim], q = d && d.cycle ? (reduce ? .2 : (ts / T * d.cycle) % 1) : p;
     el.innerHTML = frame(el.dataset.anim, q, !!el.dataset.big, el.dataset.uid || 'a');
   });
 }

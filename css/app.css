@@ -904,15 +904,25 @@ button.sn{border:0;background:none;padding:0;height:100%;min-height:44px;width:1
 .sstag{font-size:12px;font-weight:750;color:var(--prot);margin:-4px 0 8px}
 .exnote{display:flex;align-items:flex-start;gap:8px;width:100%;border:0;background:color-mix(in srgb,var(--carb) 10%,transparent);color:var(--text);border-radius:12px;padding:9px 12px;font-size:13.5px;text-align:left;margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
 .exnote svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--carb)}
-.exnote.empty{background:none;color:var(--mute);justify-content:center}
-.exnote.empty svg{color:var(--mute)}
+.exnote.blank{background:none;color:var(--mute);justify-content:center}
+.exnote.blank svg{color:var(--mute)}
 textarea.field{resize:vertical;min-height:110px;line-height:1.4;font-family:inherit}
 .mic{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;background:var(--card3);color:var(--mute);margin-right:4px}
 .mic svg{width:18px;height:18px}
 .np-note{display:flex;align-items:center;justify-content:center;gap:12px;min-height:46px;margin:-4px 0 10px;font-size:13.5px;color:var(--mute);text-align:left}
 .np-note b{color:var(--text)}.np-note svg{flex:none}
-.cdico{display:grid;place-items:center;color:#f472b6}.cdico svg{width:55%;height:55%}
 .micro{padding:7px 0}.micro .bar{margin:5px 0 3px}
 .phgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .phgrid span{display:block;margin-top:4px;text-align:center}
 .phstrip{flex-wrap:nowrap;overflow-x:auto;padding:6px 0}.phstrip .chip{flex:none}
+
+/* Notiz je Übung */
+.exnote.ennew{margin:8px 0 0}
+.exnote.ennew.blank{padding:9px 12px;min-height:40px;align-items:center}
+.exnote.ennew.blank svg{margin-top:0}
+.lastnote{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.li .t span.ennote{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:3px}
+.ennote svg{width:12px;height:12px;vertical-align:-1px;color:var(--carb)}
+.ennote svg{display:inline-block}
+.cdanim svg.anim[data-wide]{overflow:visible}
+.cdanim svg.anim:not([data-wide]){-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
