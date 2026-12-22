@@ -1,9 +1,9 @@
 // Freunde (v2.43): Karte unter „Mehr“, Freunde-Fenster (Profil, Link, Anfragen, Freigaben) und Ansicht eines Freundes
 import { S, save } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast, chart, mountCharts, topSheet } from '../ui.js';
-import { esc, fk, icon, fromKey, dk, longDate, monday } from '../util.js';
+import { esc, fk, icon, fromKey, dk, longDate, monday, addDays } from '../util.js';
 import { line, bars } from '../charts.js';
-import { account, register, rename, deleteProfile, forget, loadState, cachedState, request, accept, decline, removeFriend, friendData, friendLink, takeFriendLink, publish, lastPublished, SHARE, socialReady, stateAge, lookup, validCode, unreadFrom, unreadCount, markRead, sendMsg, loadMsgs, weekStats, linkPush, loadUnread } from '../social.js';
+import { account, register, rename, deleteProfile, forget, loadState, cachedState, request, accept, decline, removeFriend, friendData, friendLink, takeFriendLink, publish, lastPublished, SHARE, socialReady, stateAge, lookup, validCode, unreadFrom, unreadCount, markRead, sendMsg, loadMsgs, rollStats, rollSum, ROLL, linkPush, loadUnread } from '../social.js';
 import { isStandalone, pushId, pushSupported, enablePush } from '../push.js';
 
 const ago = t => {
@@ -319,54 +319,67 @@ const RK = [
   ['total', 'Verbrannt', 'kcal Kraft + Cardio', v => fk(v, 0) + ' kcal'],
   ['str', 'Kraft', 'kcal im Krafttraining', v => fk(v, 0) + ' kcal'],
   ['cardio', 'Cardio', 'kcal im Cardio', v => fk(v, 0) + ' kcal'],
-  ['steps', 'Schritte', 'Schritte der Woche', (v, w) => `${fk(v, 0)} <small class="mute">≈ ${fk(w.stepKcal || 0, 0)} kcal</small>`],
+  ['steps', 'Schritte', 'Schritte in den letzten 7 Tagen', (v, w) => `${fk(v, 0)} <small class="mute">≈ ${fk(w.stepKcal || 0, 0)} kcal</small>`],
   ['goalDays', 'Ziel getroffen', 'Tage mit kcal im Ziel (±10 %)', (v, w) => `${fk(v, 0)} <small class="mute">von ${fk(w.ofDays || 0, 0)} Tagen</small>`],
   ['ex', 'Übungen', 'bester Satz je Übung (1RM-Schätzung)', null],
 ];
-let rk = null;
+let rk = null, rkTimer = null;
+/** Werte aller laden; eigene kommen direkt vom Gerät */
+async function rankLoad() {
+  const friends = (cachedState()?.friends || []).slice(0, 40), old = rk.people;
+  const res = await Promise.all(friends.map(f => friendData(f.id).then(d => ({ id: f.id, name: d.name || f.name, roll: d.snap?.roll || null, week: d.snap?.week || null }))
+    .catch(() => old.find(p => p.id === f.id) || { id: f.id, name: f.name })));   // kurz offline: letzten Stand behalten
+  rk.people = [{ name: 'Du', me: true, roll: rollStats() }, ...res]; rk.loading = false;
+}
 A.rankOpen = async () => {
-  rk = { cat: rk?.cat || 'total', ex: rk?.ex || '', loading: true, people: [] };
-  openSheet(rankView);
-  const friends = (cachedState()?.friends || []).slice(0, 40);
-  const me = { name: 'Du', me: true, week: weekStats() };
-  const res = await Promise.all(friends.map(f => friendData(f.id).then(d => ({ name: d.name || f.name, week: d.snap?.week || null })).catch(() => ({ name: f.name, week: null }))));
-  rk.people = [me, ...res]; rk.loading = false; refreshSheet();
+  rk = { cat: rk?.cat || 'total', loading: true, people: [] };
+  openSheet(rankView, { rank: true });
+  publish().catch(() => {});   // eigenen Stand für die anderen aktualisieren (nur bei Änderung, gedrosselt)
+  await rankLoad(); if (topSheet()?.rank) refreshSheet();
+  clearInterval(rkTimer);
+  rkTimer = setInterval(async () => {   // solange das Ranking offen ist: jede Minute aktualisieren
+    if (!topSheet()?.rank) { clearInterval(rkTimer); rkTimer = null; return; }
+    if (document.hidden) return;
+    const x = document.querySelector('.rkchips')?.scrollLeft || 0;
+    await rankLoad(); if (!topSheet()?.rank) return;
+    refreshSheet(); const c = document.querySelector('.rkchips'); if (c) c.scrollLeft = x;
+  }, 60000);
 };
 A.rankCat = d => { rk.cat = d.v; refreshSheet(); document.querySelector('.rkchips .chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); };
-A.rankEx = d => { rk.ex = d.v; refreshSheet(); };
 function rankView() {
-  const wk = dk(monday(new Date())), end = new Date(monday(new Date())); end.setDate(end.getDate() + 6);
-  const head = `${sheetHead('Wochen-Ranking')}<div class="mute small" style="margin:-4px 4px 10px">Woche ${fromKey(wk).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })} – ${end.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })} · startet montags neu</div>
+  const day = k => fromKey(k).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+  const head = `${sheetHead('Wochen-Ranking')}<div class="mute small" style="margin:-4px 4px 10px">Letzte 7 Tage · ${day(dk(addDays(new Date(), -(ROLL - 1))))} – ${day(dk())} · läuft jeden Tag mit</div>
     <div class="chips rkchips">${RK.map(([k, l]) => `<button class="chip ${rk.cat === k ? 'on' : ''}" data-act="rankCat" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (rk.loading) return head + '<div class="card empty">Lädt die Werte deiner Freunde …</div>';
-  const cur = p => p.week && p.week.wk === wk ? p.week : null;   // nur Werte dieser Woche zählen
-  // Gleichstand → gleicher Platz; Medaille nur bei einem Wert über 0
+  // Freunde mit älterer Version teilen nur Werte seit Montag – bis zu deren Update so anzeigen und kennzeichnen
+  const wk = dk(monday(new Date()));
+  const people = rk.people.map(p => p.roll ? { ...p, w: rollSum(p.roll) } : { ...p, w: p.week && p.week.wk === wk ? p.week : null, old: true });
+  // Gleichstand → gleicher Platz; Medaille nur bei einem Wert über 0 und mindestens zwei Personen
   const rows = (list, fmt, val) => { let place = 0, prev = null;
     return list.map((p, i) => { const v = val(p); if (v !== prev) { place = i + 1; prev = v; }
-      const m = v > 0 && place <= 3 ? ` m${place - 1}` : '';
-      return `<div class="li rkrow ${p.me ? 'me' : ''}"><span class="rkpos${m}">${place}</span><div class="t"><b>${esc(p.name)}</b></div><span class="v">${fmt(p)}</span></div>`; }).join(''); };
+      const m = v > 0 && place <= 3 && list.length > 1 ? ` m${place - 1}` : '';
+      return `<div class="li rkrow ${p.me ? 'me' : ''}"><span class="rkpos${m}">${place}</span><div class="t"><b>${esc(p.name)}</b>${p.old ? '<span>seit Montag (ältere App-Version)</span>' : ''}</div><span class="v">${fmt(p)}</span></div>`; }).join(''); };
   const missing = l => { const me = l.find(p => p.me), others = l.filter(p => !p.me);
-    return (others.length ? `<div class="mute tiny" style="padding:8px 4px 0">Keine Werte diese Woche: ${others.map(p => esc(p.name)).join(', ')} – teilt nichts in dieser Kategorie oder hat die App diese Woche noch nicht geöffnet.</div>` : '')
+    return (others.length ? `<div class="mute tiny" style="padding:8px 4px 0">Keine Werte in den letzten 7 Tagen: ${others.map(p => esc(p.name)).join(', ')} – teilt nichts in dieser Kategorie oder hat die App länger nicht geöffnet.</div>` : '')
       + (me ? '<div class="mute tiny" style="padding:6px 4px 0">Du bist hier nicht dabei, weil du diese Kategorie nicht teilst (Freunde → „Das sehen deine Freunde“).</div>' : ''); };
   if (rk.cat !== 'ex') {
     const [k, , desc, fmt] = RK.find(x => x[0] === rk.cat);
-    const has = rk.people.filter(p => cur(p) && cur(p)[k] != null).sort((a, b) => cur(b)[k] - cur(a)[k]);
-    const no = rk.people.filter(p => !(cur(p) && cur(p)[k] != null));
-    return head + `<div class="mute small" style="margin:0 4px 6px">${desc}</div><div class="card list" style="padding:2px 14px">${has.length ? rows(has, p => fmt(cur(p)[k], cur(p)), p => cur(p)[k]) : '<div class="mute small" style="padding:12px 0">Noch keine Werte in dieser Woche.</div>'}</div>${missing(no)}`;
+    const has = people.filter(p => p.w?.[k] != null).sort((a, b) => b.w[k] - a.w[k]), no = people.filter(p => p.w?.[k] == null);
+    return head + `<div class="mute small" style="margin:0 4px 6px">${desc}</div><div class="card list" style="padding:2px 14px">${has.length ? rows(has, p => fmt(p.w[k], p.w), p => p.w[k]) : '<div class="mute small" style="padding:12px 0">Noch keine Werte in den letzten 7 Tagen.</div>'}</div>${missing(no)}`;
   }
-  // Übungen: nur Übungen, die mindestens zwei Personen in dieser Woche gemacht haben (sonst gibt es keinen Vergleich)
+  // Übungen: alle Übungen der letzten 7 Tage – zuerst die, die mehrere gemacht haben, dann die übrigen
   // Gruppierung unabhängig von Groß-/Kleinschreibung und Leerzeichen; je Person nur der beste Eintrag einer Übung
   const norm = n => n.toLocaleLowerCase('de-DE').replace(/\s+/g, ' ').trim(), by = {}, label = {};
-  for (const p of rk.people) for (const e of cur(p)?.ex || []) {
+  people.forEach((p, i) => { for (const e of p.w?.ex || []) {
     const k = norm(e.n); if (!k) continue; label[k] = label[k] || e.n.trim();
-    const l = by[k] = by[k] || [], old = l.find(x => x.name === p.name && x.me === p.me);
-    if (!old) l.push({ ...p, e }); else if (e.e1 > old.e.e1) old.e = e;
-  }
-  const names = Object.keys(by).filter(n => by[n].length >= 2).sort((a, b) => by[b].length - by[a].length || a.localeCompare(b));
-  if (!names.length) return head + '<div class="card empty">Diese Woche hat noch keine Übung mehr als eine Person gemacht. Sobald zwei von euch dieselbe Übung trainiert haben, erscheint hier der Vergleich von Gewicht und Wiederholungen.</div>';
-  if (!names.includes(rk.ex)) rk.ex = names[0];
-  const list = by[rk.ex].sort((a, b) => b.e.e1 - a.e.e1);
-  return head + `<div class="chips rkchips rkex">${names.map(n => `<button class="chip ${rk.ex === n ? 'on' : ''}" data-act="rankEx" data-v="${esc(n)}"><span>${esc(label[n])}</span> <small>${by[n].length}</small></button>`).join('')}</div>
-    <div class="mute small" style="margin:6px 4px">Bester Satz der Woche (Gewicht × Wiederholungen), sortiert nach geschätztem 1RM</div>
-    <div class="card list" style="padding:2px 14px">${rows(list, p => `${esc(p.e.top)} <small class="mute">${fk(p.e.e1, 1)} kg 1RM</small>`, p => p.e.e1)}</div>`;
+    const l = by[k] = by[k] || [], old = l.find(x => x.i === i);
+    if (!old) l.push({ ...p, i, e }); else if (e.e1 > old.e.e1) old.e = e;
+  } });
+  const no = missing(people.filter(p => !p.w?.ex)), names = Object.keys(by).sort((a, b) => by[b].length - by[a].length || label[a].localeCompare(label[b], 'de'));
+  if (!names.length) return head + `<div class="card empty">In den letzten 7 Tagen hat noch niemand eine Übung trainiert.</div>${no}`;
+  const card = n => `<div class="card list rkexc" style="padding:10px 14px 2px"><b>${esc(label[n])}</b>${rows(by[n].sort((a, b) => b.e.e1 - a.e.e1), p => `${esc(p.e.top)} <small class="mute">${fk(p.e.e1, 1)} kg 1RM</small>`, p => p.e.e1)}</div>`;
+  const both = names.filter(n => by[n].length > 1), one = names.filter(n => by[n].length === 1);
+  return head + `<div class="mute small" style="margin:0 4px 6px">Bester Satz je Übung (Gewicht × Wiederholungen), sortiert nach geschätztem 1RM</div>
+    ${both.length ? `<div class="sec">Von mehreren trainiert</div>${both.map(card).join('')}` : ''}
+    ${one.length ? `<div class="sec">Nur von einer Person trainiert</div>${one.map(card).join('')}` : ''}${no}`;
 }

@@ -111,7 +111,8 @@ export function buildSnap() {
     const m = modeOn(dk()), g = goalsFor(dk());
     snap.food = { mode: MODES[m].label, goal: { kcal: Math.round(g.kcal), p: Math.round(g.p), c: Math.round(g.c), f: Math.round(g.f) }, days };
   }
-  snap.week = weekStats();
+  snap.week = weekStats();   // für ältere Versionen
+  snap.roll = rollStats();
   if (sh.train) snap.sickToday = isSick(dk());   // Krankheitstage nur mit Freigabe „Trainings & Level“
   return snap;
 }
@@ -138,8 +139,39 @@ export async function linkPush(force = false) {
   await api('pushlink', { pid }); write(PL, { id: a.id, pid }); return true;
 }
 
-// ---------- Wochen-Ranking (Montag–Sonntag) ----------
-/** Eigene Werte der laufenden Woche – je nach Freigabe (Trainings: kcal/Schritte, Ernährung: Ziel-Tage, Bestwerte: Übungen) */
+// ---------- Wochen-Ranking (gleitend: letzte 7 Tage) ----------
+export const ROLL = 7;
+/** Eigene Werte je Tag für das gleitende 7-Tage-Fenster. Geteilt werden Tageswerte, damit das Fenster beim Betrachter
+ *  jeden Tag weiterläuft – auch wenn ein Freund die App heute noch nicht geöffnet hat. */
+export function rollStats() {
+  const sh = S.share, days = [], out = { days };
+  for (let i = ROLL - 1; i >= 0; i--) {
+    const k = dk(addDays(new Date(), -i)), d = { d: k };
+    if (sh.train) { const b = burnedOn(k), n = stepsOn(k); Object.assign(d, { str: Math.round(b.strength), cardio: Math.round(b.cardio), steps: Math.round(n), stepKcal: Math.round(stepsKcal(n) || 0) }); }
+    if (sh.food) { const t = dayTotals(k), g = goalsFor(k), log = t.kcal > 0; Object.assign(d, { log: log ? 1 : 0, hit: log && g.kcal > 0 && Math.abs(t.kcal - g.kcal) <= g.kcal * .1 ? 1 : 0 }); }
+    days.push(d);
+  }
+  if (sh.pr) {   // bester Satz je Übung und Tag
+    const best = {}, from = days[0].d, to = days[days.length - 1].d;
+    for (const wo of S.workouts) { const k = dk(new Date(wo.start)); if (k < from || k > to) continue;
+      for (const e of wo.entries) for (const st of work(e.sets)) { const v = setE1(st), id = k + '|' + e.exId; if (v > 0 && (!best[id] || v > best[id].v)) best[id] = { v, st, d: k, x: e.exId }; } }
+    out.ex = Object.values(best).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 150).map(b => ({ n: exName(b.x).slice(0, 60), e1: r1(b.v), top: setTxt(b.st, fk), d: b.d }));
+  }
+  return out;
+}
+/** Tageswerte (eigene oder geprüfte eines Freundes) zu Summen der letzten 7 Tage zusammenfassen; null = nichts im Fenster */
+export function rollSum(r) {
+  if (!r) return null;
+  const from = dk(addDays(new Date(), -(ROLL - 1))), to = dk(), days = r.days.filter(d => d.d >= from && d.d <= to);
+  if (!days.length) return null;
+  const w = {}, sum = k => { const l = days.filter(d => d[k] != null); return l.length ? l.reduce((a, d) => a + d[k], 0) : null; };
+  const str = sum('str'), cardio = sum('cardio'), hit = sum('hit');
+  if (str != null) Object.assign(w, { str, cardio: cardio || 0, total: str + (cardio || 0), steps: sum('steps') || 0, stepKcal: sum('stepKcal') || 0 });
+  if (hit != null) Object.assign(w, { goalDays: hit, logDays: sum('log') || 0, ofDays: ROLL });
+  if (r.ex) w.ex = r.ex.filter(e => e.d >= from && e.d <= to);
+  return w;
+}
+/** Werte seit Montag – nur noch für Freunde mit einer Version vor 2.49. Eigene Werte der laufenden Woche – je nach Freigabe (Trainings: kcal/Schritte, Ernährung: Ziel-Tage, Bestwerte: Übungen) */
 export function weekStats() {
   const sh = S.share, mon = monday(new Date()), today = dk(), w = { wk: dk(mon) };
   const days = []; for (let d = new Date(mon); dk(d) <= today; d = addDays(d, 1)) days.push(dk(d));
@@ -208,6 +240,12 @@ export function sanitizeSnap(s) {
     out.week = { wk: w.wk };
     for (const k of ['str', 'cardio', 'total', 'steps', 'stepKcal', 'goalDays', 'logDays', 'ofDays']) if (w[k] != null) out.week[k] = num(w[k], 1e7);
     if (Array.isArray(w.ex)) out.week.ex = arr(w.ex, 40).map(obj).filter(Boolean).map(e => ({ n: str(e.n, 60), e1: num(e.e1, 1e4), top: str(e.top, 40) })).filter(e => e.n);
+  }
+  const ro = obj(s.roll);
+  if (ro) {
+    out.roll = { days: arr(ro.days, 8).map(obj).filter(d => d && dkey(d.d)).filter((d, i, l) => l.findIndex(x => x.d === d.d) === i)
+      .map(d => { const o = { d: d.d }; for (const k of ['str', 'cardio', 'steps', 'stepKcal']) if (d[k] != null) o[k] = Math.max(0, num(d[k], 1e6)); for (const k of ['log', 'hit']) if (d[k] != null) o[k] = d[k] ? 1 : 0; return o; }) };
+    if (Array.isArray(ro.ex)) out.roll.ex = arr(ro.ex, 150).map(obj).filter(Boolean).map(e => ({ n: str(e.n, 60), e1: num(e.e1, 1e4), top: str(e.top, 40), d: dkey(e.d) })).filter(e => e.n && e.d);
   }
   const f = obj(s.food), g = f && obj(f.goal);
   if (f && g) out.food = { mode: str(f.mode, 20), goal: { kcal: num(g.kcal, 1e5), p: num(g.p, 1e4), c: num(g.c, 1e4), f: num(g.f, 1e4) },

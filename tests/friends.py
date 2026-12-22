@@ -136,6 +136,32 @@ async def main():
         t = await B.locator('#sheet').inner_text(); assert 'Beinpresse schräg' in t and '100 × 10' in t and '90 × 10' in t, t[:400]
         assert (await B.locator('.rkrow b').all_inner_texts())[0] == 'Jonas'
         await B.screenshot(path=os.path.join(OUT, 'friends_rank.png'))
+        # alle Übungen sichtbar, auch wenn nur eine Person sie gemacht hat; Fenster gleitet: vor 6 Tagen zählt, vor 7 Tagen nicht mehr
+        await A.evaluate("""async () => { const st = await import('/js/store.js'), s = await import('/js/social.js'), u = await import('/js/util.js');
+          const id = n => st.S.exercises.find(e => e.name === n).id, at = d => { const x = u.addDays(new Date(), -d); x.setHours(0, 5, 0, 0); return +x; };
+          const w = (i, d, n, kg) => st.S.workouts.push({ id: i, planId: '', start: at(d), end: at(d) + 60e3, entries: [{ exId: id(n), sets: [{ kg, reps: 5 }] }] });
+          w('g6', 6, 'Hip Thrust', 120); w('g7', 7, 'Kniebeuge', 140); for (const d of [6, 7]) st.S.steps[u.dk(u.addDays(new Date(), -d))] = d === 6 ? 1000 : 50000;
+          st.save(); await s.publish(true); }""")
+        await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
+        await B.click('[data-act=rankOpen]'); await B.wait_for_timeout(800)
+        t = await B.locator('#sheet').inner_text(); assert 'Hip Thrust' in t and '120 × 5' in t and 'Nur von einer Person' in t and 'Kniebeuge' not in t and 'Letzte 7 Tage' in t, t[:600]
+        one = B.locator('.rkexc', has_text='Hip Thrust'); assert await one.locator('.rkpos.m0').count() == 0, 'keine Medaille ohne Vergleich'
+        await B.screenshot(path=os.path.join(OUT, 'friends_rank_all.png'))
+        r = await B.evaluate("""async () => { const s = await import('/js/social.js'), u = await import('/js/util.js'), d = n => u.dk(u.addDays(new Date(), -n));
+          const f = (await s.friendData(s.cachedState().friends[0].id)).snap.roll, own = s.rollSum(f);
+          const bad = s.sanitizeSnap({ roll: { days: [{ d: 'x', steps: 9 }, { d: d(0), steps: '12', str: -5 }, { d: d(0), steps: 99 }, { d: d(9), steps: 7 }], ex: [{ n: 'A', d: 'nix' }, { n: 'B', e1: 'x', d: d(1) }, 5] } }).roll;
+          return { steps: own.steps, n: f.days.length, bad: s.rollSum(bad), old: s.rollSum({ days: [{ d: d(8), steps: 5 }] }) }; }""")
+        assert r['n'] == 7 and 11000 <= r['steps'] < 50000 and r['old'] is None and [e['n'] for e in r['bad']['ex']] == ['B'], r
+        # Freund mit älterer Version (nur Werte seit Montag): wird gekennzeichnet angezeigt; offenes Ranking übernimmt neue Werte
+        await A.evaluate("""async () => { const s = await import('/js/social.js'), a = s.account(), p = await import('/js/push.js'), snap = s.buildSnap(); delete snap.roll;
+          await fetch(p.PUSH_URL + '/social/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: a.id, secret: a.secret, snap }) }); }""")
+        await B.click('[data-act=closeSheet]'); await B.click('[data-act=rankOpen]'); await B.wait_for_timeout(800); await B.click('[data-act=rankCat][data-v=steps]'); await B.wait_for_timeout(200)
+        assert 'ältere App-Version' in await B.locator('#sheet').inner_text()
+        await B.click('[data-act=closeSheet]'); await B.evaluate("() => { const o = window.setInterval; window.setInterval = (fn, ms) => { if (ms === 60000) window.__tick = fn; return o(fn, ms); }; }")
+        await B.click('[data-act=rankOpen]'); await B.wait_for_function('() => window.__tick')
+        await A.evaluate("async () => { const st = await import('/js/store.js'), s = await import('/js/social.js'), u = await import('/js/util.js'); st.S.steps[u.dk()] = 33333; await s.publish(true); }")
+        await B.evaluate('() => window.__tick()'); await B.wait_for_timeout(600); t = await B.locator('#sheet').inner_text()
+        assert '34.333' in t and 'ältere App-Version' not in t, t[:400]
         # B entfernt A direkt aus der Liste (erst abbrechen, dann bestätigen) → beide ohne Freunde
         await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
         await B.click('[data-act=friendDel]'); await B.wait_for_selector('[data-act=askYes]'); await B.keyboard.press('Escape'); await B.wait_for_timeout(300)
