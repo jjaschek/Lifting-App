@@ -5,6 +5,7 @@ import { S, save, exById, GROUPS, exMatches } from './store.js';
 import { A, openSheet, refreshSheet, closeSheet, sheetHead, numpad, ask, render, toast } from './ui.js';
 import { ANIM, animFor, animSvg } from './anim.js';
 import { putImage, delImage } from './media.js';
+import { barOf, BARS, PLATES } from './plates.js';
 
 export const ANIM_LABEL = { bayesian: 'Bayesian Curl (Kabel)', preacher: 'Preacher Curl', hammercable: 'Hammer Curl (Kabel)', tricepsoverhead: 'Trizeps über Kopf', pushdown: 'Trizepsdrücken', lateraldb: 'Seitheben KH', lateralcable: 'Seitheben Kabel', shoulderpress: 'Schulterdrücken', widerow: 'Rudern', pullover: 'Lat-Pullover', shrugs: 'Shrugs', pulldown: 'Latzug', inclinepress: 'Schrägbankdrücken', cablefly: 'Cable Flys', chestpress: 'Brustpresse', legext: 'Beinstrecker', legcurl: 'Beinbeuger', abductor: 'Abduktoren', adductor: 'Adduktoren', legpress: 'Beinpresse', calfpress: 'Wadenpresse', benchpress: 'Bankdrücken', crunches: 'Crunches', squat: 'Kniebeuge', deadlift: 'Kreuzheben', lunge: 'Ausfallschritt', hipthrust: 'Hip Thrust', pullup: 'Klimmzug', dips: 'Dips', plank: 'Plank', pushup: 'Liegestütz', curl: 'Kurzhantel-Curl', bentrow: 'Vorgebeugtes Rudern', arnold: 'Arnold Press', frontraise: 'Frontheben', facepull: 'Face Pulls', revfly: 'Reverse Butterfly', revflycable: 'Reverse Cable Fly einarmig', uprightrow: 'Aufrechtes Rudern', frenchpress: 'French Press', kickback: 'Kickbacks', ohdb: 'Trizeps über Kopf KH', legraise: 'Beinheben hängend', hyperext: 'Hyperextensions', russiantwist: 'Russian Twists', calfstand: 'Wadenheben stehend', calfseat: 'Wadenheben sitzend' };
 /** Bild der Übung: eigenes Bild/GIF > Animation > neutrales Symbol */
@@ -71,6 +72,9 @@ export function openExCfg(id) {
     <div class="chips">${[1, 1.25, 2, 2.5, 5, 10].map(v => `<button class="chip ${c.step === v ? 'on' : ''}" data-act="cfgSet" data-k="step" data-v="${v}">${fk(v)} kg</button>`).join('')}</div>
     <div class="sec">Pause nach Arbeitssätzen</div>
     <div class="chips">${[null, 60, 90, 120, 150, 180, 240].map(v => `<button class="chip ${c.rest === v ? 'on' : ''}" data-act="cfgSet" data-k="rest" data-v="${v ?? ''}">${v ? Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0') : 'Standard'}</button>`).join('')}</div>
+    <div class="sec">Stange · für den Scheibenrechner</div>
+    <div class="chips">${BARS.map(v => `<button class="chip ${barOf(e) === v ? 'on' : ''}" data-act="cfgSet" data-k="bar" data-v="${v}">${v ? v + ' kg' : 'Keine'}</button>`).join('')}</div>
+    ${barOf(e) ? `<div class="mute small" style="margin:12px 4px 6px;font-weight:700">Scheiben in deinem Studio (kg)</div><div class="chips">${PLATES.map(v => `<button class="chip ${S.settings.plates.includes(v) ? 'on' : ''}" aria-pressed="${S.settings.plates.includes(v)}" data-act="plateTgl" data-v="${v}">${fk(v)}</button>`).join('')}</div>` : ''}
     <button class="btn danger mt" data-act="cfgHide">${icon('trash')} Übung ausblenden</button>`;
   }, { onClose: () => render() });
 }
@@ -84,6 +88,7 @@ A.cfgStep = d => {
   save(); refreshSheet();
 };
 A.cfgSet = d => { exById(cfgId).cfg[d.k] = d.v === '' ? null : +d.v; save(); refreshSheet(); };
+A.plateTgl = d => { const v = +d.v, l = S.settings.plates; if (l.includes(v)) { if (l.length === 1) return toast('Mindestens eine Scheibe muss übrig bleiben'); S.settings.plates = l.filter(x => x !== v); } else l.push(v); save(); refreshSheet(); };
 A.cfgKg = () => { const c = exById(cfgId).cfg; numpad({ title: 'Startgewicht', value: c.kg, unit: 'kg', steps: [-c.step, c.step], onOk: v => { c.kg = v; save(); refreshSheet(); } }); };
 A.cfgHide = async () => {
   const e = exById(cfgId);

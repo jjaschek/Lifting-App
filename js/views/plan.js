@@ -4,6 +4,7 @@ import { S, save, safeColor, exById, exName, planById, planFor, workoutsOn, GROU
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, ask, toast } from '../ui.js';
 import { openExPicker, openExCfg, exVisual } from '../exsheets.js';
 import { cardioOn } from './cardio.js';
+import './plangen.js';
 import { bodyMap, toVals, planCoverage, weekCoverage, coveredCount, muscleBars, MKEYS, MUSCLES, musclesFor } from '../muscles.js';
 
 let off = 0;
@@ -29,6 +30,7 @@ export function view() {
     <div class="mute tiny" style="padding:6px 4px 0">Tippe auf einen Tag, um ein Training einzuplanen. Grauer Punkt unten = einmalige Änderung, pinker Punkt = Cardio erledigt.</div>
 
     <div class="sec">Trainingspläne <button data-act="planNew">${'+ Neuer Plan'}</button></div>
+    <button class="btn ghost" data-act="pgOpen">${icon('target')} Trainingsplan erstellen lassen</button>
     ${S.plans.map(p => `<div class="card plan" style="--pc:${safeColor(p.color)}"><div class="pbar"></div><div class="grow">
         <div class="row between"><div><b style="font-size:17px">${esc(p.name)}</b><div class="mute small">${p.ex.length} Übungen · ${WD.filter((_, i) => S.week[i] === p.id).join(', ') || 'keinem Wochentag zugeordnet'}</div></div>
         <button class="ic" data-act="planEdit" data-id="${p.id}" aria-label="Bearbeiten">${icon('edit')}</button></div>
@@ -123,7 +125,7 @@ A.dayReset = () => { delete S.overrides[dayKey]; save(); closeSheet(); render();
 
 // ---------- Plan bearbeiten ----------
 let editId = null;
-A.planNew = () => { const p = { id: uid(), name: 'Neuer Plan', color: COLORS[S.plans.length % COLORS.length], ex: [] }; S.plans.push(p); save(); A.planEdit({ id: p.id }); };
+A.planNew = () => { const p = { id: uid(), name: 'Neuer Plan', color: COLORS[S.plans.length % COLORS.length], ex: [], ss: {} }; S.plans.push(p); save(); A.planEdit({ id: p.id }); };
 A.planEdit = d => {
   editId = d.id;
   openSheet(() => {
@@ -131,7 +133,7 @@ A.planEdit = d => {
     return `${sheetHead('Plan bearbeiten')}
       <input class="field mb" data-in="planName" value="${esc(p.name)}" placeholder="Name des Plans" autocomplete="off">
       <div class="swatches mb">${COLORS.map(c => `<button class="sw ${p.color === c ? 'on' : ''}" style="--c:${c}" data-act="planColor" data-c="${c}" aria-label="Farbe"></button>`).join('')}</div>
-      <div class="card list" style="padding:2px 10px 2px 14px">${p.ex.map((id, i) => `<div class="li"><div class="t"><b>${esc(exName(id))}</b><span>${exById(id) ? exById(id).cfg.sets + ' × ' + exById(id).cfg.repMin + '–' + exById(id).cfg.repMax : ''}</span></div>
+      <div class="card list" style="padding:2px 10px 2px 14px">${p.ex.map((id, i) => `<div class="li"><div class="t"><b>${esc(exName(id))}</b><span>${exById(id) ? exById(id).cfg.sets + ' × ' + exById(id).cfg.repMin + '–' + exById(id).cfg.repMax : ''}</span>${i < p.ex.length - 1 ? `<button class="plainlink" style="padding:4px 0 0;text-align:left" data-act="planSs" data-id="${esc(id)}">${p.ss?.[id] ? '✓ Supersatz mit der nächsten' : '+ Supersatz mit der nächsten'}</button>` : ''}</div>
         <button class="ic plain" data-act="planMove" data-i="${i}" data-v="-1" aria-label="Nach oben">${icon('up')}</button>
         <button class="ic plain" data-act="planMove" data-i="${i}" data-v="1" aria-label="Nach unten">${icon('down')}</button>
         <button class="ic plain" data-act="planRm" data-i="${i}" aria-label="Entfernen">${icon('x')}</button></div>`).join('') || '<div class="empty small ill-plan">Noch keine Übungen</div>'}</div>
@@ -143,6 +145,7 @@ A.planEdit = d => {
 A.planName = v => { const p = planById(editId); if (p && v.trim()) { p.name = v.trim(); save(); } };
 A.planColor = d => { if (!COLORS.includes(d.c)) return; planById(editId).color = d.c; save(); refreshSheet(); };
 A.planMove = d => { const ex = planById(editId).ex, i = +d.i, j = i + +d.v; if (j < 0 || j >= ex.length) return; [ex[i], ex[j]] = [ex[j], ex[i]]; save(); refreshSheet(); };
+A.planSs = d => { const p = planById(editId); p.ss = p.ss || {}; if (p.ss[d.id]) delete p.ss[d.id]; else p.ss[d.id] = true; save(); refreshSheet(); };
 A.planRm = d => { planById(editId).ex.splice(+d.i, 1); save(); refreshSheet(); };
 A.planAddEx = () => openExPicker(id => { const p = planById(editId); if (!p.ex.includes(id)) p.ex.push(id); save(); refreshSheet(); });
 A.planDel = async () => {

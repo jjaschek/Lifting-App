@@ -66,7 +66,7 @@ export function ask(msg, ok = 'OK', danger = false) {
 A.askYes = () => { const t = topSheet(); t && t.yes && t.yes(); closeSheet(); };
 
 /** Eigener Zahlenblock – funktioniert unabhängig von der iPhone-Tastatur */
-export function numpad({ title, value, unit = '', dec = true, steps = [], onOk, max = 5, raw = false }) {
+export function numpad({ title, value, unit = '', dec = true, steps = [], onOk, max = 5, raw = false, note = null }) {
   let s = (value === null || value === undefined || value === '') ? '' : String(value).replace('.', ',');
   let fresh = true;
   const np = {
@@ -81,17 +81,19 @@ export function numpad({ title, value, unit = '', dec = true, steps = [], onOk, 
     },
     step(x) { const v = Math.max(0, r2((num(s) || 0) + x)); s = fs(v); fresh = false; },
     text: () => s || '0',
+    note: () => note ? note(num(s)) : '',
     ok() { if (raw) { closeSheet(); onOk(s); return; } const v = s === '' ? null : num(s); closeSheet(); onOk(isNaN(v) ? null : v); },
   };
   openSheet(() => `<div class="np-t">${esc(title)}</div>
     <div class="np-v" aria-live="polite"><b class="np-n" style="font-weight:inherit">${esc(s || '0')}</b><span>${esc(unit)}</span></div>
+    ${note ? `<div class="np-note">${np.note()}</div>` : ''}
     ${steps.length ? `<div class="np-steps">${steps.map(x => `<button data-act="npStep" data-v="${x}">${x > 0 ? '+' : '−'}${fk(Math.abs(x))}</button>`).join('')}</div>` : ''}
     <div class="np-k">${['1', '2', '3', '4', '5', '6', '7', '8', '9', dec ? ',' : '', '0', '⌫'].map(k => k ? `<button data-act="npKey" data-k="${k}">${k}</button>` : '<span></span>').join('')}</div>
     <div class="grid2"><button class="btn sm" data-act="closeSheet">Abbrechen</button><button class="btn sm primary" data-act="npOk">Übernehmen</button></div>`,
     { np, cls: 'np-sheet' });
 }
 // Nur die Anzeige aktualisieren (bleibt als aria-live-Bereich bestehen, Bildschirmleser sagen den Wert an)
-function npShow() { const np = topSheet().np, n = document.querySelector('#sheet .np-n'); if (n) n.textContent = np.text(); else refreshSheet(); }
+function npShow() { const np = topSheet().np, n = document.querySelector('#sheet .np-n'); if (n) n.textContent = np.text(); else refreshSheet(); const h = document.querySelector('#sheet .np-note'); if (h) h.innerHTML = np.note(); }
 A.npKey = d => { topSheet().np.key(d.k); npShow(); };
 A.npStep = d => { topSheet().np.step(+d.v); npShow(); };
 A.npOk = () => topSheet().np.ok();

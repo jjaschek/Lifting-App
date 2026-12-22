@@ -16,7 +16,7 @@ async def main():
         await pg.screenshot(path='t_train.png')
         await pg.click('[data-act=exInfo] >> nth=0'); await pg.wait_for_selector('#sheet svg[data-anim]')
         print('Tipps:', await pg.locator('#sheet .li').count()); await pg.screenshot(path='t_info.png')
-        await pg.set_input_files('#imgIn','/mnt/user-data/uploads/ed3414dc-image.gif'); await pg.wait_for_selector('#sheet img[data-media][src]')
+        await pg.set_input_files('#imgIn',{'name': 'image.gif', 'mimeType': 'image/gif', 'buffer': __import__('base64').b64decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==')}); await pg.wait_for_selector('#sheet img[data-media][src]')
         print('eigenes GIF angezeigt:', await pg.locator('#sheet img[data-media][src]').count())
         await pg.click('[data-act=closeSheet]')
         print('GIF in Karte:', await pg.locator('#main img[data-media][src]').count())

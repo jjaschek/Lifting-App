@@ -13,6 +13,8 @@ import { hintsCard, stepsCard } from './insightsui.js';
 import { deloadActive } from '../insights.js';
 import { scheduleRestPush, cancelRestPush } from '../push.js';
 import { openWEdit, openSetType, applyType } from './wedit.js';
+import { barOf, plateHtml } from '../plates.js';
+import { readyOn, readyAdj, readyText } from './ready.js';
 
 let showAll = false;
 export const title = () => S.active ? 'Training läuft' : 'Training';
@@ -54,7 +56,7 @@ function idleView() {
       ${plan && !done.length ? `<button class="btn primary" data-act="startPlan" data-id="${plan.id}">${icon('dumbbell')} ${esc(plan.name)} starten</button>` : ''}
       <div class="grid2"><button class="btn ghost" style="margin:0" data-act="chooseStart">${plan && !done.length ? 'Anderes Training' : 'Krafttraining'}</button>
       <button class="btn ghost" style="margin:0;color:${CARDIO_COLOR};border-color:color-mix(in srgb,${CARDIO_COLOR} 40%,transparent)" data-act="cardioNew">${icon("flame")} Cardio</button></div>
-      ${done.length ? '' : `<button class="sicklink" data-act="sickToday" data-v="1">${icon('thermo')} Heute krank</button>`}
+      ${done.length ? '' : `<button class="sicklink" data-act="sickToday" data-v="1">${icon('thermo')} Heute krank</button><button class="sicklink" data-act="readyOpen">${icon('moon')} ${readyOn() ? 'Tagesform: ' + esc(readyText()) : 'Tagesform eintragen'}</button>`}
     </div>
     <div class="strip">${strip}</div>
     ${hintsCard()}
@@ -73,7 +75,8 @@ function histCard(w) {
       <span class="dot" style="--pc:${safeColor(p?.color)}"></span>
       <div class="grow"><b>${esc(p?.name || 'Training')}</b> <span class="mute small">· ${longDate(d)}</span>
       <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ≈ ${fk(workoutKcal(w), 0)} kcal</div></div></summary>
-    <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}</b><span>${work(e.sets).map(s => setTxt(s, fk)).join(' · ')}</span></div></div>`).join('')}</div>
+    <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}${e.ss ? ' <small class="mute">+ Supersatz</small>' : ''}</b><span>${work(e.sets).map(s => setTxt(s, fk)).join(' · ')}</span></div></div>`).join('')}</div>
+    ${w.note ? `<div class="small mt" style="white-space:pre-wrap"><b>Notiz:</b> ${esc(w.note)}</div>` : ''}
     ${kcalNote(w)}
     <div class="grid2 mt"><button class="btn sm" style="margin:0" data-act="editW" data-id="${esc(w.id)}">${icon('edit')} Bearbeiten</button>
     <button class="btn danger sm" style="margin:0" data-act="delW" data-id="${esc(w.id)}">${icon('trash')} Löschen</button></div></details>`;
@@ -95,12 +98,15 @@ function makeEntry(exId) {
   const e = exById(exId), c = e.cfg, last = lastSets(exId), dl = !!deloadActive(), sug = dl ? null : suggestion(exId);
   let K = sug?.kg ?? (last ? Math.max(...last.map(setKg)) : c.kg);
   if (dl && K) K = roundTo(K * .9, c.step);
+  const adj = readyAdj(e.group);   // Tagesform
+  if (adj.f < 1 && K) K = roundTo(K * adj.f, c.step);
   const warm = (WARM[c.warm] || []).map(([p, r]) => ({ kg: K ? fs(roundTo(K * p, c.step)) : '', reps: String(r), done: false, w: true, p, auto: true }));   // auto: noch nicht von Hand geändert
-  const sets = Array.from({ length: dl ? Math.max(1, Math.ceil(c.sets / 2)) : c.sets }, () => ({ kg: '', reps: '', ...(e.uni ? { kgR: '', repsR: '' } : {}), done: false }));
-  return { exId, sets: warm.concat(sets) };
+  const sets = Array.from({ length: Math.max(1, (dl ? Math.ceil(c.sets / 2) : c.sets) - (dl ? 0 : adj.less)) }, () => ({ kg: '', reps: '', ...(e.uni ? { kgR: '', repsR: '' } : {}), done: false }));
+  return { exId, sets: warm.concat(sets), ...(adj.f < 1 ? { fac: adj.f } : {}) };
 }
 function start(planId, exIds) {
-  S.active = { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map(makeEntry), ...(deloadActive() ? { deload: true } : {}) };
+  const ss = planById(planId)?.ss || {};
+  S.active = { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map((id, i) => ({ ...makeEntry(id), ...(ss[id] && i < exIds.length - 1 ? { ss: true } : {}) })), ...(deloadActive() ? { deload: true } : {}) };
   save(); render(); document.body.scrollTo(0, 0);
 }
 A.startPlan = d => { const p = planById(d.id); if (p) start(p.id, p.ex.filter(id => exById(id) && !exById(id).hidden)); };
@@ -112,13 +118,34 @@ A.startPick = d => { closeSheet(); if (d.id) A.startPlan(d); else start(null, []
 // ---------- Laufendes Training ----------
 function placeholder(en, wj) {
   const c = exById(en.exId)?.cfg || {}, dl = !!S.active?.deload, sug = dl ? null : suggestion(en.exId), last = lastSets(en.exId);
-  const both = o => ({ ...o, kgR: o.kgR ?? o.kg, repsR: o.repsR ?? o.reps });
-  if (sug?.up) return both({ kg: sug.kg, reps: c.repMin });
-  const dk9 = k => dl && k ? roundTo(k * .9, c.step || 2.5) : k;
+  const both = o => ({ ...o, kgR: o.kgR ?? o.kg, repsR: o.repsR ?? o.reps }), fac = (dl ? .9 : 1) * (en.fac || 1);
+  if (sug?.up && fac === 1) return both({ kg: sug.kg, reps: c.repMin });
+  const dk9 = k => fac < 1 && k ? roundTo(k * fac, c.step || 2.5) : k;
   if (last) { const s = last[Math.min(wj, last.length - 1)]; return both({ kg: dk9(s.kg), reps: s.reps, ...(s.repsR != null ? { kgR: dk9(s.kgR), repsR: s.repsR } : {}) }); }
   const prev = work(en.sets).slice(0, wj).reverse().find(x => x.kg !== '' && x.reps !== '');
   if (prev) return both({ kg: num(prev.kg), reps: parseInt(prev.reps, 10), ...(prev.repsR ? { kgR: num(prev.kgR || prev.kg), repsR: parseInt(prev.repsR, 10) } : {}) });
   return both({ kg: c.kg, reps: c.repMin });
+}
+/** Platzhalter für einen bestimmten Satz; Dropsatz: ca. 20 % leichter als der Satz davor */
+function setPh(en, si) {
+  const s = en.sets[si]; if (s.w) return { kg: warmPh(en, s), reps: null };
+  const wj = work(en.sets.slice(0, si)).length, ph = placeholder(en, wj);
+  if (!s.d || !wj) return ph;
+  const p = work(en.sets.slice(0, si)).pop(), step = exById(en.exId)?.cfg?.step || 2.5, b = p.kg !== '' ? num(p.kg) : setPh(en, en.sets.indexOf(p)).kg, bR = p.kgR !== '' && p.kgR != null ? num(p.kgR) : b;
+  return { ...ph, kg: b ? roundTo(b * .8, step) : b, kgR: bR ? roundTo(bR * .8, step) : bR };
+}
+// ---------- Supersätze: verbundene Übungen (en.ss = mit der nächsten Übung verbunden) ----------
+/** Bereich [erster, letzter] der Gruppe, zu der die Übung gehört; null = kein Supersatz */
+function ssGroup(ei) {
+  const es = S.active.entries; let a = ei, b = ei;
+  while (a > 0 && es[a - 1].ss) a--; while (b < es.length - 1 && es[b].ss) b++;
+  return a === b ? null : [a, b];
+}
+/** Nach einem erledigten Arbeitssatz: nächste Übung derselben Runde (ohne Pause), sonst null */
+function ssNext(ei, round) {
+  const g = ssGroup(ei); if (!g) return null;
+  for (let i = ei + 1; i <= g[1]; i++) { const w = work(S.active.entries[i].sets); if (w[round] && !w[round].done) return i; }
+  return null;
 }
 /** Aufwärm-Platzhalter: Anteil vom ersten Arbeitssatz (eingetragen oder vorgeschlagen) */
 function warmPh(en, s) {
@@ -134,8 +161,10 @@ function activeView() {
   return `<div class="livebar"><div><div class="mute small" style="font-weight:650">${esc(p?.name || 'Freies Training')} · läuft seit</div><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div></div>
       <div class="right"><div style="font-size:22px;font-weight:800">${done}/${total}</div><div class="mute tiny" style="font-weight:650">Arbeitssätze · ≈ ${fk(liveKcal(), 0)} kcal</div></div></div>
     ${a.deload ? '<div class="card hint info" style="margin-top:0"><b>Deload-Training</b><span>Halbe Satzzahl und ca. 10 % weniger Gewicht. Locker bleiben – 3–4 Wiederholungen vor dem Muskelversagen aufhören.</span></div>' : ''}
+    ${a.entries.some(e => e.fac) ? `<div class="card hint info" style="margin-top:0"><b>An deine Tagesform angepasst</b><span>${esc(readyText() || 'Etwas leichter als sonst')}. Betroffene Übungen starten leichter${a.entries.some(e => e.fac && readyAdj(exById(e.exId)?.group).less) ? ' und mit einem Satz weniger' : ''}.</span></div>` : ''}
     ${a.entries.length ? a.entries.map(exCard).join('') : '<div class="card empty">Füge deine erste Übung hinzu.</div>'}
     <button class="btn" data-act="addEx">${icon('plus')} Übung hinzufügen</button>
+    <button class="exnote ${a.note ? '' : 'empty'}" data-act="noteW">${icon('edit')} ${a.note ? esc(a.note) : 'Notiz zum Training'}</button>
     <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
     <button class="btn danger" data-act="discard">Training verwerfen</button>`;
 }
@@ -150,19 +179,22 @@ function exCard(en, i) {
   const last = lastSets(en.exId), sug = S.active?.deload ? null : suggestion(en.exId);
   let wi = 0, wj = 0;
   const rows = en.sets.map((s, si) => {
-    const isW = !!s.w, nr = isW ? ++wi : ++wj, ph = isW ? { kg: warmPh(en, s), reps: null } : placeholder(en, wj - 1);
+    const isW = !!s.w, nr = isW ? ++wi : ++wj, ph = setPh(en, si);
     if (!isW && e.uni) { if (s.kg !== '' && s.kg != null) ph.kgR = num(s.kg); if (s.reps !== '' && s.reps != null) ph.repsR = parseInt(s.reps, 10); }
-    const lab = `<button class="sn" data-act="setTypeOpen" data-ei="${i}" data-si="${si}" aria-label="${isW ? 'Aufwärmsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${isW ? 'A' + nr : s.f ? 'F' : nr}</button>`;
+    const lab = `<button class="sn" data-act="setTypeOpen" data-ei="${i}" data-si="${si}" aria-label="${isW ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${isW ? 'A' + nr : s.d ? 'D' : s.f ? 'F' : nr}${s.rir != null ? `<small>RIR ${s.rir}</small>` : ''}</button>`;
     const wrap = h => `<div class="swipe"><button class="swx" data-act="delSet" data-ei="${i}" data-si="${si}" aria-label="Satz löschen">${icon('x')}</button>${h}</div>`;
     const cell = f => { const has = s[f] !== '' && s[f] != null; return `<button class="cell ${has ? '' : 'ph'}" data-act="editSet" data-ei="${i}" data-si="${si}" data-f="${f}">${has ? esc(s[f]) : ph[f] != null ? fk(ph[f]) : '–'}</button>`; };
     const chk = `<button class="chk" data-act="done" data-ei="${i}" data-si="${si}" aria-label="Satz erledigt">${icon('check')}</button>`;
-    if (!isW && e.uni) return wrap(`<div class="set uni ${s.f ? 'f' : ''} ${s.done ? 'done' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${chk}</div>`);
-    return wrap(`<div class="set ${isW ? 'w' : s.f ? 'f' : ''} ${s.done ? 'done' : ''}">${lab}${cell('kg')}${cell('reps')}${chk}</div>`);
+    if (!isW && e.uni) return wrap(`<div class="set uni ${s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${chk}</div>`);
+    return wrap(`<div class="set ${isW ? 'w' : s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}${cell('kg')}${cell('reps')}${chk}</div>`);
   }).join('');
-  return `<div class="card">
+  const g = ssGroup(i);
+  return `<div class="card ${g ? 'ss' + (i < g[1] ? ' ssn' : '') : ''}" data-ex="${i}">
+    ${g ? `<div class="sstag">Supersatz · Übung ${i - g[0] + 1} von ${g[1] - g[0] + 1}</div>` : ''}
     <div class="ex-h"><button class="plainbtn" data-act="exInfo" data-id="${en.exId}" aria-label="Ausführung ansehen">${exVisual(exById(en.exId), 58)}</button><div class="grow"><div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}</div></div>
       <button class="ic" data-act="exCfg" data-id="${en.exId}" aria-label="Einstellungen">${icon('gear')}</button>
-      <button class="ic" data-act="rmEx" data-ei="${i}" aria-label="Entfernen">${icon('x')}</button></div>
+      <button class="ic" data-act="exMenu" data-ei="${i}" aria-label="Mehr: Notiz, Supersatz, Verschieben, Entfernen">${icon('dots')}</button></div>
+    ${e.note ? `<button class="exnote" data-act="noteEx" data-id="${en.exId}">${icon('edit')} ${esc(e.note)}</button>` : ''}
     ${sug?.up ? `<div class="pill up mb">${icon('up')} Ziel erreicht – heute ${fk(sug.kg)} kg probieren</div>`
       : `<div class="hint">${last ? 'Letztes Mal: ' + last.map(s => setTxt(s, fk)).join(' · ') : 'Erstes Mal – viel Erfolg!'}</div>`}
     ${e.uni ? '<div class="unibadge">Einseitig · Gewicht und Wiederholungen für links (L) und rechts (R)</div>' : ''}
@@ -177,8 +209,42 @@ A.addEx = () => openExPicker(id => { S.active.entries.push(makeEntry(id)); save(
 A.rmEx = async d => {
   const en = S.active.entries[+d.ei];
   if (en.sets.some(s => s.done) && !(await ask(`${exName(en.exId)} mit erledigten Sätzen entfernen?`, 'Entfernen', true))) return;
+  if (+d.ei > 0 && !en.ss) delete S.active.entries[+d.ei - 1].ss;   // Ende eines Supersatzes: Verbindung zur Übung davor lösen
   S.active.entries.splice(+d.ei, 1); save(); render();
 };
+// ---------- Menü einer Übung: Notiz, Supersatz, Reihenfolge, Entfernen ----------
+A.exMenu = d => {
+  const i = +d.ei;
+  openSheet(() => {
+    const es = S.active?.entries || [], en = es[i]; if (!en) return '';
+    const e = exById(en.exId), nx = es[i + 1], row = (act, ic, l, sub = '', x = '') => `<button class="li" data-act="${act}" data-ei="${i}" data-id="${en.exId}" ${x}><span class="mic">${icon(ic)}</span><div class="t"><b>${l}</b>${sub ? `<span style="white-space:normal">${sub}</span>` : ''}</div></button>`;
+    return `${sheetHead(exName(en.exId))}<div class="card list" style="padding:2px 14px">
+      ${row('noteEx', 'edit', e?.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen', 'z. B. Sitzhöhe oder Griff – erscheint bei jedem Training')}
+      ${nx ? row('ssTgl', 'bolt', en.ss ? 'Supersatz lösen' : 'Supersatz mit der nächsten Übung', esc(exName(nx.exId)) + (en.ss ? '' : ' · Pause erst nach beiden Übungen')) : ''}
+      ${i > 0 ? row('exUp', 'up', 'Nach oben') : ''}${nx ? row('exDown', 'down', 'Nach unten') : ''}
+      ${row('rmExM', 'trash', 'Aus diesem Training entfernen')}</div>`;
+  });
+};
+A.rmExM = d => { closeSheet(); A.rmEx(d); };
+A.ssTgl = d => {
+  const a = S.active, en = a.entries[+d.ei]; if (en.ss) delete en.ss; else en.ss = true;
+  save(); closeSheet(); render(); toast(en.ss ? 'Supersatz: Pause erst nach der letzten Übung' : 'Supersatz gelöst');
+};
+function moveEx(i, v) {   // Supersatz-Verbindungen gehören zur Position, nicht zur Übung
+  const es = S.active.entries, j = i + v; if (j < 0 || j >= es.length) return;
+  const l = es.map(e => !!e.ss); [es[i], es[j]] = [es[j], es[i]]; es.forEach((e, k) => { if (l[k]) e.ss = true; else delete e.ss; });
+  save(); closeSheet(); render(); document.querySelector(`[data-ex="${j}"]`)?.scrollIntoView({ block: 'center' });
+}
+A.exUp = d => moveEx(+d.ei, -1);
+A.exDown = d => moveEx(+d.ei, 1);
+let noteT = null;
+function openNote(title, val, onOk) {
+  noteT = { onOk };
+  openSheet(() => `${sheetHead(title)}<textarea class="field" id="noteIn" rows="4" maxlength="500" placeholder="Deine Notiz" aria-label="Notiz">${esc(val || '')}</textarea><button class="btn primary mt" data-act="noteOk">Speichern</button>`);
+}
+A.noteOk = () => { const v = (document.getElementById('noteIn')?.value || '').trim(), n = noteT; closeSheet(); n?.onOk(v); };
+A.noteEx = d => { const e = exById(d.id); if (!e) return; if (document.querySelector('#sheet [data-act=ssTgl], #sheet [data-act=rmExM]')) closeSheet(); openNote(`Notiz · ${e.name}`, e.note, v => { if (v) e.note = v; else delete e.note; save(); render(); }); };
+A.noteW = () => openNote('Notiz zum Training', S.active?.note, v => { if (!S.active) return; if (v) S.active.note = v; else delete S.active.note; save(); render(); });
 A.addSet = d => { const sets = S.active.entries[+d.ei].sets, p = work(sets).pop(); const uni = exById(S.active.entries[+d.ei].exId)?.uni; sets.push({ kg: p && !p.w ? p.kg : '', reps: p && !p.w ? p.reps : '', ...(uni ? { kgR: p && !p.w ? (p.kgR ?? '') : '', repsR: p && !p.w ? (p.repsR ?? '') : '' } : {}), done: false }); save(); render(); };
 function dropSet(en, s) {
   const k = en.sets.indexOf(s); if (k < 0 || !S.active) return;
@@ -212,7 +278,8 @@ A.setTypeOpen = d => {
       if (exById(en.exId)?.uni) { s.kgR = s.kgR ?? (s.done ? s.kg : ''); s.repsR = s.repsR ?? (s.done ? s.reps : ''); }
     }
     resetPR(en); save(); render();
-  }, () => A.delSet({ ei: S.active.entries.indexOf(en), si: en.sets.indexOf(s) }));
+  }, () => A.delSet({ ei: S.active.entries.indexOf(en), si: en.sets.indexOf(s) }),
+    { get: () => s.rir, set: v => { if (v == null) delete s.rir; else s.rir = v; save(); render(); } });
 };
 /** Nach Löschen oder Ändern der Satzart: gemerkten Rekord dieser Einheit aus den übrigen Sätzen neu bestimmen */
 function resetPR(en) {
@@ -259,15 +326,15 @@ document.addEventListener('click', e => {
 }, true);
 A.editSet = d => {
   const en = S.active.entries[+d.ei], s = en.sets[+d.si], c = exById(en.exId)?.cfg || { step: 2.5 };
-  const wj = en.sets.slice(0, +d.si).filter(x => !x.w).length, ph = s.w ? { kg: warmPh(en, s) } : placeholder(en, wj);
+  const wj = en.sets.slice(0, +d.si).filter(x => !x.w).length, ph = setPh(en, +d.si);
   if (d.f === 'kgR' && s.kg !== '') ph.kgR = num(s.kg);
   if (d.f === 'repsR' && s.reps !== '') ph.repsR = parseInt(s.reps, 10);
-  const kind = s.w ? 'Aufwärmsatz' : 'Satz ' + (wj + 1) + (s.f ? ' (Failure)' : '');
+  const kind = s.w ? 'Aufwärmsatz' : 'Satz ' + (wj + 1) + (s.d ? ' (Dropsatz)' : s.f ? ' (Failure)' : ''), bar = d.f === 'kg' ? barOf(exById(en.exId)) : 0;
   const isKg = d.f.startsWith('kg'), side = d.f.endsWith('R') ? ' rechts' : exById(en.exId)?.uni && !s.w ? ' links' : '';
   const cur = s[d.f] !== '' && s[d.f] != null ? s[d.f] : (ph[d.f] ?? '');
   numpad({
     title: `${exName(en.exId)} · ${kind} · ${isKg ? 'Gewicht' : 'Wiederholungen'}${side}`,
-    value: cur, unit: isKg ? 'kg' : 'Wdh', dec: isKg, steps: isKg ? [-c.step, c.step] : [-1, 1],
+    value: cur, unit: isKg ? 'kg' : 'Wdh', dec: isKg, steps: isKg ? [-c.step, c.step] : [-1, 1], note: bar ? v => plateHtml(v, bar) : null,
     onOk: v => { s[d.f] = v == null ? '' : fs(v); delete s.auto; save(); render(); },
   });
 };
@@ -276,7 +343,7 @@ A.done = d => {
   if (s.done) { s.done = false; save(); render(); return; }
   if (s.w && s.kg === '') { const k = warmPh(en, s); if (k != null) s.kg = fs(k); }
   if (!s.w) {
-    const wj = en.sets.slice(0, +d.si).filter(x => !x.w).length, ph = placeholder(en, wj);
+    const ph = setPh(en, +d.si);
     const prev = en.sets.slice(0, +d.si).reverse().find(x => !x.w);
     const kgT = s.kg !== '', repsT = s.reps !== '';
     if (s.kg === '') s.kg = ph.kg != null ? fs(ph.kg) : prev ? prev.kg : '';
@@ -291,7 +358,11 @@ A.done = d => {
   s.done = true; save(); render();
   if (!s.w) checkPR(en, s);
   const c = exById(en.exId)?.cfg;
-  startRest(s.w ? 45 : (c?.rest || S.settings.rest), nextLabel(+d.ei, +d.si));
+  const round = work(en.sets.slice(0, +d.si)).length, nx = s.w ? null : ssNext(+d.ei, round), after = en.sets[+d.si + 1];
+  if (after && after.d && !after.done) { stopRest(); toast('Dropsatz: Gewicht runter und direkt weiter'); return; }
+  if (nx != null) { stopRest(); toast(`Weiter ohne Pause: ${exName(S.active.entries[nx].exId)}`); document.querySelector(`[data-ex="${nx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  const g = s.w ? null : ssGroup(+d.ei);
+  startRest(s.w ? 45 : (c?.rest || S.settings.rest), g ? nextLabel(g[0], -1) : nextLabel(+d.ei, +d.si));
 };
 /** Nächster offener Satz (für die Push-Nachricht am Pausenende), z. B. „Bankdrücken · Satz 3“ */
 function nextLabel(ei, si) {
@@ -313,11 +384,11 @@ function checkPR(en, s) {
 }
 A.finish = async () => {
   const a = S.active;
-  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.f ? { f: true } : {}) })) })).filter(e => work(e.sets).length);
+  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.d ? { d: true } : s.f ? { f: true } : {}), ...(!s.w && s.rir != null ? { rir: s.rir } : {}) })), ...(e.ss ? { ss: true } : {}) })).filter(e => work(e.sets).length);
   if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;
-  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries });
+  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries, ...(a.note ? { note: a.note } : {}) });
   S.active = null; stopRest(); save(); render(); document.body.scrollTo(0, 0);
   toast('Training gespeichert 💪');
 };

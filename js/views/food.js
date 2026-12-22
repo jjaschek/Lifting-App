@@ -1,6 +1,6 @@
 // Tab „Ernährung“: Kalorien, Makros, Mahlzeiten, Suche & Barcode-Scanner
 import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2 } from '../util.js';
-import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals, reverseInfo, startReverse, reversePreview } from '../store.js';
+import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals, reverseInfo, startReverse, reversePreview, waterOn, microTotals, MICRO } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
@@ -72,6 +72,7 @@ export function view() {
     </div>
 
 
+    ${waterCard()}
     ${isToday && es.length ? restCard(t, g) : ''}
     ${MEALS.map(([m, name]) => {
       const list = es.filter(e => e.meal === m), k = list.reduce((a, e) => a + e.n.kcal, 0);
@@ -81,7 +82,33 @@ export function view() {
       </div>`;
     }).join('')}
     ${es.length ? '' : `<button class="btn ghost" data-act="copyDay">Mahlzeiten vom Vortag übernehmen</button>`}
+    ${microCard(es)}
     <div class="mute tiny" style="padding:4px">„Gesättigt“ umfasst gesättigte Fettsäuren und Transfette. Fehlt beim Produkt die Angabe zu ungesättigten Fetten, wird sie aus Gesamtfett minus gesättigte Fette geschätzt.</div>`;
+}
+// ---------- Wasser ----------
+function waterCard() {
+  const v = waterOn(day), goal = S.settings.waterGoal, l = x => fk(x / 1000, 2);
+  return `<div class="card water"><div class="row between"><button class="plainbtn" data-act="waterPad" aria-label="Wassermenge eingeben" style="text-align:left"><div class="mute small" style="font-weight:700">Wasser</div><div class="stepnum">${l(v)} <small>/ ${l(goal)} l</small></div></button>
+      <div class="row" style="gap:8px">${v ? '<button class="ic" data-act="waterAdd" data-v="-250" aria-label="250 ml abziehen">−</button>' : ''}<button class="btn sm" style="width:auto" data-act="waterAdd" data-v="250">+250</button><button class="btn sm" style="width:auto" data-act="waterAdd" data-v="500">+500</button></div></div>
+    <div class="stepbar"><i style="width:${Math.min(100, v / goal * 100).toFixed(1)}%;background:linear-gradient(90deg,#38bdf8,#22d3ee)"></i></div>
+    <div class="row between mute tiny" style="margin-top:6px"><span>${v >= goal ? 'Tagesziel erreicht' : `noch ${l(goal - v)} l`}</span><button class="plainlink" data-act="waterGoal">Ziel ändern</button></div></div>`;
+}
+const setWater = v => { v = Math.max(0, Math.min(15000, Math.round(v))); if (v) S.food.water[day] = v; else delete S.food.water[day]; save(); render(); };
+A.waterAdd = d => setWater(waterOn(day) + +d.v);
+A.waterPad = () => numpad({ title: 'Wasser an diesem Tag', value: waterOn(day) || '', unit: 'ml', dec: false, steps: [-250, 250], onOk: v => { if (v != null) setWater(v); } });
+A.waterGoal = () => numpad({ title: 'Wasserziel pro Tag', value: S.settings.waterGoal, unit: 'ml', dec: false, steps: [-250, 250], onOk: v => { if (v >= 500 && v <= 10000) { S.settings.waterGoal = v; save(); render(); } else if (v != null) toast('Bitte zwischen 500 und 10.000 ml'); } });
+
+// ---------- Mikronährstoffe ----------
+let microOpen = false;
+A.microTgl = () => { microOpen = !microOpen; render(); };
+function microCard(es) {
+  if (!es.length) return '';
+  const m = microTotals(day), n = es.length;
+  return `<div class="card"><button class="plainbtn row between" style="width:100%;text-align:left" data-act="microTgl" aria-expanded="${microOpen}"><b>Mikronährstoffe</b><span class="mute">${icon(microOpen ? 'up' : 'down')}</span></button>
+    ${microOpen ? `<div class="mt">${Object.entries(MICRO).map(([k, [l, u, , ref]]) => { const x = m[k], p = x ? x.v / ref * 100 : 0, over = k === 'salt' && p > 100;
+      return `<div class="micro"><div class="row between small"><span>${l}</span><span>${x ? `<b>${fk(x.v, x.v < 10 ? 1 : 0)} ${u}</b> <span class="mute">· ${Math.round(p)} %${k === 'salt' ? ' der Obergrenze' : ''}</span>` : '<span class="mute">keine Angaben</span>'}</span></div>
+        ${x ? `<div class="bar"><i style="width:${Math.min(100, p).toFixed(1)}%;background:${over ? 'var(--warn)' : 'var(--fib)'}"></i></div><div class="mute tiny">aus ${x.n} von ${n} ${n === 1 ? 'Eintrag' : 'Einträgen'}</div>` : ''}</div>`; }).join('')}</div>
+      <div class="mute tiny mt">Nur soweit beim Produkt angegeben – viele Hersteller nennen nur Salz. Niedrige Werte heißen deshalb nicht, dass dir etwas fehlt. Supplemente sind nicht eingerechnet. Vergleich: EU-Referenzmengen für Erwachsene, bei Salz höchstens 6 g pro Tag.</div>` : ''}</div>`;
 }
 const goalPct = (v, g) => g ? Math.round(v / g * 100) + ' %' : '';
 /** Makro-Kachel mit Ring (Wert in der Mitte), optional Innenring + Legende */

@@ -1,8 +1,13 @@
 // Anbindung an Open Food Facts (freie Lebensmitteldatenbank, Lizenz ODbL)
 // Limits laut Doku: ca. 10 Suchen und 15 Produktabfragen pro Minute → Suche nur auf Knopfdruck.
+import { MICRO } from './store.js';
 const FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,serving_size,quantity';
 
 const val = (n, k) => { const v = n[k + '_100g']; return (v === undefined || v === null || v === '' || isNaN(+v)) ? null : +v; };
+
+/** Mikronährstoffe (Open Food Facts liefert „_100g“ immer in Gramm) → Einheiten aus MICRO; nur vorhandene Angaben */
+const OFF_MICRO = { salt: 'salt', kal: 'potassium', ca: 'calcium', mg: 'magnesium', fe: 'iron', zn: 'zinc', vc: 'vitamin-c', vd: 'vitamin-d', vb12: 'vitamin-b12' };
+function micro(n) { const o = {}; for (const k in OFF_MICRO) { const v = val(n, OFF_MICRO[k]); if (v != null && v >= 0 && v <= 100) o[k] = v * MICRO[k][2]; } return o; }
 
 /** Rohdaten von Open Food Facts → einheitliches Produkt mit Nährwerten pro 100 g */
 export function parseOFF(p) {
@@ -21,7 +26,7 @@ export function parseOFF(p) {
   const slug = (name + '|' + (brand || '').trim()).toLowerCase().replace(/\s+/g, ' ');
   return {
     key: code ? 'off:' + code : 'offn:' + slug, code, name, brand: (brand || '').trim(),
-    n: { kcal, p: val(n, 'proteins'), c: val(n, 'carbohydrates'), sug: val(n, 'sugars'), f, good, bad, fib: val(n, 'fiber') },
+    n: { kcal, p: val(n, 'proteins'), c: val(n, 'carbohydrates'), sug: val(n, 'sugars'), f, good, bad, fib: val(n, 'fiber'), ...micro(n) },
     serving: +p.serving_quantity > 0 ? +p.serving_quantity : null, servingLabel: p.serving_size || '',
   };
 }

@@ -22,12 +22,12 @@ export async function getUrl(id) {
   if (!blob) return null;
   return (urls[id] = URL.createObjectURL(blob));
 }
-/** Bild speichern. GIFs bleiben unverändert (Animation), Fotos werden auf max. 700 px verkleinert. */
-export async function putImage(id, file) {
+/** Bild speichern. GIFs bleiben unverändert (Animation), Fotos werden auf max. 700 px (Fortschrittsfotos 1280 px) verkleinert. */
+export async function putImage(id, file, max = 700) {
   let blob = file;
   if (!/gif/i.test(file.type) && /^image\//.test(file.type)) {
     try {
-      const bmp = await createImageBitmap(file), k = Math.min(1, 700 / Math.max(bmp.width, bmp.height));
+      const bmp = await createImageBitmap(file), k = Math.min(1, max / Math.max(bmp.width, bmp.height));
       const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)) || file;

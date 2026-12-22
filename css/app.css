@@ -892,3 +892,27 @@ button.sn{border:0;background:none;padding:0;height:100%;min-height:44px;width:1
 @media(prefers-reduced-motion:reduce){.swipe .set,.swx{transition:none}}
 [data-theme=light] .set.f.done .chk{color:#fff}
 .rkexc>b{display:block;font-size:15px;overflow-wrap:anywhere}
+
+/* v2.50: Supersätze, Dropsätze, RIR, Notizen, Scheibenrechner, Wasser, Mikros, Fotos */
+.sn small{display:block;font-size:9.5px;font-weight:700;color:var(--mute);line-height:1.1;margin-top:1px;white-space:nowrap}
+.set.d .sn,.stype.d{color:var(--fib)}
+.set.d.done .cell{background:color-mix(in srgb,var(--fib) 14%,transparent);color:var(--fib)}
+.set.d.done .chk{background:var(--fib);color:#160a35;box-shadow:0 4px 14px -6px var(--fib)}
+.card.ss{border-left:4px solid var(--prot)}
+.card.ssn{margin-bottom:0;border-bottom-left-radius:4px;border-bottom-right-radius:4px}
+.card.ssn+.card.ss{border-top-left-radius:4px;border-top-right-radius:4px;border-top-style:dashed}
+.sstag{font-size:12px;font-weight:750;color:var(--prot);margin:-4px 0 8px}
+.exnote{display:flex;align-items:flex-start;gap:8px;width:100%;border:0;background:color-mix(in srgb,var(--carb) 10%,transparent);color:var(--text);border-radius:12px;padding:9px 12px;font-size:13.5px;text-align:left;margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.exnote svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--carb)}
+.exnote.empty{background:none;color:var(--mute);justify-content:center}
+.exnote.empty svg{color:var(--mute)}
+textarea.field{resize:vertical;min-height:110px;line-height:1.4;font-family:inherit}
+.mic{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;background:var(--card3);color:var(--mute);margin-right:4px}
+.mic svg{width:18px;height:18px}
+.np-note{display:flex;align-items:center;justify-content:center;gap:12px;min-height:46px;margin:-4px 0 10px;font-size:13.5px;color:var(--mute);text-align:left}
+.np-note b{color:var(--text)}.np-note svg{flex:none}
+.cdico{display:grid;place-items:center;color:#f472b6}.cdico svg{width:55%;height:55%}
+.micro{padding:7px 0}.micro .bar{margin:5px 0 3px}
+.phgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.phgrid span{display:block;margin-top:4px;text-align:center}
+.phstrip{flex-wrap:nowrap;overflow-x:auto;padding:6px 0}.phstrip .chip{flex:none}

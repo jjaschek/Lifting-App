@@ -1,6 +1,6 @@
 // Tab „Mehr“: Körpergewicht, Ziele, Einstellungen, Datensicherung
 import { fk, dk, icon, mmss, fromKey } from '../util.js';
-import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageInfo, MODES, modeOn, setModeFrom, NK, reverseInfo, revPhase, editReverse } from '../store.js';
+import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageInfo, MODES, modeOn, setModeFrom, NK, MICRO, reverseInfo, revPhase, editReverse } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
 import { openKeySetup } from './food.js';
@@ -11,7 +11,7 @@ import { friendsCard } from './friends.js';
 import { linkPush } from '../social.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.49';
+export const VERSION = '2.50';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -80,7 +80,7 @@ export function view() {
     <div class="card"><div class="mute small mb">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, z. B. in iCloud Drive: Backup exportieren → „In Dateien sichern“ → iCloud Drive.
       <br><b style="color:var(--text)">Letztes Backup: ${S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString('de-DE') : 'noch nie'}</b>${S.settings.lastBackup ? '' : ''}. Lift erinnert dich im Training-Tab, wenn es älter als 7 Tage ist.</div>
       ${storeMeter()}
-      <div class="cfgrow" style="padding:12px 0;margin-top:6px"><span>Bilder mitsichern<small>Eigene Übungsbilder/GIFs ins Backup aufnehmen</small></span>
+      <div class="cfgrow" style="padding:12px 0;margin-top:6px"><span>Bilder mitsichern<small>Übungsbilder und Fortschrittsfotos ins Backup aufnehmen</small></span>
         <button class="tgl ${S.settings.backupImg ? 'on' : ''}" role="switch" aria-checked="${!!S.settings.backupImg}" aria-label="Bilder mitsichern" data-act="backupImgTgl"><i></i></button></div>
       <button class="btn" data-act="export">Backup exportieren</button>
       <label class="btn" style="margin:0">Backup importieren<input type="file" id="importIn" accept="application/json,.json" hidden></label>
@@ -188,7 +188,7 @@ const okId = v => (typeof v === 'string' && v) || (typeof v === 'number' && Numb
 export function sanitizeImport(data) {
   let bad = 0;
   const keep = (arr, fn) => Array.isArray(arr) ? arr.filter(x => { const ok = fn(x); if (!ok) bad++; return ok; }) : arr;
-  const cleanN = n => { const o = {}; for (const k of NK) if (fin(n[k])) o[k] = +n[k]; return o; };
+  const cleanN = n => { const o = {}; for (const k of [...NK, ...Object.keys(MICRO)]) if (fin(n[k])) o[k] = +n[k]; return o; };
   data.exercises = keep(data.exercises, e => isObj(e) && okId(e.id) && typeof e.name === 'string' && e.name.trim());
   data.workouts = keep(data.workouts, w => {
     if (!isObj(w) || !fin(w.start) || !Array.isArray(w.entries)) return false;

@@ -62,8 +62,39 @@ export function kickCalc(s, kg) {
   const gross = met * 3.5 * kg / 200 * min;
   return { kcal: Math.max(0, Math.round(gross - restPerMin(kg) * min)), gross: Math.round(gross), km: 0, met };
 }
+/** Weitere Sportarten mit MET-Werten aus dem 2024 Adult Compendium (Code in Klammern). dist = Strecke eintragbar.
+ *  Laufen draußen rechnet wie das Laufband (ACSM) ohne Steigung. */
+export const ACT = {
+  run: { label: 'Laufen draußen', speed: true },
+  walk: { label: 'Gehen', dist: true, lv: { light: ['Gemütlich', 3.0, 'ca. 4 km/h'], normal: ['Zügig', 3.8, 'ca. 5 km/h'], hard: ['Schnell', 4.8, 'ca. 6 km/h'] } },   // 17170, 17190, 17200
+  hike: { label: 'Wandern', dist: true, lv: { light: ['Leicht', 3.8, 'Langsam, ohne Gepäck'], normal: ['Normal', 5.3, 'Normales Tempo, hügelig'], hard: ['Mit Rucksack', 7.8, 'Tagesrucksack'] } },   // 17081, 17082, 17012
+  bike: { label: 'Radfahren', dist: true, lv: { light: ['Gemütlich', 5.8, 'ca. 15 km/h'], normal: ['Mittel', 8.0, 'ca. 19–22 km/h'], hard: ['Schnell', 10.0, 'ca. 23–25 km/h'] } },   // 01019, 01030, 01040
+  mtb: { label: 'Mountainbike', dist: true, lv: { normal: ['Gelände', 8.5, 'Allgemein'], hard: ['Bergauf', 14.0, 'Steil, sehr anstrengend'] } },   // 01009, 01003
+  ergo: { label: 'Fahrrad-Ergometer', lv: { light: ['Leicht', 5.0, 'ca. 60 Watt'], normal: ['Mittel', 6.8, 'ca. 101–125 Watt'], hard: ['Schwer', 8.0, 'ca. 126–150 Watt'] } },   // 01216, 01224, 01228
+  spin: { label: 'Spinning-Kurs', lv: { normal: ['Kurs', 9.0, 'Indoor-Cycling'] } },   // 01270
+  cross: { label: 'Crosstrainer', lv: { normal: ['Mittel', 5.0, 'Mäßige Anstrengung'], hard: ['Intensiv', 9.0, 'Hohe Anstrengung'] } },   // 02048, 02049
+  stairs: { label: 'Stairmaster', lv: { normal: ['Allgemein', 9.3, 'Treppen-Ergometer'] } },   // 02065
+  row: { label: 'Rudergerät', dist: true, lv: { light: ['Leicht', 5.0, 'unter 100 Watt'], normal: ['Mittel', 7.5, '100–149 Watt'], hard: ['Schwer', 11.0, '150–199 Watt'] } },   // 02071, 02072, 02073
+  swim: { label: 'Schwimmen', dist: true, lv: { light: ['Brust, locker', 5.3, 'Freizeittempo'], normal: ['Kraul, langsam', 5.8, 'Freizeittempo'], hard: ['Kraul, schnell', 9.8, 'Hohe Anstrengung'] } },   // 18265, 18240, 18230
+  rope: { label: 'Seilspringen', lv: { light: ['Langsam', 8.3, 'unter 100 Sprünge/min'], normal: ['Mittel', 11.8, '100–120 Sprünge/min'], hard: ['Schnell', 12.3, '120–160 Sprünge/min'] } },   // 15552, 15551, 15550
+  hiit: { label: 'HIIT', lv: { normal: ['Mittel', 7.0, 'Mäßige Anstrengung'], hard: ['Hart', 11.0, 'Burpees, Tabata'] } },   // 02210, 02214
+  circuit: { label: 'Zirkeltraining', lv: { light: ['Leicht', 3.5, 'Geringe Anstrengung'], normal: ['Mittel', 5.0, 'Mäßige Anstrengung'], hard: ['Hart', 7.5, 'Mit Kettlebells, kaum Pause'] } },   // 02034, 02035, 02040
+  yoga: { label: 'Yoga', lv: { light: ['Hatha', 2.3, 'Ruhig'], normal: ['Power-Yoga', 4.0, 'Fließend, kräftig'] } },   // 02150, 02160
+  soccer: { label: 'Fußball', lv: { normal: ['Freizeit', 7.0, 'Locker kicken'], hard: ['Wettkampf', 9.5, 'Spiel'] } },   // 15610, 15605
+  basket: { label: 'Basketball', lv: { normal: ['Allgemein', 7.5, 'Körbe werfen, Spielformen'], hard: ['Spiel', 8.0, 'Wettkampf'] } },   // 15055, 15040
+  badminton: { label: 'Badminton', lv: { normal: ['Freizeit', 5.5, 'Einzel oder Doppel'], hard: ['Wettkampf', 7.0, 'Ambitioniert'] } },   // 15030, 15020
+  tennis: { label: 'Tennis', lv: { light: ['Doppel', 6.0, ''], normal: ['Allgemein', 6.8, 'Mäßige Anstrengung'], hard: ['Einzel', 8.0, ''] } },   // 15680, 15675, 15690
+  volley: { label: 'Volleyball', lv: { light: ['Freizeit', 3.0, 'Locker'], normal: ['Allgemein', 4.0, ''], hard: ['Beach', 8.0, 'Im Sand'] } },   // 15720, 15710, 15725
+  climb: { label: 'Klettern', lv: { normal: ['Leicht bis mittel', 5.8, 'Route klettern'], hard: ['Bouldern', 8.8, ''] } },   // 15537, 15534
+  box: { label: 'Boxen', lv: { normal: ['Sandsack', 5.8, ''], hard: ['Sparring', 7.8, ''] } },   // 15110, 15120
+};
+export const actLevel = s => { const lv = ACT[s.type]?.lv || {}; return lv[s.level] || lv.normal || Object.values(lv)[0]; };
+export function actCalc(s, kg) {
+  kg = kg || DEFAULT_KG; const met = actLevel(s)[1], min = s.min || 0, gross = met * 3.5 * kg / 200 * min;
+  return { kcal: Math.max(0, Math.round(gross - restPerMin(kg) * min)), gross: Math.round(gross), km: 0, met };
+}
 /** Beliebige Cardio-Einheit berechnen */
-export const anyCardioCalc = (s, kg) => s.type === 'kickbox' ? kickCalc(s, kg) : cardioCalc(s, kg);
+export const anyCardioCalc = (s, kg) => s.type === 'kickbox' ? kickCalc(s, kg) : s.type === 'run' ? cardioCalc({ ...s, incline: 0 }, kg) : ACT[s.type] ? actCalc(s, kg) : cardioCalc(s, kg);
 
 const TUT = 4;                 // Sekunden pro Wiederholung
 const MET_LOW = 3.5, MET_HIGH = 5.8, DENS_HIGH = 6; // DENS = kg bewegte Last pro Minute je kg Körpergewicht

@@ -273,6 +273,14 @@ function normalize(d) {
   d.settings = Object.assign({ stepGoal: 10000, theme: 'dark', lastBackup: 0, reviewSeen: '' }, d.settings);
   // ab v2.30: eigene Übungsbilder im Backup mitsichern (Standard an)
   if (typeof d.settings.backupImg !== 'boolean') d.settings.backupImg = true;
+  // ab v2.50: Wasser, Tagesform, Fortschrittsfotos, Scheiben, Supersätze in Plänen
+  if (!obj(d.food.water)) d.food.water = {};
+  if (!(d.settings.waterGoal > 0)) d.settings.waterGoal = 2500;
+  if (!obj(d.ready)) d.ready = {};
+  for (const k of Object.keys(d.ready)) { const r = d.ready[k]; if (!KEY.test(k) || !obj(r)) { delete d.ready[k]; continue; } r.sore = Array.isArray(r.sore) ? r.sore.filter(g => GROUPS.includes(g)) : []; if (!(r.sleep > 0 && r.sleep < 24)) delete r.sleep; }
+  d.photos = Array.isArray(d.photos) ? d.photos.filter(p => obj(p) && typeof p.id === 'string' && /^photo-[a-z0-9]+$/.test(p.id) && KEY.test(p.d)) : [];
+  if (!Array.isArray(d.settings.plates) || !d.settings.plates.length) d.settings.plates = [25, 20, 15, 10, 5, 2.5, 1.25];
+  d.settings.plates = d.settings.plates.filter(x => x > 0 && x <= 50);
   d.mig = Array.isArray(d.mig) ? d.mig : [];
   for (const m of ADDED) {
     if (d.mig.includes(m.id)) continue;
@@ -289,6 +297,7 @@ function normalize(d) {
   if (!d.mig.includes('uni-flag-2026-12')) { for (const e of d.exercises) if (UNI_NAMES.has(e.name)) e.uni = true; d.mig.push('uni-flag-2026-12'); }
   // v2.40: zusätzlicher Upper/Lower-Plan (4 Tage) aus den vorhandenen Übungen – bestehende Pläne und Wochenplan bleiben unverändert
   if (!d.mig.includes('plan-2026-12-upper-lower')) { addUpperLower(d); d.mig.push('plan-2026-12-upper-lower'); }
+  d.plans.forEach(p => { if (!obj(p.ss)) p.ss = {}; });   // { Übungs-ID: true } = Supersatz mit der nächsten Übung
   if (d.active && !Array.isArray(d.active.entries)) d.active = null;
   // ab v2.30: Speicher-Revision (Abgleich localStorage-Spiegel ↔ IndexedDB)
   if (!Number.isFinite(d.srev)) d.srev = 0;
@@ -532,8 +541,8 @@ export const setVol = s => s.kg * s.reps + (isUni(s) ? s.kgR * s.repsR : 0);    
 export const setReps = s => isUni(s) ? Math.min(s.reps, s.repsR) : s.reps;                       // schwächere Seite
 export const setKg = s => isUni(s) ? Math.max(s.kg, s.kgR) : s.kg;
 /** Satzarten: w = Aufwärmsatz, f = Failure (bis zum Muskelversagen, zählt als Arbeitssatz), sonst Arbeitssatz */
-export const setType = s => s.w ? 'w' : s.f ? 'f' : 'n';
-export const setTxt = (s, fk) => (isUni(s) ? `L ${fk(s.kg)}×${s.reps} / R ${fk(s.kgR)}×${s.repsR}` : `${fk(s.kg)} × ${s.reps}`) + (s.f && !s.w ? ' F' : '');
+export const setType = s => s.w ? 'w' : s.d ? 'd' : s.f ? 'f' : 'n';   // d = Dropsatz (Gewicht sofort reduziert, ohne Pause)
+export const setTxt = (s, fk) => (isUni(s) ? `L ${fk(s.kg)}×${s.reps} / R ${fk(s.kgR)}×${s.repsR}` : `${fk(s.kg)} × ${s.reps}`) + (s.w ? '' : (s.d ? ' D' : s.f ? ' F' : '') + (s.rir != null ? ` (${s.rir} RIR)` : ''));
 export const volume = w => w.entries.reduce((n, e) => n + work(e.sets).reduce((m, s) => m + setVol(s), 0), 0);
 export const workSetCount = w => w.entries.reduce((n, e) => n + work(e.sets).length, 0);
 
@@ -550,7 +559,8 @@ export function suggestion(exId) {
   const ex = exById(exId); if (!ex) return null;
   const c = ex.cfg, last = lastSets(exId);
   if (!last) return c.kg ? { kg: c.kg, reps: c.repMin } : null;
-  if (last.every(s => setReps(s) >= c.repMax)) return { kg: Math.max(...last.map(setKg)) + c.step, reps: c.repMin, up: true };
+  const main = last.filter(s => !s.d), l2 = main.length ? main : last;   // Dropsätze zählen nicht für die Steigerung
+  if (l2.every(s => setReps(s) >= c.repMax)) return { kg: Math.max(...last.map(setKg)) + c.step, reps: c.repMin, up: true };
   return null;
 }
 // Übungssuche: Bindestriche/Leerzeichen egal, englische Begriffe finden die deutschen Namen (z. B. „t-bar row“ → T-Bar-Rudern)
@@ -616,7 +626,19 @@ export function dayTotals(key) {
   return t;
 }
 /** Nährwerte pro 100 g auf eine Menge umrechnen (fehlende Werte zählen als 0) */
-export function scaleN(n100, g) { const o = {}; NK.forEach(k => o[k] = ((n100 && n100[k]) || 0) * g / 100); return o; }
+export function scaleN(n100, g) { const o = {}; NK.forEach(k => o[k] = ((n100 && n100[k]) || 0) * g / 100); for (const k in MICRO) if (n100 && n100[k] != null) o[k] = n100[k] * g / 100; return o; }
+/** Mikronährstoffe: [Name, Einheit, Faktor aus Gramm, Referenzmenge pro Tag]. Referenz: Nährstoffbezugswerte der
+ *  EU-Lebensmittelinformationsverordnung (Anhang XIII); Salz ist eine Obergrenze. Fehlende Angaben bleiben leer. */
+export const MICRO = {
+  salt: ['Salz', 'g', 1, 6], kal: ['Kalium', 'mg', 1000, 2000], ca: ['Kalzium', 'mg', 1000, 800], mg: ['Magnesium', 'mg', 1000, 375], fe: ['Eisen', 'mg', 1000, 14], zn: ['Zink', 'mg', 1000, 10],
+  vc: ['Vitamin C', 'mg', 1000, 80], vd: ['Vitamin D', 'µg', 1e6, 5], vb12: ['Vitamin B12', 'µg', 1e6, 2.5],
+};
+/** Summe eines Tages je Mikronährstoff: { k: { v, n } } – n = Einträge mit Angabe */
+export function microTotals(key) {
+  const o = {}; for (const e of dayEntries(key)) for (const k in MICRO) if (e.n && e.n[k] != null) { o[k] = o[k] || { v: 0, n: 0 }; o[k].v += +e.n[k] || 0; o[k].n++; }
+  return o;
+}
+export const waterOn = key => +S.food.water[key] || 0;
 
 // ---- Ernährungs-Modi ----
 /** Modus, der an einem Tag galt */

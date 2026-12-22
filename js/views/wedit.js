@@ -7,19 +7,21 @@ import { A, render, openSheet, closeSheet, refreshSheet, sheetHead, numpad, ask,
 import { openExPicker } from '../exsheets.js';
 
 // ---------- Satzart wählen (auch im laufenden Training, siehe train.js) ----------
-export const TYPES = [['w', 'A', 'Aufwärmsatz', 'Zählt nicht zu Volumen und Arbeitssätzen'], ['n', '1', 'Arbeitssatz', 'Normaler Satz'], ['f', 'F', 'Failure', 'Bis zum Muskelversagen, zählt als Arbeitssatz']];
+export const TYPES = [['w', 'A', 'Aufwärmsatz', 'Zählt nicht zu Volumen und Arbeitssätzen'], ['n', '1', 'Arbeitssatz', 'Normaler Satz'], ['f', 'F', 'Failure', 'Bis zum Muskelversagen, zählt als Arbeitssatz'], ['d', 'D', 'Dropsatz', 'Direkt nach dem Satz davor mit weniger Gewicht, ohne Pause']];
 let pick = null;
 /** Auswahlfenster; onPick('w' | 'n' | 'f'), onDel löscht den Satz (optional) */
-export function openSetType(title, cur, onPick, onDel) {
-  pick = { onPick, onDel };
+export function openSetType(title, cur, onPick, onDel, rir = null) {   // rir: { get(), set(v) } – Wiederholungen im Tank
+  pick = { onPick, onDel, rir };
   openSheet(() => `${sheetHead(title)}
     <div class="card list" style="padding:2px 14px" role="radiogroup" aria-label="Satzart">${TYPES.map(([k, l, n, h]) => `<button class="li" role="radio" aria-checked="${k === cur}" data-act="setTypePick" data-v="${k}"><span class="stype ${k}">${l}</span><div class="t"><b>${n}</b><span style="white-space:normal">${h}</span></div>${k === cur ? `<span style="color:var(--acc);width:22px">${icon('check')}</span>` : ''}</button>`).join('')}</div>
+    ${rir && cur !== 'w' ? `<div class="sec" style="margin-top:14px">RIR · Wiederholungen im Tank</div><div class="chips mb">${[['', '–'], [0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5+']].map(([v, l]) => `<button class="chip ${String(pick.rir.get() ?? '') === String(v) ? 'on' : ''}" data-act="setRir" data-v="${v}">${l}</button>`).join('')}</div><div class="mute tiny" style="padding:0 4px 12px">Wie viele Wiederholungen hättest du noch geschafft? 0 = keine mehr.</div>` : ''}
     ${onDel ? `<button class="btn danger" data-act="setTypeDel">${icon('trash')} Satz löschen</button>` : ''}`);
 }
 A.setTypePick = d => { const p = pick; closeSheet(); p?.onPick(d.v); };
+A.setRir = d => { pick?.rir?.set(d.v === '' ? null : +d.v); refreshSheet(); };
 A.setTypeDel = () => { const p = pick; closeSheet(); p?.onDel?.(); };
 /** Satzart am Satz eintragen */
-export function applyType(s, t) { delete s.w; delete s.f; if (t === 'w') s.w = true; if (t === 'f') s.f = true; }
+export function applyType(s, t) { delete s.w; delete s.f; delete s.d; if (t !== 'n') s[t] = true; if (t === 'w') delete s.rir; }
 
 let ed = null;   // { id, w: Kopie, dirty }
 const T = () => ed.w;
@@ -43,6 +45,7 @@ function view() {
       <div class="cfgrow"><span>Beginn</span><button class="valbtn" data-act="weTime">${hm(w.start)} Uhr</button></div>
       <div class="cfgrow"><span>Dauer</span><button class="valbtn" data-act="weDur">${fk(mins(w), 0)} min</button></div>
     </div>
+    ${w.note ? `<div class="card small"><b>Notiz</b><div class="mute" style="white-space:pre-wrap">${esc(w.note)}</div></div>` : ''}
     ${w.entries.map(entryCard).join('') || '<div class="card empty">Keine Übungen mehr.</div>'}
     <button class="btn ghost sm" data-act="weAddEx">${icon('plus')} Übung hinzufügen</button>
     <div class="grid2 mt"><button class="btn sm" style="margin:0" data-act="weCancel">Abbrechen</button><button class="btn sm primary" style="margin:0" data-act="weSave">${icon('check')} Speichern</button></div>
@@ -51,11 +54,11 @@ function view() {
 function entryCard(en, i) {
   let wi = 0, wj = 0;
   const rows = en.sets.map((s, si) => {
-    const nr = s.w ? ++wi : ++wj, lab = `<button class="sn" data-act="weType" data-ei="${i}" data-si="${si}" aria-label="${s.w ? 'Aufwärmsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${s.w ? 'A' + nr : s.f ? 'F' : nr}</button>`;
+    const nr = s.w ? ++wi : ++wj, lab = `<button class="sn" data-act="weType" data-ei="${i}" data-si="${si}" aria-label="${s.w ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${s.w ? 'A' + nr : s.d ? 'D' : s.f ? 'F' : nr}${s.rir != null ? `<small>RIR ${s.rir}</small>` : ''}</button>`;
     const cell = f => `<button class="cell" data-act="weSet" data-ei="${i}" data-si="${si}" data-f="${f}" aria-label="${f.startsWith('kg') ? 'Gewicht' : 'Wiederholungen'}${f.endsWith('R') ? ' rechts' : isUni(s) ? ' links' : ''}">${s[f] === '' || s[f] == null ? '–' : esc(fk(s[f]))}</button>`;
     const del = `<button class="ic" data-act="weRmSet" data-ei="${i}" data-si="${si}" aria-label="Satz löschen">${icon('trash')}</button>`;
-    if (isUni(s)) return `<div class="set uni ${s.f ? 'f' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${del}</div>`;
-    return `<div class="set ${s.w ? 'w' : s.f ? 'f' : ''}">${lab}${cell('kg')}${cell('reps')}${del}</div>`;
+    if (isUni(s)) return `<div class="set uni ${s.f ? 'f' : s.d ? 'd' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${del}</div>`;
+    return `<div class="set ${s.w ? 'w' : s.f ? 'f' : s.d ? 'd' : ''}">${lab}${cell('kg')}${cell('reps')}${del}</div>`;
   }).join('');
   return `<div class="card we-ex">
     <div class="row between"><b>${esc(exName(en.exId))}</b><button class="ic" data-act="weRmEx" data-ei="${i}" aria-label="Übung entfernen">${icon('x')}</button></div>
@@ -110,7 +113,7 @@ A.weType = d => {
     applyType(s, t);
     if (t === 'w') { delete s.kgR; delete s.repsR; } else if (exById(en.exId)?.uni && !isUni(s)) { s.kgR = s.kg; s.repsR = s.reps; }
     changed();
-  });
+  }, null, { get: () => s.rir, set: v => { if (v == null) delete s.rir; else s.rir = v; ed.dirty = true; } });
 };
 A.weAddSet = d => {
   const en = T().entries[+d.ei], last = work(en.sets).pop() || en.sets[en.sets.length - 1], uni = exById(en.exId)?.uni;
