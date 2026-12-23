@@ -43,7 +43,7 @@ function defaultsFor(type) {
 function view() {
   const key = dk(new Date(c.start)), kg = bwOn(key), r = anyCardioCalc(c, kg), run = c.type === 'run', act = !run && ACT[c.type], kick = c.type === 'kickbox' || !!act;
   const levels = act ? Object.entries(act.lv).map(([k, [label, met, desc]]) => [k, { label, met, desc }]) : Object.entries(KICK_LEVELS);
-  const used = [...new Set(sortedC().map(x => x.type || 'treadmill'))], types = [...new Set(['treadmill', 'kickbox', ...used.slice(0, 4), c.type])], shownT = allTypes ? Object.keys(CARDIO_TYPES) : types;
+  const used = [...new Set(sortedC().map(x => x.type || 'treadmill'))], types = [...new Set(['treadmill', 'kickbox', ...used.slice(0, 4), c.type])], shownT = allTypes ? Object.keys(CARDIO_TYPES).sort((a, b) => CARDIO_TYPES[a].localeCompare(CARDIO_TYPES[b], 'de')) : types;
   const field = (k, label, val, unit) => `<div class="cfgrow"><span>${label}</span><button class="valbtn" data-act="cdPad" data-k="${k}">${val} ${unit}</button></div>`;
   const days = [0, 1, 2].map(i => dk(addDays(new Date(), -i)));
   const kgTxt = kg ? fk(kg, 1) + ' kg Körpergewicht' : DEFAULT_KG + ' kg (noch kein Gewicht eingetragen)';

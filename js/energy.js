@@ -87,6 +87,32 @@ export const ACT = {
   volley: { label: 'Volleyball', lv: { light: ['Freizeit', 3.0, 'Locker'], normal: ['Allgemein', 4.0, ''], hard: ['Beach', 8.0, 'Im Sand'] } },   // 15720, 15710, 15725
   climb: { label: 'Klettern', lv: { normal: ['Leicht bis mittel', 5.8, 'Route klettern'], hard: ['Bouldern', 8.8, ''] } },   // 15537, 15534
   box: { label: 'Boxen', lv: { normal: ['Sandsack', 5.8, ''], hard: ['Sparring', 7.8, ''] } },   // 15110, 15120
+  // v2.52
+  ski: { label: 'Ski alpin', lv: { light: ['Locker', 4.3, 'Nur reine Fahrzeit zählen'], normal: ['Mittel', 6.3, 'Nur reine Fahrzeit zählen'], hard: ['Sportlich', 8.0, 'Nur reine Fahrzeit zählen'] } },   // 19150, 19160, 19170
+  xcski: { label: 'Skilanglauf', dist: true, lv: { light: ['Langsam', 6.8, 'ca. 4 km/h'], normal: ['Mittel', 8.5, 'ca. 6–8 km/h'], hard: ['Schnell', 11.3, 'ca. 8–12 km/h'] } },   // 19080, 19090, 19100
+  snowboard: { label: 'Snowboarden', lv: { normal: ['Freizeit', 7.5, 'Mittleres Tempo'] } },   // 19201
+  iceskate: { label: 'Schlittschuhlaufen', lv: { light: ['Gemütlich', 5.5, 'bis ca. 14 km/h'], normal: ['Allgemein', 7.0, ''], hard: ['Schnell', 9.0, 'über 14 km/h'] } },   // 19020, 19030, 19040
+  inline: { label: 'Inlineskaten', dist: true, lv: { light: ['Freizeit', 7.5, 'ca. 14 km/h'], normal: ['Mittel', 9.8, 'ca. 18 km/h'], hard: ['Schnell', 12.3, 'ca. 21 km/h'] } },   // 15591, 15592, 15593
+  skateboard: { label: 'Skateboarden', lv: { normal: ['Allgemein', 5.0, 'Mäßige Anstrengung'], hard: ['Intensiv', 6.0, 'Wettkampf, Tricks'] } },   // 15580, 15582
+  golf: { label: 'Golf', lv: { light: ['Mit Cart', 3.5, 'Elektrowagen'], normal: ['Zu Fuß', 4.5, 'Trolley ziehen'] } },   // 15290, 15285
+  tabletennis: { label: 'Tischtennis', lv: { normal: ['Allgemein', 4.0, ''] } },   // 15660
+  squash: { label: 'Squash', lv: { normal: ['Allgemein', 7.3, ''], hard: ['Intensiv', 12.0, 'Schnelles Spiel'] } },   // 15652, 15650
+  handball: { label: 'Handball', lv: { normal: ['Mannschaft', 8.0, 'Training oder Spiel'] } },   // 15330
+  hockey: { label: 'Hockey', lv: { normal: ['Feldhockey', 7.8, ''], hard: ['Eishockey', 10.0, 'Wettkampf'] } },   // 15350, 15362
+  martial: { label: 'Karate / Taekwondo', lv: { light: ['Technik', 5.3, 'Ruhiges Tempo, Anfänger'], hard: ['Training', 10.3, 'Mittleres Tempo, auch Judo, Muay Thai'] } },   // 15425, 15430
+  dance: { label: 'Tanzen', lv: { light: ['Langsam', 3.0, 'Walzer, Foxtrott'], normal: ['Gesellschaftstanz', 6.0, 'Cha-Cha, Swing'], hard: ['Disco, wild', 9.8, 'Hohe Anstrengung'] } },   // 03040, 03042, 03031
+  step: { label: 'Step-Aerobic', lv: { light: ['Niedriger Step', 5.5, 'ca. 10 cm'], normal: ['Mittlerer Step', 7.3, 'ca. 15–20 cm'], hard: ['Hoher Step', 9.0, 'ca. 25–30 cm'] } },   // 02001, 02002, 02003
+  pilates: { label: 'Pilates', lv: { light: ['Matte, klassisch', 1.8, 'Ruhig'], normal: ['Allgemein', 2.8, ''] } },   // 02103, 02105
+  skierg: { label: 'Ski-Ergometer', dist: true, lv: { normal: ['Langsam bis mittel', 10.5, 'Doppelstockschub'], hard: ['Schnell', 18.0, 'Sehr hohes Tempo, nur kurz'] } },   // 02082, 02084
+  battle: { label: 'Battle Ropes', lv: { normal: ['Intensiv', 7.5, 'Wellen schlagen'] } },   // 02020
+  kayak: { label: 'Kajak', dist: true, lv: { normal: ['Mittel', 5.0, 'Mäßige Anstrengung'], hard: ['Wettkampf', 13.5, 'Sehr hohes Tempo'] } },   // 18100, 18104
+  sup: { label: 'Stand-up-Paddling', dist: true, lv: { light: ['Gemütlich', 2.8, '10–19 Züge/min'], normal: ['Allgemein', 6.5, ''], hard: ['Schnell', 9.8, '40–49 Züge/min'] } },   // 18225, 18224, 18228
+  surf: { label: 'Surfen', lv: { normal: ['Freizeit', 3.0, 'Mit Wartezeiten'], hard: ['Wettkampf', 5.0, ''] } },   // 18220, 18222
+  aqua: { label: 'Aquafitness', lv: { normal: ['Allgemein', 5.5, 'Wassergymnastik'], hard: ['Intensiv', 7.5, 'Hohe Anstrengung'] } },   // 18355, 18358
+  trampoline: { label: 'Trampolin', lv: { normal: ['Freizeit', 6.3, ''], hard: ['Wettkampf', 10.3, 'Sprungfolgen'] } },   // 15700, 15702
+  hula: { label: 'Hula-Hoop', lv: { normal: ['Allgemein', 5.8, ''] } },   // 02230
+  stretch: { label: 'Dehnen', lv: { normal: ['Leicht', 2.3, 'Mobility, Stretching'] } },   // 02101
+  jacks: { label: 'Calisthenics', lv: { light: ['Leicht', 2.8, 'Geringe Anstrengung'], normal: ['Mittel', 3.8, 'Mäßige Anstrengung'], hard: ['Hart', 7.5, 'Hampelmänner, Burpees, Liegestütze'] } },   // 02024, 02022, 02020
 };
 export const actLevel = s => { const lv = ACT[s.type]?.lv || {}; return lv[s.level] || lv.normal || Object.values(lv)[0]; };
 export function actCalc(s, kg) {

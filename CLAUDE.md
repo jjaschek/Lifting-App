@@ -16,7 +16,7 @@ Sprache der Oberfläche und der Commits: **Deutsch**.
 - `js/views/*.js` Tabs: train, plan, food, stats, more, cardio, gameui, insightsui, review
 - `js/plates.js` Scheibenrechner · `js/views/ready.js` Tagesform · `js/views/plangen.js` Plan-Generator (feste Regeln) · `js/views/photos.js` Fortschrittsfotos (nur lokal, nie an Freunde)
 - Satzarten im Satz: `w` Aufwärmen, `f` Failure, `d` Dropsatz, `rir`; `entry.ss` = Supersatz mit der nächsten Übung
-- `js/anim.js` Übungsanimationen (parametrische Figur im Stil der Muskelkarte), `js/cardiofigs.js` Bewegungen aller Cardio-Sportarten (Schlüssel = Sportart in `ACT`), `js/muscles.js` Muskelzuordnung + Körperkarte
+- `js/anim.js` Übungsanimationen (parametrische Figur im Stil der Muskelkarte), `js/cardiofigs.js` Bewegungen aller Cardio-Sportarten (Schlüssel = Sportart in `ACT`), `js/exfigs.js` Kraftübungen ab v2.52; Knie nur anatomisch (`joint()`), geprüft von `tests/figs.py`, `js/muscles.js` Muskelzuordnung + Körperkarte
 - `js/game.js` XP, Level bis 100, Abzeichen · `js/insights.js` Hinweise, Schritte, Diät-Check-in, Deload · `js/energy.js` kcal-Schätzungen
 - `tests/` Playwright-Regressionstests, `tests/visual/` Vorschau aller Animationen
 

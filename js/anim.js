@@ -4,6 +4,7 @@
 // Rumpfwinkel t: 0° = aufrecht, positiv = nach vorn geneigt, negativ = nach hinten gelehnt.
 
 import { CARDIO_FIGS } from './cardiofigs.js';
+import { EX_FIGS, EX_MAP } from './exfigs.js';
 
 const R = Math.PI / 180;
 const LEN = { torso: 50, neck: 6, head: 9, ua: 28, fa: 26, th: 36, sh: 36, foot: 12 };
@@ -20,6 +21,13 @@ const mix = (A, B, k) => [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k];
 const vp = (P, p) => typeof P === 'function' ? P(p) : Array.isArray(P[0]) ? mix(P[0], P[1], p) : P;
 /** Winkel eines Segments in der Gliedmaßen-Konvention (0° = nach unten, 90° = nach vorn) */
 const angOf = (A, B) => Math.atan2(B[0] - A[0], B[1] - A[1]) / R;
+const norm = x => ((x + 540) % 360 + 360) % 360 - 180;
+/** Knie bzw. Ellbogen anatomisch richtig beugen (Blick nach rechts): Der Unterschenkel klappt nur nach hinten
+ *  (s = 1), der Unterarm nur nach vorn (s = -1) – egal, wie der Körper im Raum liegt. */
+function joint(P, Q, l1, l2, s = 1) {
+  const c = ['maxX', 'minX', 'maxY', 'minY'].map(k => ik(P, Q, l1, l2, k));
+  return c.reduce((b, j) => s * norm(angOf(P, j) - angOf(j, Q)) > s * norm(angOf(P, b) - angOf(b, Q)) ? j : b);
+}
 /** Zwei-Gelenk-Kinematik: Gelenkpunkt zwischen P und Q (z. B. Knie zwischen Hüfte und Fuß).
  *  pick: 'maxX' | 'minX' | 'minY' | 'maxY' wählt eine der beiden Lösungen. */
 function ik(P, Q, l1, l2, pick) {
@@ -135,27 +143,32 @@ function headSide(HD, u, fw) {
   return part(`<ellipse cx="${f1(HD[0])}" cy="${f1(HD[1])}" rx="8.6" ry="9.4" transform="rotate(${f1(Math.atan2(u[1], u[0]) / R + 90)} ${f1(HD[0])} ${f1(HD[1])})"/><path d="${smooth([add(HD, fw, 7.5), chin, jaw, add(HD, fw, -2)])}"/>`, SIL);
 }
 
+let POSE = null;
+/** Gelenkpunkte einer Seitenansicht zum Zeitpunkt p (für tests/figs.py) */
+export const poseOf = (key, p) => { POSE = null; frame(key, p); return POSE; };
 /** Seitenansicht (Blick nach rechts) */
 function side(d, p) {
   const H = vp(d.hip, p), t = v(d.t ?? 0, p), u = [Math.sin(t * R), -Math.cos(t * R)], fw = [Math.cos(t * R), Math.sin(t * R)];
   const S = add(H, u, LEN.torso), N = add(S, u, LEN.neck), HD = add(N, u, LEN.head - 1);
   let a, E, W;
-  if (d.hand) { W = vp(d.hand, p); E = ik(S, W, LEN.ua, LEN.fa, d.elbow || 'minX'); a = angOf(S, E); }
+  if (d.hand) { W = vp(d.hand, p); E = d.elbow === 'anat' ? joint(S, W, LEN.ua, LEN.fa, -1) : ik(S, W, LEN.ua, LEN.fa, d.elbow || 'minX'); a = angOf(S, E); }
   else { a = v(d.a, p); const f = v(d.f ?? d.a, p); E = add(S, dn(a), LEN.ua); W = add(E, dn(f), LEN.fa); }
-  const leg = (thD, shD, ank, toe, knee, ft) => {
+  const leg = (thD, shD, ank, toe, ft) => {
     let K, A, T;
     if (toe) { const P = vp(toe, p), dir = [(P[0] - H[0]), (P[1] - H[1])], l = Math.hypot(...dir) || 1; K = add(H, [dir[0] / l, dir[1] / l], LEN.th); A = add(H, [dir[0] / l, dir[1] / l], LEN.th + LEN.sh); T = add(A, dn(v(d.ft ?? 10, p)), 8); }
-    else if (ank) { A = vp(ank, p); K = ik(H, A, LEN.th, LEN.sh, knee || 'maxX'); T = add(A, dn(ft !== undefined ? v(ft, p) : 90), LEN.foot); }
-    else { const th = v(thD ?? 0, p), sh = v(shD ?? 0, p); K = add(H, dn(th), LEN.th); A = add(K, dn(sh), LEN.sh); T = add(A, dn(ft !== undefined ? v(ft, p) : sh + 90), LEN.foot); }
+    else if (ank) { A = vp(ank, p); K = joint(H, A, LEN.th, LEN.sh); T = add(A, dn(ft !== undefined ? v(ft, p) : 90), LEN.foot); }
+    else { const th = v(thD ?? 0, p), sh = shD === undefined ? Math.min(0, th) : v(shD, p);   // ohne Angabe: Knie nie überstreckt
+      K = add(H, dn(th), LEN.th); A = add(K, dn(sh), LEN.sh); T = add(A, dn(ft !== undefined ? v(ft, p) : sh + 90), LEN.foot); }
     return [K, A, T];
   };
-  const [K, A, T] = leg(d.th, d.sh, d.ankle, d.toe, d.knee, d.ft);
-  const [K2, A2, T2] = leg(d.th2 ?? d.th, d.sh2 ?? d.sh, d.ankle2 ?? d.ankle, d.toe, d.knee2 ?? d.knee, d.ft2 ?? d.ft);
+  const [K, A, T] = leg(d.th, d.sh, d.ankle, d.toe, d.ft);
+  const [K2, A2, T2] = leg(d.th2 ?? d.th, d.sh2 ?? d.sh, d.ankle2 ?? (d.th2 === undefined ? d.ankle : undefined), d.toe, d.ft2 ?? d.ft);
   const th = angOf(H, K), sh = angOf(K, A);
   let E2, W2;
-  if (d.hand2) { W2 = vp(d.hand2, p); E2 = ik(S, W2, LEN.ua, LEN.fa, d.elbow2 || d.elbow || 'minX'); }
+  if (d.hand2) { W2 = vp(d.hand2, p); const e2 = d.elbow2 || d.elbow || 'minX'; E2 = e2 === 'anat' ? joint(S, W2, LEN.ua, LEN.fa, -1) : ik(S, W2, LEN.ua, LEN.fa, e2); }
   else if (d.a2 !== undefined) { const a2 = v(d.a2, p); E2 = add(S, dn(a2), LEN.ua); W2 = add(E2, dn(v(d.f2 ?? d.a2, p)), LEN.fa); }
-  const J = { H, S, E, W, K, A, T, E2, W2, K2, A2 };
+  const J = { H, S, E, W, K, A, T, E2, W2, K2, A2, T2 };
+  POSE = J;
   const hl = new Set(d.hl || []);
   const th2 = angOf(H, K2), sh2 = angOf(K2, A2), fa = angOf(E, W);
   let s = equipment(d.back, J, 'side', p);
@@ -303,7 +316,7 @@ export const CARDIO_ANIM = {
   kickbox: { view: 'side', cardio: 1, cycle: 1, hip: p => [92 - 6 * KK(p) + 3 * KJ(p), 115 - 3 * KK(p)], t: p => 4 + 8 * KJ(p) - 24 * KK(p),
     a: p => 34 + 56 * KJ(p) - 10 * KK(p), f: p => 168 - 78 * KJ(p) - 20 * KK(p), a2: p => 22 - 46 * KK(p), f2: p => 160 - 80 * KK(p),
     th: p => 16 + 70 * KK(p), sh: p => 16 + 70 * KK(p) - Math.max(6, 16 + 92 * KK(p) - 104 * KE(p)),
-    th2: p => -20 + 10 * KK(p), sh2: p => -10 + 6 * KK(p),
+    th2: p => -14 + 8 * KK(p), sh2: p => -24 + 12 * KK(p),
     hl: ['delt', 'triceps', 'abs', 'quads', 'glutes'],
     back: [{ k: 'line', a: [30, 186], b: [170, 186], w: 2, c: '#262c39' }, { k: 'bag', at: [158], sway: p => 7 * Math.exp(-((p - .18 + 1) % 1) * 9) * Math.sin(((p - .18 + 1) % 1) * 30) + 10 * Math.exp(-((p - .66 + 1) % 1) * 7) * Math.sin(((p - .66 + 1) % 1) * 26) }],
     front: [{ k: 'glove', hands: ['W2', 'W'] }],
@@ -376,7 +389,7 @@ export const ANIM = {
   deadlift: { view: 'side', hip: [[80, 134], [100, 110]], t: [50, 2], ankle: [104, 182], a: 0, f: 0, hl: ['back', 'glutes', 'hams'],
     back: [ground], front: [{ k: 'plate', at: 'W', r: 16 }],
     cue: ['Stange über der Fußmitte, schulterbreiter Griff, Rücken neutral', 'Aus den Beinen drücken, Stange nah am Körper führen', 'Oben Hüfte strecken, nicht ins Hohlkreuz – kontrolliert absenken'], muscles: 'Gesäß, Beinbeuger, Rückenstrecker, oberer Rücken' },
-  lunge: { view: 'side', hip: [[98, 112], [94, 144]], t: [4, 8], ankle: [128, 182], ankle2: [[70, 182], [60, 180]], knee2: 'maxY', a: 0, f: 0, ft: 90, hl: ['quads', 'glutes'],
+  lunge: { view: 'side', hip: [[98, 118], [94, 144]], t: [4, 8], ankle: [126, 182], ankle2: [[70, 180], [60, 178]], ft2: [70, 45], a: 0, f: 0, ft: 90, hl: ['quads', 'glutes'],
     back: [ground], front: [{ k: 'db' }],
     cue: ['Großer Schritt nach vorn, Oberkörper aufrecht', 'Hinteres Knie Richtung Boden senken, vorderes Knie über dem Fuß', 'Über die vordere Ferse zurück nach oben drücken'], muscles: 'Quadrizeps, Gesäß' },
   hipthrust: { view: 'side', hip: [[95, 168], [104, 134]], t: [-53, -95], ankle: [130, 182], hand: [[103, 162], [106, 128]], elbow: 'minY', hl: ['glutes'],
@@ -440,7 +453,7 @@ export const ANIM = {
   calfstand: { view: 'side', hip: [[100, 110], [100, 103]], t: 0, a: 0, f: 0, th: 0, sh: 0, th2: 0, sh2: 0, ft: [86, 52], hl: ['calves'],
     back: [ground], front: [{ k: 'db' }],
     cue: ['Fußballen auf einer Erhöhung, Fersen frei', 'So hoch wie möglich auf die Zehenspitzen drücken', 'Langsam tief absenken bis zur Dehnung'], muscles: 'Waden' },
-  calfseat: { view: 'side', hip: [84, 140], t: 0, a: 20, f: 70, ankle: [[122, 178], [122, 171]], knee: 'minY', ft: [86, 50], hl: ['calves'],
+  calfseat: { view: 'side', hip: [84, 140], t: 0, a: 20, f: 70, ankle: [[122, 178], [122, 171]], ft: [86, 50], hl: ['calves'],
     back: [ground, seat(84, 140), { k: 'line', a: [84, 147], b: [84, 186], w: 5 }],
     front: [{ k: 'pad', a: 'H', b: 'K', at: .85, side: -1 }],
     cue: ['Polster auf den Oberschenkeln knapp über den Knien', 'Fersen so weit wie möglich anheben', 'Langsam absenken bis zur Dehnung'], muscles: 'Waden (v. a. Schollenmuskel)' },
@@ -479,7 +492,8 @@ const MAP = [
   [/beinbeuger|leg curl/i, 'legcurl'], [/abdukt/i, 'abductor'], [/addukt|adukt/i, 'adductor'], [/calf|wade/i, 'calfpress'], [/beinpresse|leg press/i, 'legpress'],
   [/beinbeuger|leg curl/i, 'legcurl'], [/kabelcurl/i, 'hammercable'], [/curl/i, 'curl'],
 ];
-Object.assign(ANIM, CARDIO_ANIM, CARDIO_FIGS);
+Object.assign(ANIM, EX_FIGS, CARDIO_ANIM, CARDIO_FIGS);
+MAP.unshift(...EX_MAP);
 export function animFor(ex) {
   if (!ex) return null;
   if (ex.anim && ANIM[ex.anim]) return ex.anim;

@@ -72,7 +72,7 @@ async def main():
         inplans = {i for pl in before['plans'] for i in pl['ex']}; o = {e['id']: e['cfg'] for e in before['exercises']}
         assert all(e['cfg'] == o[e['id']] for e in s['exercises'] if e['id'] in inplans), 'genutzte Übungen verändert'
         # ---- Cardio-Arten ----
-        await pg.click('nav [data-tab=train]'); await pg.click('[data-act=cardioNew]'); await pg.click('[data-act=cdAll]'); assert await pg.locator('[data-act=cdType]').count() == 24; await pg.wait_for_timeout(300); await shot('cardio')
+        await pg.click('nav [data-tab=train]'); await pg.click('[data-act=cardioNew]'); await pg.click('[data-act=cdAll]'); assert await pg.locator('[data-act=cdType]').count() == 49; await pg.wait_for_timeout(300); await shot('cardio')
         kc = {}
         for t_ in await pg.evaluate("async () => Object.keys((await import('./js/views/cardio.js')).CARDIO_TYPES)"):
             if await pg.locator(f'[data-act=cdType][data-v={t_}]').count() == 0: await pg.click('[data-act=cdAll]')

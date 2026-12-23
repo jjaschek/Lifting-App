@@ -12,6 +12,15 @@ export const MKEYS = Object.keys(MUSCLES);
 
 // [Muster, Hauptmuskeln, Hilfsmuskeln] – erste passende Regel gewinnt
 const RULES = [
+  // v2.52
+  [/tibialis/i, [], ['calves']], [/wandsitz|wall sit|sissy/i, ['quads'], ['glutes']], [/box jump/i, ['quads', 'glutes'], ['calves', 'hams']],
+  [/good ?morning/i, ['hams', 'lowerback'], ['glutes']], [/rack pull/i, ['lowerback', 'traps'], ['glutes', 'hams', 'forearm', 'lats']], [/power clean|umsetzen/i, ['glutes', 'hams', 'traps'], ['quads', 'frontdelt', 'lowerback', 'forearm']],
+  [/sumo.*(kreuzheben|deadlift)/i, ['glutes', 'quads', 'adductors'], ['hams', 'lowerback', 'traps', 'forearm']], [/trap-?bar/i, ['quads', 'glutes', 'hams'], ['lowerback', 'traps', 'forearm']], [/sumo/i, ['quads', 'adductors', 'glutes'], ['hams']],
+  [/reverse hyper/i, ['glutes', 'lowerback'], ['hams']], [/superman/i, ['lowerback'], ['glutes', 'hams', 'reardelt']], [/nordic/i, ['hams'], ['glutes', 'calves']], [/pull-?through|kickback.*(gesäß|glute)|kettlebell swing/i, ['glutes', 'hams'], ['lowerback']],
+  [/thruster/i, ['quads', 'glutes', 'frontdelt'], ['triceps', 'sidedelt', 'abs']], [/schlitten|sled/i, ['quads', 'glutes'], ['calves', 'hams']], [/farmer/i, ['forearm', 'traps'], ['abs', 'obliques', 'glutes']], [/dead hang|aushängen/i, ['forearm'], ['lats']], [/handgelenk|wrist/i, ['forearm'], []],
+  [/push press/i, ['frontdelt', 'sidedelt'], ['triceps', 'quads', 'traps']], [/landmine press/i, ['frontdelt', 'chest'], ['triceps', 'abs']], [/außenrotation|external rotation/i, ['reardelt'], []], [/reverse curl/i, ['forearm', 'biceps'], []], [/bizepsmaschine|spider|schrägbank-?curl|incline.*curl/i, ['biceps'], ['forearm']],
+  [/bank-?dips|bench dip/i, ['triceps'], ['chest', 'frontdelt']], [/enge liegestütz/i, ['triceps', 'chest'], ['frontdelt']], [/flys von unten/i, ['chest', 'frontdelt'], []], [/(kurzhantel|dumbbell).*pullover/i, ['chest', 'lats'], ['triceps']], [/rudern auf der schrägbank|invertiertes rudern/i, ['lats', 'traps'], ['reardelt', 'biceps']], [/latzug untergriff/i, ['lats', 'biceps'], ['reardelt']],
+  [/ab wheel|bauchroller/i, ['abs'], ['obliques', 'lats']], [/dead bug|hollow|knieheben|knee raise/i, ['abs'], ['obliques']], [/mountain climber/i, ['abs'], ['obliques', 'frontdelt', 'quads']], [/bicycle/i, ['abs', 'obliques'], []], [/pallof|holzhacker|wood ?chop/i, ['obliques'], ['abs']],
   [/wade|calf/i, ['calves'], []],
   [/russian twist|seitstütz|side plank/i, ['obliques'], ['abs']],
   [/crunch|bauchmaschine|sit-?up|beinheben|leg raise/i, ['abs'], ['obliques']],
