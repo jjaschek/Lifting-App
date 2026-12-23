@@ -220,11 +220,11 @@ details summary::-webkit-details-marker{display:none}
 .strip .cdot{width:5px;height:5px;border-radius:50%;margin-top:-2px}
 .day .cd{position:absolute;top:6px;left:6px;width:7px;height:7px;border-radius:50%;background:#f472b6}
 .updbar{position:fixed;left:12px;right:12px;top:calc(var(--safeT) + 10px);z-index:45;max-width:656px;margin:0 auto;border:0;border-radius:14px;padding:13px 16px;background:var(--acc);color:var(--accink);font-weight:700;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
-.supps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.supps{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:6px;margin:0 0 12px}
 .supp{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px 2px 9px;font-size:11px;letter-spacing:-.01em;font-weight:650;color:var(--mute);overflow:hidden}
 .supp .box{width:24px;height:24px;border-radius:8px;border:2px solid var(--card3);display:grid;place-items:center}
 .supp .box svg{width:15px;height:15px}
-.supp .sl{text-align:center;line-height:1.15}
+.supp .sl{text-align:center;line-height:1.15;max-width:100%;overflow-wrap:anywhere;hyphens:manual}
 .supp .sl small{display:block;font-size:9.5px;font-weight:600;color:var(--dim);margin-top:2px}
 .supp.on{color:var(--text);border-color:rgba(167,139,250,.45);background:linear-gradient(180deg,rgba(167,139,250,.16),var(--card))}
 .supp.on .box{background:#a78bfa;border-color:#a78bfa;color:#160d2b}
@@ -937,3 +937,10 @@ textarea.field{resize:vertical;min-height:110px;line-height:1.4;font-family:inhe
 .rirgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .rirgrid .chip{min-height:52px;padding:0;justify-content:center;font-size:18px;font-weight:750;text-align:center}
 @media(max-width:350px){.set.rr{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 42px 36px;gap:5px}.set.rr.uni{grid-template-columns:28px minmax(0,1fr) 42px 36px}.set.rr .cell{font-size:16px;padding:0}.set.rr.uni .side{gap:5px;grid-template-columns:12px minmax(0,1fr) minmax(0,1fr)}}
+
+/* v2.56: Supplemente auswählen */
+.supphead{margin:2px 4px 8px}.supphead b{font-size:14px}.supps:empty{display:none}
+.suppsel .chip{min-height:42px}
+.supphint{padding:8px 4px 0}
+.suppnew .field{flex:1;min-width:0;margin:0}.suppnew .btn{width:auto;flex:none}
+.suppsel+.suppnew,.supphint+.suppnew{margin-top:10px}

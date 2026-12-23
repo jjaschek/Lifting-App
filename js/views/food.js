@@ -1,6 +1,6 @@
 // Tab „Ernährung“: Kalorien, Makros, Mahlzeiten, Suche & Barcode-Scanner
 import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2, fold } from '../util.js';
-import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals, reverseInfo, startReverse, reversePreview, waterOn, microTotals, MICRO } from '../store.js';
+import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, suppAll, suppList, suppShown, setSupps, suppOn, dayTotals, reverseInfo, startReverse, reversePreview, waterOn, microTotals, MICRO } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
@@ -10,6 +10,7 @@ import { friendProduct } from '../social.js';
 import { webNutrition, getKey, setKey } from '../websearch.js';
 import { burnedOn } from '../energy.js';
 import { syncSupps } from '../push.js';
+import { SUPP_GROUPS } from '../supps.js';
 
 export const MEALS = [['b', 'Frühstück'], ['l', 'Mittagessen'], ['d', 'Abendessen'], ['s', 'Snacks']];
 // Angezeigter Tag. Nicht aktiv gewählt → folgt immer „heute“ (sonst landet morgens alles auf „Gestern“).
@@ -62,8 +63,8 @@ export function view() {
       </div>
     </div>
 
-    <div class="supps">${SUPPS.map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}">
-      <span class="box">${on ? icon('check') : ''}</span><span class="sl">${x.label}${x.n.kcal ? `<small>+${x.n.kcal} kcal · ${fk(x.n.f, 1)} g Fett</small>` : ''}</span></button>`; }).join('')}</div>
+    ${suppHead(day)}<div class="supps" style="--n:${suppCols(suppShown(day).length)}">${suppShown(day).map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}" aria-label="${esc(x.label)}">
+      <span class="box">${on ? icon('check') : ''}</span><span class="sl">${esc(x.s)}${x.n.kcal ? `<small>+${x.n.kcal} kcal · ${fk(x.n.f, 1)} g Fett</small>` : ''}</span></button>`; }).join('')}</div>
     ${burn.total ? `<div class="mute tiny" style="margin:-4px 4px 12px">Verbrannt durch Sport (geschätzt): Kraft ≈ ${fk(burn.strength, 0)} · Cardio ≈ ${fk(burn.cardio, 0)} kcal – wird nicht von deinem Ziel abgezogen.</div>` : ''}
     <div class="grid2 mb">
       <div class="macro"><div class="mh"><span>Protein</span><span>${goalPct(t.p, g.p)}</span></div><div class="mv">${fk(Math.round(t.p), 0)} <small>/ ${fk(g.p, 0)} g</small></div>${bar(t.p, g.p, 'var(--prot)')}</div>
@@ -272,6 +273,33 @@ A.suppToggle = d => {
   m[d.id] = !m[d.id]; if (!m[d.id]) delete m[d.id];
   if (!Object.keys(m).length) delete S.food.supp[day];
   save(); render(); syncSupps();
+};
+// ---------- Supplemente auswählen ----------
+const suppCols = n => n <= 5 ? Math.max(3, n) : n === 6 || n === 9 ? 3 : 4;
+const suppHead = key => `<div class="row between supphead"><b>Supplemente</b><button class="plainlink" data-act="suppEdit">${suppShown(key).length ? 'Auswahl ändern' : 'Auswählen'}</button></div>`;
+A.suppEdit = () => openSheet(() => {
+  const cur = suppList(dk()).map(x => x.id), own = suppAll().filter(x => x.own);
+  const grp = (t, l) => { const h = [...new Set(l.filter(x => cur.includes(x.id) && x.hint).map(x => x.hint))].map(t => `<div class="mute tiny supphint"><b>${l.filter(x => cur.includes(x.id) && x.hint === t).map(x => esc(x.label)).join(', ')}:</b> ${t}</div>`).join('');
+    return `<div class="sec">${t}</div><div class="chips suppsel">${l.map(x => `<button class="chip ${cur.includes(x.id) ? 'on' : ''}" data-act="suppPick" data-id="${x.id}" aria-pressed="${cur.includes(x.id)}">${esc(x.label)}</button>`).join('')}</div>${h}`; };
+  return `${sheetHead('Supplemente auswählen')}<div class="mute small" style="padding:0 4px">Tippe an, was du täglich abhaken willst. Die Auswahl gilt ab heute, frühere Tage bleiben unverändert.</div>
+    ${SUPP_GROUPS.map(([t, l]) => grp(t, l)).join('')}
+    ${own.length ? grp('Eigene', own) : '<div class="sec">Eigene</div>'}
+    <div class="row suppnew" style="gap:8px"><input class="field" id="suppNew" maxlength="30" placeholder="Eigenes Supplement" aria-label="Eigenes Supplement" autocomplete="off"><button class="btn sm" data-act="suppAdd">Hinzufügen</button></div>
+    <div class="mute tiny" style="padding:12px 4px">Die Liste ist keine Empfehlung. Bei Erkrankungen, Medikamenten oder Schwangerschaft vorher ärztlich abklären.</div>
+    <button class="btn primary" data-act="closeSheet">Fertig · ${cur.length} ausgewählt</button>`;
+});
+const suppSave = ids => { setSupps(ids, dk()); save(); refreshSheet(); render(); syncSupps(); };
+A.suppPick = d => {
+  const cur = suppList(dk()).map(x => x.id), off = cur.includes(d.id), ids = off ? cur.filter(i => i !== d.id) : [...cur, d.id], F = S.food;
+  // eigenes, nie benutztes Supplement verschwindet beim Abwählen ganz
+  if (off && d.id.startsWith('own') && !Object.values(F.supp).some(o => o[d.id]) && !F.suppHist.some(h => h.from !== dk() && h.ids.includes(d.id))) F.suppOwn = F.suppOwn.filter(o => o.id !== d.id);
+  suppSave(ids);
+};
+A.suppAdd = () => {
+  const v = (document.getElementById('suppNew')?.value || '').trim().slice(0, 30); if (!v) return;
+  const cur = suppList(dk()).map(x => x.id); let x = suppAll().find(x => fold(x.label) === fold(v) || fold(x.s.replace(/\u00ad/g, '')) === fold(v));
+  if (!x) { if (S.food.suppOwn.length >= 20) { toast('Höchstens 20 eigene Supplemente'); return; } x = { id: 'own' + uid(), label: v }; S.food.suppOwn.push(x); }
+  suppSave(cur.includes(x.id) ? cur : [...cur, x.id]); toast(`${x.label} hinzugefügt`);
 };
 A.fday = d => { const nd = addDays(fromKey(day), +d.v); if (dk(nd) <= dk()) { day = dk(nd); dayPicked = day !== dk(); render(); } };
 A.copyDay = () => {

@@ -12,7 +12,7 @@ import { friendsCard } from './friends.js';
 import { linkPush } from '../social.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.55';
+export const VERSION = '2.56';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */

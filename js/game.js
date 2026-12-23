@@ -1,6 +1,6 @@
 // Gamification: XP, Level, Serien und Erfolge – alles wird aus den echten Daten berechnet
 // (nichts kann „verloren“ gehen; Formeln gelten rückwirkend).
-import { S, rev, sortedW, work, volume, e1rm, setE1, beatsPR, dayEntries, dayTotals, goalsFor, SUPPS, suppOn, exById } from './store.js';
+import { S, rev, sortedW, work, volume, e1rm, setE1, beatsPR, dayEntries, dayTotals, goalsFor, suppList, suppOn, exById } from './store.js';
 import { coverage, MKEYS } from './muscles.js';
 import { dk, addDays, fromKey, monday } from './util.js';
 
@@ -56,7 +56,7 @@ function dayKeys() {
   (S.cardio || []).forEach(c => ks.add(dk(new Date(c.start))));
   return [...ks];
 }
-const allSupps = k => SUPPS.every(x => suppOn(k)[x.id]);
+const allSupps = k => { const l = suppList(k), on = suppOn(k); return l.length > 0 && l.every(x => on[x.id]); };
 const activeOn = k => S.workouts.some(w => dk(new Date(w.start)) === k) || (S.cardio || []).some(c => dk(new Date(c.start)) === k);
 const loggedOn = k => dayEntries(k).length > 0;
 const sickOn = k => (S.sick || []).includes(k);
@@ -268,7 +268,7 @@ function computeGameNow() {
       if (g.fib && t.fib >= g.fib) fibDays++;
     }
     const sp = allSupps(k); if (sp) { xp += 10; suppDays++; }
-    if (prot && kc && sp && stepOk(k) && wDays.has(k)) sec.perfect = 1;
+    if (prot && kc && (sp || !suppList(k).length) && stepOk(k) && wDays.has(k)) sec.perfect = 1;
   }
   const stepKeys = Object.keys(steps), stepDays = stepKeys.filter(stepOk).length;
   xp += stepDays * 15;
@@ -316,11 +316,11 @@ function computeGameNow() {
   g.ach = ACH.map(a => a[1] === SA ? mk(a) : base.find(b => b.id === a[0]));
   g.unlocked = g.ach.filter(a => a.unlocked).length;
   // Tages-Quests für heute
-  const tt = dayTotals(today), tg = goalsFor(today);
+  const tt = dayTotals(today), tg = goalsFor(today), sl = suppList(today);
   g.quests = [
     { id: 'move', label: 'Bewegung', done: activeOn(today), frac: activeOn(today) ? 1 : 0, color: '#a3e635' },
     { id: 'protein', label: 'Protein', done: tg.p ? tt.p >= tg.p : false, frac: tg.p ? Math.min(1, tt.p / tg.p) : 0, color: '#60a5fa' },
-    { id: 'supps', label: 'Supplemente', done: allSupps(today), frac: SUPPS.filter(x => suppOn(today)[x.id]).length / SUPPS.length, color: '#a78bfa' },
+    ...(sl.length ? [{ id: 'supps', label: 'Supplemente', done: allSupps(today), frac: sl.filter(x => suppOn(today)[x.id]).length / sl.length, color: '#a78bfa' }] : []),
   ];
   return g;
 }

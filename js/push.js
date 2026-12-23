@@ -1,6 +1,6 @@
 // Supplement-Erinnerung per Push-Benachrichtigung
 // Die App meldet dem Lift-Push-Server nur, welche Supplemente heute noch offen sind.
-import { S, SUPPS, suppOn } from './store.js';
+import { S, suppList, suppOn } from './store.js';
 import { dk } from './util.js';
 
 export const PUSH_URL = 'https://lift-push.r7dyn4m2cy.workers.dev';   // Lift-Push-Server (Cloudflare Worker)
@@ -46,21 +46,26 @@ export async function disablePush() {
 }
 export async function setPushHour(hour) {
   localStorage.setItem(HOUR_KEY, String(hour));
-  if (pushId()) await api('/settings', { id: pushId(), hour });
+  if (pushId()) await api('/settings', { id: pushId(), hour: suppList(dk()).length ? hour : -1 });
 }
 export const testPush = () => api('/test', { id: pushId() });
 
 /** Heutigen Haken-Status an den Server melden (nur Namen der offenen Supplemente) */
+const PAUSE_KEY = 'lift.suppPause';
 let last = '', timer;
 export function syncSupps(force = false) {
   if (!PUSH_URL || !pushId()) return Promise.resolve();
-  const key = dk(), on = suppOn(key), missing = SUPPS.filter(x => !on[x.id]).map(x => x.label);
-  const sig = key + '|' + missing.join(',');
+  const key = dk(), on = suppOn(key), list = suppList(key), missing = list.filter(x => !on[x.id]).map(x => x.label);
+  const sig = key + '|' + missing.join(','), pause = pushId() + (list.length ? '' : '|aus');
   if (!force && sig === last) return Promise.resolve();
   clearTimeout(timer);
   return new Promise(res => {
     timer = setTimeout(async () => {
-      try { await api('/status', { id: pushId(), date: key, missing }); last = sig; }
+      try {
+        // Nichts ausgewählt → Erinnerung beim Server anhalten, sonst käme sie an Tagen ohne Öffnen trotzdem
+        if ((localStorage.getItem(PAUSE_KEY) || pushId()) !== pause) { await api('/settings', { id: pushId(), hour: list.length ? pushHour() : -1 }); localStorage.setItem(PAUSE_KEY, pause); }
+        await api('/status', { id: pushId(), date: key, missing }); last = sig;
+      }
       catch (e) { if (e.status === 404) { localStorage.removeItem(ID_KEY); await shareWithSW(''); } }
       res();
     }, force ? 0 : 600);

@@ -1,4 +1,5 @@
 // Datenhaltung: alles liegt lokal im Gerät (IndexedDB, Spiegel in localStorage), mit Migration von Version 1
+import { SUPP_ALL, SUPP_DEF } from './supps.js';
 import { uid, dk, fromKey, wdIdx, addDays } from './util.js';
 
 const KEY = 'lift.v1';
@@ -344,6 +345,9 @@ function normalize(d) {
   d.week = d.week || {}; d.overrides = d.overrides || {};
   d.food = Object.assign({ log: {}, foods: {}, recent: [], fav: [], supp: {} }, d.food);
   d.food.supp = d.food.supp || {};
+  d.food.suppOwn = (Array.isArray(d.food.suppOwn) ? d.food.suppOwn : []).filter(o => o && /^own[a-z0-9]+$/i.test(o.id) && typeof o.label === 'string' && o.label.trim()).map(o => ({ id: o.id, label: o.label.trim().slice(0, 30) }));
+  d.food.suppHist = (Array.isArray(d.food.suppHist) ? d.food.suppHist : []).filter(h => h && typeof h.from === 'string' && Array.isArray(h.ids)).map(h => ({ from: h.from, ids: h.ids.filter(i => typeof i === 'string') }));
+  if (!d.food.suppHist.some(h => h.from === '')) d.food.suppHist.unshift({ from: '', ids: SUPP_DEF.slice() });   // bis v2.55: feste Auswahl
   // Schnelleinträge (nur kcal & Makros, Flag quick): Grammzahl ist nur Platzhalter (100), damit Umrechnungen je 100 g funktionieren
   for (const l of Object.values(d.food.log || {})) if (Array.isArray(l)) for (const e of l) if (e && e.quick && !(e.g > 0)) e.g = 100;
   d.goals = Object.assign({ kcal: 2000, p: 140, c: 220, f: 70, fib: 30 }, d.goals);
@@ -724,19 +728,22 @@ export function sumN(entries) {
   return t;
 }
 // Supplemente: pro Tag abhakbar; ihre Nährwerte werden zur Tagessumme addiert
-// Omega-3: 25 kcal ≈ 2,8 g Fett (9 kcal/g), vollständig ungesättigt
-export const SUPPS = [
-  { id: 'creatine', label: 'Kreatin', n: {} },
-  { id: 'omega3', label: 'Omega-3', n: { kcal: 25, f: 25 / 9, good: 25 / 9 } },
-  { id: 'magnesium', label: 'Magnesium', n: {} },
-  { id: 'zinc', label: 'Zink', n: {} },
-  { id: 'vitd', label: 'Vitamin D', n: {} },
-];
+// Auswahl mit Verlauf: S.food.suppHist = [{ from, ids }] – eine Änderung gilt ab heute, frühere Tage (XP, Serien) bleiben, wie sie waren
+export const suppAll = () => [...SUPP_ALL, ...S.food.suppOwn.map(o => ({ id: o.id, label: o.label, s: o.label, n: {}, own: true }))];
+const suppIds = key => { let r = null; for (const h of S.food.suppHist) if (h.from <= key && (!r || h.from >= r.from)) r = h; return r ? r.ids : []; };
+/** An einem Tag verfolgte Supplemente */
+export const suppList = key => { const ids = suppIds(key); return suppAll().filter(x => ids.includes(x.id)); };
+/** Anzeige an einem Tag: verfolgte und alle, die dort abgehakt sind */
+export const suppShown = key => { const ids = suppIds(key), on = suppOn(key); return suppAll().filter(x => ids.includes(x.id) || on[x.id]); };
+export function setSupps(ids, from) {
+  const h = S.food.suppHist.find(x => x.from === from);
+  if (h) h.ids = ids; else S.food.suppHist.push({ from, ids });
+}
 export const suppOn = key => S.food.supp[key] || {};
 /** Tagessumme: Mahlzeiten + abgehakte Supplemente */
 export function dayTotals(key) {
   const t = sumN(dayEntries(key)), on = suppOn(key);
-  for (const x of SUPPS) if (on[x.id]) for (const k in x.n) t[k] += x.n[k];
+  for (const x of SUPP_ALL) if (on[x.id]) for (const k in x.n) t[k] += x.n[k];
   return t;
 }
 /** Nährwerte pro 100 g auf eine Menge umrechnen (fehlende Werte zählen als 0) */
