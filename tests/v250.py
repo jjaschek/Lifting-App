@@ -33,8 +33,10 @@ async def main():
         ph = await pg.inner_text('[data-act=editSet][data-ei="2"][data-si="1"][data-f=kg]'); assert ph == '47,5', ph
         await done(2, 0); await pg.wait_for_timeout(200); assert await pg.locator('#rest').is_hidden() and 'Dropsatz' in await pg.inner_text('#toast')
         await done(2, 1); await pg.wait_for_timeout(200); assert await pg.locator('#rest').is_visible()
-        await pg.click('[data-act=setTypeOpen][data-ei="2"][data-si="0"]'); await shot('type'); await pg.click('[data-act=setRir][data-v="2"]'); await pg.click('[data-act=closeSheet]')
-        assert 'RIR 2' in await pg.inner_text('[data-act=setTypeOpen][data-ei="2"][data-si="0"]')
+        R = '[data-act=rirOpen][data-ei="2"][data-si="0"]'; assert await pg.inner_text(R) == '0', 'RIR steht standardmäßig auf 0'
+        x = await pg.evaluate("s=>{const r=document.querySelector(s),c=r.parentNode.querySelector('.chk');return [c.getBoundingClientRect().right,r.getBoundingClientRect().left,r.getBoundingClientRect().right,innerWidth]}", R); assert x[0] < x[1] and x[2] < x[3], x
+        await pg.click(R); await shot('rir'); await pg.click('[data-act=rirSet][data-v="2"]'); await pg.wait_for_timeout(150); assert await pg.inner_text(R) == '2'
+        await pg.click('[data-act=setTypeOpen][data-ei="2"][data-si="0"]'); await shot('type'); await pg.click('[data-act=closeSheet]')
         # Notizen, Scheiben im Zahlenblock
         await pg.click('[data-act=exMenu][data-ei="0"]'); await shot('menu'); await pg.click('#sheet [data-act=noteEx]'); await pg.fill('#noteIn', 'Griff: <b>Ring</b>'); await pg.click('[data-act=noteOk]'); await pg.wait_for_timeout(150)
         assert await pg.locator('#modal').is_hidden() and 'Griff: <b>Ring</b>' in await pg.locator('.exnote').first.inner_text()
@@ -48,7 +50,7 @@ async def main():
         await pg.click('[data-act=exMenu][data-ei="0"]'); await pg.click('[data-act=ssTgl]'); await pg.wait_for_timeout(150); assert await pg.locator('.card.ss').count() == 0
         await shot('train')
         await pg.click('[data-act=finish]'); await pg.click('[data-act=askYes]'); await pg.wait_for_timeout(500)
-        w = (await S())['workouts'][-1]; ds = [s for e in w['entries'] for s in e['sets'] if s.get('d')]; assert len(ds) == 1 and ds[0]['kg'] == 47.5 and w['note'] == 'Gut geschlafen' and any(s.get('rir') == 2 for e in w['entries'] for s in e['sets']), w
+        w = (await S())['workouts'][-1]; ds = [s for e in w['entries'] for s in e['sets'] if s.get('d')]; assert len(ds) == 1 and ds[0]['kg'] == 47.5 and w['note'] == 'Gut geschlafen' and any(s.get('rir') == 2 for e in w['entries'] for s in e['sets']) and all(('rir' in s) != bool(s.get('w')) for e in w['entries'] for s in e['sets']), w
         # ---- Tagesform ----
         await pg.evaluate("async () => { const m = await import('./js/store.js'); m.S.workouts = []; m.save(); (await import('./js/ui.js')).render(); }")
         await act('readyOpen'); await pg.click('[data-act=readySleep][data-v="5"]'); await pg.click('[data-act=readySore][data-v=Brust]'); await shot('ready'); await pg.click('[data-act=readySave]')

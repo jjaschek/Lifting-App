@@ -2,7 +2,7 @@
 // Gearbeitet wird auf einer Kopie; erst „Speichern“ ersetzt das Training. Weil dabei ein neues
 // S.workouts-Array entsteht, rechnen Rekorde/XP (Zwischenspeicher in game.js), Statistik und kcal neu.
 import { esc, fk, icon, dk, pad2, addDays, longDate } from '../util.js';
-import { S, save, exById, exName, work, isUni, lastSets, setType } from '../store.js';
+import { S, save, exById, exName, work, isUni, lastSets, setType, rirTxt } from '../store.js';
 import { A, render, openSheet, closeSheet, refreshSheet, sheetHead, numpad, ask, toast } from '../ui.js';
 import { openExPicker } from '../exsheets.js';
 
@@ -14,11 +14,19 @@ export function openSetType(title, cur, onPick, onDel, rir = null) {   // rir: {
   pick = { onPick, onDel, rir };
   openSheet(() => `${sheetHead(title)}
     <div class="card list" style="padding:2px 14px" role="radiogroup" aria-label="Satzart">${TYPES.map(([k, l, n, h]) => `<button class="li" role="radio" aria-checked="${k === cur}" data-act="setTypePick" data-v="${k}"><span class="stype ${k}">${l}</span><div class="t"><b>${n}</b><span style="white-space:normal">${h}</span></div>${k === cur ? `<span style="color:var(--acc);width:22px">${icon('check')}</span>` : ''}</button>`).join('')}</div>
-    ${rir && cur !== 'w' ? `<div class="sec" style="margin-top:14px">RIR · Wiederholungen im Tank</div><div class="chips mb">${[['', '–'], [0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5+']].map(([v, l]) => `<button class="chip ${String(pick.rir.get() ?? '') === String(v) ? 'on' : ''}" data-act="setRir" data-v="${v}">${l}</button>`).join('')}</div><div class="mute tiny" style="padding:0 4px 12px">Wie viele Wiederholungen hättest du noch geschafft? 0 = keine mehr.</div>` : ''}
+    ${rir && cur !== 'w' ? `<div class="sec" style="margin-top:14px">RIR · Wiederholungen im Tank</div><div class="chips mb">${rirChips(pick.rir.get() || 0, 'setRir')}</div><div class="mute tiny" style="padding:0 4px 12px">Wie viele Wiederholungen hättest du noch geschafft? 0 = keine mehr.</div>` : ''}
     ${onDel ? `<button class="btn danger" data-act="setTypeDel">${icon('trash')} Satz löschen</button>` : ''}`);
 }
 A.setTypePick = d => { const p = pick; closeSheet(); p?.onPick(d.v); };
-A.setRir = d => { pick?.rir?.set(d.v === '' ? null : +d.v); refreshSheet(); };
+A.setRir = d => { pick?.rir?.set(+d.v); refreshSheet(); };
+const rirChips = (cur, act) => [0, 1, 2, 3, 4, 5].map(v => `<button class="chip ${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${rirTxt(v)}</button>`).join('');
+let rirPick = null;
+/** RIR eines Satzes wählen; ein Tipp übernimmt und schließt */
+export function openRir(title, cur, onPick) {
+  rirPick = onPick;
+  openSheet(() => `${sheetHead(title)}<div class="rirgrid">${rirChips(cur, 'rirSet')}</div><div class="mute small" style="padding:0 4px 8px">RIR: Wie viele Wiederholungen hättest du noch geschafft? 0 = keine mehr.</div>`);
+}
+A.rirSet = d => { const f = rirPick; rirPick = null; closeSheet(); f?.(+d.v); };
 A.setTypeDel = () => { const p = pick; closeSheet(); p?.onDel?.(); };
 /** Satzart am Satz eintragen */
 export function applyType(s, t) { delete s.w; delete s.f; delete s.d; if (t !== 'n') s[t] = true; if (t === 'w') delete s.rir; }
@@ -62,7 +70,7 @@ function view() {
 function entryCard(en, i) {
   let wi = 0, wj = 0;
   const rows = en.sets.map((s, si) => {
-    const nr = s.w ? ++wi : ++wj, lab = `<button class="sn" data-act="weType" data-ei="${i}" data-si="${si}" aria-label="${s.w ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${s.w ? 'A' + nr : s.d ? 'D' : s.f ? 'F' : nr}${s.rir != null ? `<small>RIR ${s.rir}</small>` : ''}</button>`;
+    const nr = s.w ? ++wi : ++wj, lab = `<button class="sn" data-act="weType" data-ei="${i}" data-si="${si}" aria-label="${s.w ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${s.w ? 'A' + nr : s.d ? 'D' : s.f ? 'F' : nr}${s.rir ? `<small>RIR ${rirTxt(s.rir)}</small>` : ''}</button>`;
     const cell = f => `<button class="cell" data-act="weSet" data-ei="${i}" data-si="${si}" data-f="${f}" aria-label="${f.startsWith('kg') ? 'Gewicht' : 'Wiederholungen'}${f.endsWith('R') ? ' rechts' : isUni(s) ? ' links' : ''}">${s[f] === '' || s[f] == null ? '–' : esc(fk(s[f]))}</button>`;
     const del = `<button class="ic" data-act="weRmSet" data-ei="${i}" data-si="${si}" aria-label="Satz löschen">${icon('trash')}</button>`;
     if (isUni(s)) return `<div class="set uni ${s.f ? 'f' : s.d ? 'd' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${del}</div>`;

@@ -1,6 +1,6 @@
 // Tab „Training“: heutiger Plan, laufendes Training, letzte Einheiten
 import { esc, fk, fs, num, uid, dk, dur, longDate, addDays, monday, WD, icon, mmss } from '../util.js';
-import { S, save, safeColor, beatsPR, exById, exName, planById, planFor, workoutsOn, isSick, setSick, SICK_COLOR, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt, setKg, setType } from '../store.js';
+import { S, save, safeColor, beatsPR, exById, exName, planById, planFor, workoutsOn, isSick, setSick, SICK_COLOR, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt, rirTxt, setKg, setType } from '../store.js';
 import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
 import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
@@ -12,7 +12,7 @@ import { e1rm } from '../store.js';
 import { hintsCard, stepsCard } from './insightsui.js';
 import { deloadActive } from '../insights.js';
 import { scheduleRestPush, cancelRestPush } from '../push.js';
-import { openWEdit, openSetType, applyType, openNote } from './wedit.js';
+import { openWEdit, openSetType, openRir, applyType, openNote } from './wedit.js';
 import { barOf, plateHtml } from '../plates.js';
 import { readyOn, readyAdj, readyText } from './ready.js';
 
@@ -186,12 +186,13 @@ function exCard(en, i) {
   const rows = en.sets.map((s, si) => {
     const isW = !!s.w, nr = isW ? ++wi : ++wj, ph = setPh(en, si);
     if (!isW && e.uni) { if (s.kg !== '' && s.kg != null) ph.kgR = num(s.kg); if (s.reps !== '' && s.reps != null) ph.repsR = parseInt(s.reps, 10); }
-    const lab = `<button class="sn" data-act="setTypeOpen" data-ei="${i}" data-si="${si}" aria-label="${isW ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${isW ? 'A' + nr : s.d ? 'D' : s.f ? 'F' : nr}${s.rir != null ? `<small>RIR ${s.rir}</small>` : ''}</button>`;
+    const lab = `<button class="sn" data-act="setTypeOpen" data-ei="${i}" data-si="${si}" aria-label="${isW ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : s.f ? 'Failure-Satz' : 'Satz'} ${nr}, Satzart ändern">${isW ? 'A' + nr : s.d ? 'D' : s.f ? 'F' : nr}</button>`;
     const wrap = h => `<div class="swipe"><button class="swx" data-act="delSet" data-ei="${i}" data-si="${si}" aria-label="Satz löschen">${icon('x')}</button>${h}</div>`;
     const cell = f => { const has = s[f] !== '' && s[f] != null; return `<button class="cell ${has ? '' : 'ph'}" data-act="editSet" data-ei="${i}" data-si="${si}" data-f="${f}">${has ? esc(s[f]) : ph[f] != null ? fk(ph[f]) : '–'}</button>`; };
     const chk = `<button class="chk" data-act="done" data-ei="${i}" data-si="${si}" aria-label="Satz erledigt">${icon('check')}</button>`;
-    if (!isW && e.uni) return wrap(`<div class="set uni ${s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${chk}</div>`);
-    return wrap(`<div class="set ${isW ? 'w' : s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}${cell('kg')}${cell('reps')}${chk}</div>`);
+    const rir = isW ? '<span></span>' : `<button class="cell rir ${s.rir || s.done ? '' : 'ph'}" data-act="rirOpen" data-ei="${i}" data-si="${si}" aria-label="RIR ${rirTxt(s.rir)} ändern">${rirTxt(s.rir)}</button>`;
+    if (!isW && e.uni) return wrap(`<div class="set rr uni ${s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${chk}${rir}</div>`);
+    return wrap(`<div class="set rr ${isW ? 'w' : s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}${cell('kg')}${cell('reps')}${chk}${rir}</div>`);
   }).join('');
   const g = ssGroup(i);
   return `<div class="card ${g ? 'ss' + (i < g[1] ? ' ssn' : '') : ''}" data-ex="${i}">
@@ -204,7 +205,7 @@ function exCard(en, i) {
       : `<div class="hint">${last ? 'Letztes Mal: ' + last.map(s => setTxt(s, fk)).join(' · ') : 'Erstes Mal – viel Erfolg!'}</div>`}
     ${lastN ? `<div class="lastnote mute small">Notiz vom letzten Mal: ${esc(lastN)}</div>` : ''}
     ${e.uni ? '<div class="unibadge">Einseitig · Gewicht und Wiederholungen für links (L) und rechts (R)</div>' : ''}
-    <div class="set head"><span>Satz</span><span>kg</span><span>Wdh</span><span></span></div>
+    <div class="set head rr"><span>Satz</span><span>kg</span><span>Wdh</span><span></span><span>RIR</span></div>
     ${rows}
     <button class="btn sm addset" data-act="addSet" data-ei="${i}">${icon('plus')} Satz</button>
     <button class="exnote ennew ${en.note ? '' : 'blank'}" data-act="noteEn" data-ei="${i}" aria-label="Notiz zu ${esc(e.name)}">${icon('edit')} ${en.note ? esc(en.note) : 'Notiz zu dieser Übung'}</button>
@@ -280,8 +281,11 @@ A.setTypeOpen = d => {
       if (exById(en.exId)?.uni) { s.kgR = s.kgR ?? (s.done ? s.kg : ''); s.repsR = s.repsR ?? (s.done ? s.reps : ''); }
     }
     resetPR(en); save(); render();
-  }, () => A.delSet({ ei: S.active.entries.indexOf(en), si: en.sets.indexOf(s) }),
-    { get: () => s.rir, set: v => { if (v == null) delete s.rir; else s.rir = v; save(); render(); } });
+  }, () => A.delSet({ ei: S.active.entries.indexOf(en), si: en.sets.indexOf(s) }));
+};
+A.rirOpen = d => {
+  const en = S.active?.entries[+d.ei], s = en?.sets[+d.si]; if (!s) return;
+  openRir(`RIR · Satz ${work(en.sets).indexOf(s) + 1}`, s.rir || 0, v => { if (!S.active?.entries.includes(en)) return; s.rir = v; save(); render(); });
 };
 /** Nach Löschen oder Ändern der Satzart: gemerkten Rekord dieser Einheit aus den übrigen Sätzen neu bestimmen */
 function resetPR(en) {
@@ -386,7 +390,7 @@ function checkPR(en, s) {
 }
 A.finish = async () => {
   const a = S.active;
-  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.d ? { d: true } : s.f ? { f: true } : {}), ...(!s.w && s.rir != null ? { rir: s.rir } : {}) })), ...(e.ss ? { ss: true } : {}), ...(e.note ? { note: e.note } : {}) })).filter(e => work(e.sets).length);
+  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.d ? { d: true } : s.f ? { f: true } : {}), ...(s.w ? {} : { rir: s.rir || 0 }) })), ...(e.ss ? { ss: true } : {}), ...(e.note ? { note: e.note } : {}) })).filter(e => work(e.sets).length);
   if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;

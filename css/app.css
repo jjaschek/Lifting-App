@@ -928,3 +928,12 @@ textarea.field{resize:vertical;min-height:110px;line-height:1.4;font-family:inhe
 .ennote svg{display:inline-block}
 .cdanim svg.anim[data-wide]{overflow:visible}
 .cdanim svg.anim:not([data-wide]){-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+
+/* v2.55: RIR als eigene Spalte rechts neben dem Haken */
+.set.rr{grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 48px 42px;gap:7px}
+.set.rr.uni{grid-template-columns:34px minmax(0,1fr) 48px 42px}
+.set .cell.rir{padding:0;font-size:16px}
+.set.uni .cell.rir{height:auto;align-self:stretch}
+.rirgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.rirgrid .chip{min-height:52px;padding:0;justify-content:center;font-size:18px;font-weight:750;text-align:center}
+@media(max-width:350px){.set.rr{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 42px 36px;gap:5px}.set.rr.uni{grid-template-columns:28px minmax(0,1fr) 42px 36px}.set.rr .cell{font-size:16px;padding:0}.set.rr.uni .side{gap:5px;grid-template-columns:12px minmax(0,1fr) minmax(0,1fr)}}

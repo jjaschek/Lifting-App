@@ -654,7 +654,9 @@ export const setReps = s => isUni(s) ? Math.min(s.reps, s.repsR) : s.reps;      
 export const setKg = s => isUni(s) ? Math.max(s.kg, s.kgR) : s.kg;
 /** Satzarten: w = Aufwärmsatz, f = Failure (bis zum Muskelversagen, zählt als Arbeitssatz), sonst Arbeitssatz */
 export const setType = s => s.w ? 'w' : s.d ? 'd' : s.f ? 'f' : 'n';   // d = Dropsatz (Gewicht sofort reduziert, ohne Pause)
-export const setTxt = (s, fk) => (isUni(s) ? `L ${fk(s.kg)}×${s.reps} / R ${fk(s.kgR)}×${s.repsR}` : `${fk(s.kg)} × ${s.reps}`) + (s.w ? '' : (s.d ? ' D' : s.f ? ' F' : '') + (s.rir != null ? ` (${s.rir} RIR)` : ''));
+/** RIR (Wiederholungen im Tank); 0 ist der Standard und wird in Texten nicht genannt */
+export const rirTxt = v => v >= 5 ? '5+' : String(v || 0);
+export const setTxt = (s, fk) => (isUni(s) ? `L ${fk(s.kg)}×${s.reps} / R ${fk(s.kgR)}×${s.repsR}` : `${fk(s.kg)} × ${s.reps}`) + (s.w ? '' : (s.d ? ' D' : s.f ? ' F' : '') + (s.rir ? ` (${rirTxt(s.rir)} RIR)` : ''));
 export const volume = w => w.entries.reduce((n, e) => n + work(e.sets).reduce((m, s) => m + setVol(s), 0), 0);
 export const workSetCount = w => w.entries.reduce((n, e) => n + work(e.sets).length, 0);
 

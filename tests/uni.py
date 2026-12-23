@@ -39,7 +39,7 @@ async def main():
         w = await pg.evaluate("(() => { const s = JSON.parse(localStorage.getItem('lift.v1')); return s.workouts[s.workouts.length-1]; })()")
         print('gespeichert:', w['entries'][0]['sets'])
         ws = [x for x in w['entries'][0]['sets'] if not x.get('w')]
-        assert len(ws) == 1 and ws[0] == {'kg': 14, 'reps': 12, 'kgR': 14, 'repsR': 10}, ws
+        assert len(ws) == 1 and ws[0] == {'kg': 14, 'reps': 12, 'kgR': 14, 'repsR': 10, 'rir': 0}, ws
         vol = await pg.evaluate("import('./js/store.js').then(m => { const s=m.S; const w=s.workouts[s.workouts.length-1]; return [m.volume(w), m.setE1(w.entries[0].sets[0])]; })")
         print('Volumen (14×12 + 14×10 = 308):', vol[0], '| 1RM stärkere Seite:', round(vol[1],1))
         e1 = await pg.evaluate("import('./js/store.js').then(m => [m.e1rm(14,12), m.e1rm(14,10)])")
