@@ -71,7 +71,7 @@ async def main():
         w = await pg.evaluate("(() => { const s = JSON.parse(localStorage.getItem('lift.v1')); return s.workouts[s.workouts.length-1]; })()")
         ws = [x for x in w['entries'][0]['sets'] if not x.get('w')]
         print('nach Ausschalten gespeichert:', ws)
-        assert ws == [{'kg': 20, 'reps': 8}], ws
+        assert ws == [{'kg': 20, 'reps': 8, 'rir': 0}], ws
         vol2 = await pg.evaluate("import('./js/store.js').then(m => m.volume(m.S.workouts[m.S.workouts.length-1]))")
         assert abs(vol2 - 160) < 0.01, vol2
         # Ernährung: eigene Grammzahl
