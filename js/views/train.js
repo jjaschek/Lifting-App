@@ -158,13 +158,13 @@ function activeView() {
   const a = S.active, p = planById(a.planId);
   const done = a.entries.reduce((n, e) => n + work(e.sets).filter(s => s.done).length, 0);
   const total = a.entries.reduce((n, e) => n + work(e.sets).length, 0);
-  return `<div class="livebar"><div><div class="mute small" style="font-weight:650">${esc(p?.name || 'Freies Training')} · läuft seit</div><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div></div>
-      <div class="right"><div style="font-size:22px;font-weight:800">${done}/${total}</div><div class="mute tiny" style="font-weight:650">Arbeitssätze · ≈ ${fk(liveKcal(), 0)} kcal</div></div></div>
+  return `<div class="livebar"><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div><div class="lname">${esc(p?.name || 'Freies Training')}</div>
+      <div class="right"><b>${done}/${total}</b> Sätze · ${fk(liveKcal(), 0)} kcal</div><i class="lprog" style="width:${total ? (done / total * 100).toFixed(1) : 0}%"></i></div>
     ${a.deload ? '<div class="card hint info" style="margin-top:0"><b>Deload-Training</b><span>Halbe Satzzahl und ca. 10 % weniger Gewicht. Locker bleiben – 3–4 Wiederholungen vor dem Muskelversagen aufhören.</span></div>' : ''}
     ${a.entries.some(e => e.fac) ? `<div class="card hint info" style="margin-top:0"><b>An deine Tagesform angepasst</b><span>${esc(readyText() || 'Etwas leichter als sonst')}. Betroffene Übungen starten leichter${a.entries.some(e => e.fac && readyAdj(exById(e.exId)?.group).less) ? ' und mit einem Satz weniger' : ''}.</span></div>` : ''}
     ${a.entries.length ? a.entries.map(exCard).join('') : '<div class="card empty">Füge deine erste Übung hinzu.</div>'}
-    <button class="btn" data-act="addEx">${icon('plus')} Übung hinzufügen</button>
-    <button class="exnote ${a.note ? '' : 'blank'}" data-act="noteW">${icon('edit')} ${a.note ? esc(a.note) : 'Notiz zum Training'}</button>
+    ${a.note ? `<button class="exnote" data-act="noteW">${icon('edit')} ${esc(a.note)}</button>` : ''}
+    <div class="exfoot"><button class="btn sm" data-act="addEx">${icon('plus')} Übung</button>${a.note ? '' : `<button class="btn sm" data-act="noteW">${icon('edit')} Notiz</button>`}</div>
     <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
     <button class="btn danger" data-act="discard">Training verwerfen</button>`;
 }
@@ -197,22 +197,20 @@ function exCard(en, i) {
   const g = ssGroup(i);
   return `<div class="card ${g ? 'ss' + (i < g[1] ? ' ssn' : '') : ''}" data-ex="${i}">
     ${g ? `<div class="sstag">Supersatz · Übung ${i - g[0] + 1} von ${g[1] - g[0] + 1}</div>` : ''}
-    <div class="ex-h"><button class="plainbtn" data-act="exInfo" data-id="${en.exId}" aria-label="Ausführung ansehen">${exVisual(exById(en.exId), 58)}</button><div class="grow"><div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}</div></div>
-      <button class="ic" data-act="exCfg" data-id="${en.exId}" aria-label="Einstellungen">${icon('gear')}</button>
-      <button class="ic" data-act="exMenu" data-ei="${i}" aria-label="Mehr: Notiz, Supersatz, Verschieben, Entfernen">${icon('dots')}</button></div>
+    <div class="ex-h"><button class="plainbtn" data-act="exInfo" data-id="${en.exId}" aria-label="Ausführung ansehen">${exVisual(exById(en.exId), 42)}</button><div class="grow"><div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}${e.uni ? ' · einseitig' : ''}</div></div>
+      <button class="ic" data-act="exMenu" data-ei="${i}" aria-label="Mehr: Einstellungen, Notiz, Supersatz, Verschieben, Entfernen">${icon('dots')}</button></div>
     ${e.note ? `<button class="exnote" data-act="noteEx" data-id="${en.exId}">${icon('edit')} ${esc(e.note)}</button>` : ''}
     ${sug?.up ? `<div class="pill up mb">${icon('up')} Ziel erreicht – heute ${fk(sug.kg)} kg probieren</div>`
-      : `<div class="hint">${last ? 'Letztes Mal: ' + last.map(s => setTxt(s, fk)).join(' · ') : 'Erstes Mal – viel Erfolg!'}</div>`}
+      : `<div class="lastt">${last ? 'Letztes Mal: ' + last.map(s => setTxt(s, fk)).join(' · ') : 'Erstes Mal – viel Erfolg!'}</div>`}
     ${lastN ? `<div class="lastnote mute small">Notiz vom letzten Mal: ${esc(lastN)}</div>` : ''}
-    ${e.uni ? '<div class="unibadge">Einseitig · Gewicht und Wiederholungen für links (L) und rechts (R)</div>' : ''}
     <div class="set head rr"><span>Satz</span><span>kg</span><span>Wdh</span><span></span><span>RIR</span></div>
     ${rows}
-    <button class="btn sm addset" data-act="addSet" data-ei="${i}">${icon('plus')} Satz</button>
-    <button class="exnote ennew ${en.note ? '' : 'blank'}" data-act="noteEn" data-ei="${i}" aria-label="Notiz zu ${esc(e.name)}">${icon('edit')} ${en.note ? esc(en.note) : 'Notiz zu dieser Übung'}</button>
-    ${i ? '' : '<div class="mute tiny sethint">Satz nach links wischen zum Löschen · auf die Nummer tippen für die Satzart</div>'}
+    ${en.note ? `<button class="exnote ennew" data-act="noteEn" data-ei="${i}" aria-label="Notiz zu ${esc(e.name)}">${icon('edit')} ${esc(en.note)}</button>` : ''}
+    <div class="exfoot"><button class="btn sm addset" data-act="addSet" data-ei="${i}">${icon('plus')} Satz</button>${en.note ? '' : `<button class="btn sm" data-act="noteEn" data-ei="${i}" aria-label="Notiz zu ${esc(e.name)}">${icon('edit')} Notiz</button>`}</div>
+    ${i ? '' : '<div class="mute tiny sethint">Links wischen: löschen · Nummer antippen: Satzart</div>'}
   </div>`;
 }
-A.exCfg = d => openExCfg(d.id);
+A.exCfg = d => { if (document.querySelector('#sheet [data-act=rmExM]')) closeSheet(); openExCfg(d.id); };
 A.addEx = () => openExPicker(id => { S.active.entries.push(makeEntry(id)); save(); render(); setTimeout(() => document.body.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60); });
 A.rmEx = async d => {
   const en = S.active.entries[+d.ei];
@@ -227,6 +225,7 @@ A.exMenu = d => {
     const es = S.active?.entries || [], en = es[i]; if (!en) return '';
     const e = exById(en.exId), nx = es[i + 1], row = (act, ic, l, sub = '', x = '') => `<button class="li" data-act="${act}" data-ei="${i}" data-id="${en.exId}" ${x}><span class="mic">${icon(ic)}</span><div class="t"><b>${l}</b>${sub ? `<span style="white-space:normal">${sub}</span>` : ''}</div></button>`;
     return `${sheetHead(exName(en.exId))}<div class="card list" style="padding:2px 14px">
+      ${row('exCfg', 'gear', 'Einstellungen', 'Zielsätze, Wiederholungen, Gewichtsschritte, Pause')}
       ${row('noteEx', 'edit', e?.note ? 'Dauerhafte Notiz bearbeiten' : 'Dauerhafte Notiz', 'z. B. Sitzhöhe oder Griff – erscheint bei jedem Training')}
       ${nx ? row('ssTgl', 'bolt', en.ss ? 'Supersatz lösen' : 'Supersatz mit der nächsten Übung', esc(exName(nx.exId)) + (en.ss ? '' : ' · Pause erst nach beiden Übungen')) : ''}
       ${i > 0 ? row('exUp', 'up', 'Nach oben') : ''}${nx ? row('exDown', 'down', 'Nach unten') : ''}

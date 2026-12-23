@@ -88,8 +88,6 @@ nav svg{width:23px;height:23px}
 .strip .mark svg{width:13px;height:13px}
 
 /* Training – laufend */
-.livebar{display:flex;justify-content:space-between;align-items:center;margin:2px 2px 14px}
-.timer{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .ex-h{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
 .ex-n{font-size:18px;font-weight:750;letter-spacing:-.01em}
 .ex-m{font-size:12.5px;color:var(--mute);font-weight:600;margin-top:1px}
@@ -448,8 +446,6 @@ details summary::-webkit-details-marker{display:none}
 .set.uni .side i{font-style:normal;font-size:12px;font-weight:800;color:var(--acc);text-align:center}
 .set.uni .cell{height:42px}
 .set.uni .chk{align-self:stretch;height:auto}
-.unibadge{font-size:12px;color:var(--mute);background:var(--card2);border-radius:10px;padding:6px 10px;margin-bottom:8px}
-.unibadge::before{content:"⇆ ";color:var(--acc);font-weight:800}
 .tgl{flex:none;width:50px;height:30px;border-radius:999px;border:0;background:var(--card3);position:relative;cursor:pointer;transition:background .2s}
 .tgl i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .2s}
 .tgl.on{background:var(--acc)}.tgl.on i{transform:translateX(20px)}
@@ -757,11 +753,7 @@ body:has(#modal:not([hidden])) #toast.show{transform:translate(-50%,0)}
 .day:has(.ok) .dd,.day:has(.ok) .dp{opacity:1}
 .day.has::after{content:"";position:absolute;left:30%;right:30%;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--pc);opacity:.85;box-shadow:0 0 8px var(--pc)}
 .day.today .dd{color:var(--acc)}
-/* Laufendes Training: Kopf als Karte mit Lichtakzent; fertige Übung bekommt einen Akzentrand */
-.livebar{position:relative;overflow:hidden;isolation:isolate;margin:0 0 12px;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line);
-  background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--acc) 16%,transparent),transparent 60%),var(--card);box-shadow:var(--shadow)}
-.livebar .timer{background:linear-gradient(90deg,var(--text),color-mix(in srgb,var(--acc) 70%,var(--text)));-webkit-background-clip:text;background-clip:text;color:transparent}
-.livebar::after{content:"";position:absolute;z-index:-1;right:-40px;top:-60px;width:170px;height:170px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 17px,color-mix(in srgb,var(--acc) 16%,transparent) 17px 18px);-webkit-mask:radial-gradient(circle,#000 20%,transparent 70%);mask:radial-gradient(circle,#000 20%,transparent 70%);pointer-events:none}
+/* Laufendes Training: fertige Übung bekommt einen Akzentrand */
 .card:has(> .swipe > .set.done):not(:has(> .swipe > .set:not(.done))){border-color:color-mix(in srgb,var(--acc) 45%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 10%,transparent),var(--shadow)}
 .set.done .chk{box-shadow:0 4px 14px -6px var(--acc),inset 0 1px 0 rgba(255,255,255,.35)}
 .set.w.done .chk{box-shadow:0 4px 14px -6px var(--carb),inset 0 1px 0 rgba(255,255,255,.35)}
@@ -944,3 +936,50 @@ textarea.field{resize:vertical;min-height:110px;line-height:1.4;font-family:inhe
 .supphint{padding:8px 4px 0}
 .suppnew .field{flex:1;min-width:0;margin:0}.suppnew .btn{width:auto;flex:none}
 .suppsel+.suppnew,.supphint+.suppnew{margin-top:10px}
+
+/* v2.57: schlankes Layout im laufenden Training (nur solange .livebar da ist) */
+body:has(.livebar) header{padding-top:calc(var(--safeT) + 8px);padding-bottom:6px}
+body:has(.livebar) header h1{font-size:21px}
+.livebar{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:9px 12px 11px;border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);font-size:12.5px;font-weight:600;color:var(--mute)}
+.livebar .timer{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--acc)}
+.livebar .lname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.livebar .right{white-space:nowrap}.livebar .right b{color:var(--text)}
+.lprog{position:absolute;left:0;bottom:0;height:3px;background:var(--acc);border-radius:0 3px 3px 0}
+.lastt{font-size:12.5px;line-height:1.35;color:var(--mute);margin:0 0 6px;overflow-wrap:anywhere}
+.exfoot{display:flex;gap:6px;margin-top:2px}
+#main:has(.livebar) .card{padding:10px 12px;margin-bottom:8px;border-radius:14px}
+#main:has(.livebar) .card.ssn{margin-bottom:0;border-bottom-left-radius:4px;border-bottom-right-radius:4px}
+#main:has(.livebar) .card.ssn+.card.ss{border-top-left-radius:4px;border-top-right-radius:4px}
+#main:has(.livebar) .hint b{font-size:13.5px}#main:has(.livebar) .hint span{font-size:12.5px}
+#main:has(.livebar) .ex-h{gap:9px;margin-bottom:6px}
+#main:has(.livebar) .ex-n{font-size:15px;line-height:1.2}
+#main:has(.livebar) .ex-m{font-size:12px}
+#main:has(.livebar) .ex-h .ic{background:none;width:40px;height:40px;margin-right:-8px}
+#main:has(.livebar) .sstag{font-size:11.5px;margin:-2px 0 5px}
+#main:has(.livebar) .pill.up{font-size:12px;padding:4px 9px;margin-bottom:6px}
+#main:has(.livebar) .lastnote{font-size:12.5px;margin:0 0 6px}
+#main:has(.livebar) .exnote{font-size:12.5px;padding:7px 10px;border-radius:9px;margin:0 0 6px}
+#main:has(.livebar) .exnote.ennew{margin:0 0 6px}
+#main:has(.livebar) .set.rr{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 44px 38px;gap:6px}
+#main:has(.livebar) .set.rr.uni{grid-template-columns:28px minmax(0,1fr) 44px 38px}
+#main:has(.livebar) .set.head{margin-bottom:3px;font-size:11px}
+#main:has(.livebar) .swipe{margin-bottom:5px}
+#main:has(.livebar) button.sn{min-height:36px;font-size:13px}
+#main:has(.livebar) .set .cell,#main:has(.livebar) .chk{height:38px;border-radius:9px}
+#main:has(.livebar) .set .cell{font-size:15.5px;padding:0}
+#main:has(.livebar) .set .cell.rir{font-size:14px}
+#main:has(.livebar) .chk svg{width:19px;height:19px}
+#main:has(.livebar) .set.uni .lr{gap:4px}
+#main:has(.livebar) .set.uni .side{grid-template-columns:12px minmax(0,1fr) minmax(0,1fr);gap:6px}
+#main:has(.livebar) .set.uni .cell{height:35px}
+#main:has(.livebar) .set.uni .chk,#main:has(.livebar) .set.uni .cell.rir{height:auto}
+#main:has(.livebar) .swipe.mv,#main:has(.livebar) .swx{border-radius:9px}
+#main:has(.livebar) .exfoot .btn{flex:1;margin:0;min-height:38px;padding:7px 10px;font-size:13px;border-radius:9px}
+#main:has(.livebar) .exfoot .btn svg{width:15px;height:15px}
+#main:has(.livebar) .sethint{margin-top:7px;font-size:11px}
+#main:has(.livebar)>.exfoot{margin:0 0 8px}
+#main:has(.livebar)>.btn{min-height:44px;padding:10px;font-size:15px;border-radius:12px;margin:0 0 8px}
+#main:has(.livebar)>.btn.danger{background:none;box-shadow:none;border-color:transparent;font-size:13.5px}
+#main:has(.livebar) .exfoot .btn[data-act^=note]{background:none;box-shadow:none;border-color:transparent;color:var(--mute)}
+body:has(.livebar) #rest{padding:5px 5px 5px 14px;border-radius:14px;font-size:15px}
+body:has(.livebar) #rest button{padding:9px 10px;font-size:13px;border-radius:9px;min-height:36px}

@@ -26,7 +26,7 @@ TESTS = [
     # Trainings bearbeiten, Bilder im Backup
     'wedit', 'imgbak', 'settype',
     # v2.50: Supersätze, Dropsätze, RIR, Notizen, Scheiben, Tagesform, Plan-Generator, Cardio-Arten, Wasser, Mikros, Fotos
-    'v250', 'exnote', 'figs', 'foods', 'suppsel',
+    'v250', 'exnote', 'figs', 'foods', 'suppsel', 'slim',
     # Speichern, mehrere Fenster, Bedienung per Tastatur; IndexedDB-Speicher mit localStorage-Spiegel
     'sync', 'storage', 'storage_hang',
     # Befunde QA-Komplett-Check (Speichern, Import, Timer, Barrierefreiheit …)
