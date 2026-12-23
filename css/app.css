@@ -35,6 +35,8 @@ nav svg{width:23px;height:23px}
 .btn.ghost{background:transparent;border:1px solid var(--line)}
 .btn.danger{background:transparent;color:var(--warn)}
 .btn.sm{min-height:42px;padding:10px 12px;font-size:14px;border-radius:12px;margin:0}
+.btn.sm.mb{margin-bottom:12px}
+.btn.sm.mt{margin-top:12px}
 .row{display:flex;align-items:center;gap:10px}
 .between{justify-content:space-between}
 .grow{flex:1}

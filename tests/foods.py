@@ -70,7 +70,9 @@ async def main():
         check(await pg.evaluate(P2, 'Zutaten: Zucker, Kakaobutter 12%') is None, 'Ohne Nährwerttabelle kein Ergebnis')
         r = await pg.evaluate(P2, txt.replace('Fett 10 g', 'Fett 40 g')); check(r['_ok'] is False, 'Lesefehler fällt bei der Plausibilitätsprüfung auf')
         # unbekannter Barcode → Etikett → gespeichert, beim nächsten Scan erkannt, für Freunde enthalten
-        await scan('4099999999990'); await pg.click('[data-act=ownFromScan][data-scan="1"]'); await pg.wait_for_selector('#labelIn'); await pg.wait_for_timeout(350); await pg.screenshot(path=os.path.join(OUT, 'foods_label.png'))
+        await scan('4099999999990'); await pg.click('[data-act=ownFromScan][data-scan="1"]'); await pg.wait_for_selector('#labelIn'); await pg.wait_for_timeout(350);
+        gap = await pg.evaluate("()=>{const q=s=>[...document.querySelectorAll(s)].pop();const b=document.createElement('div');b.style.cssText='position:absolute;visibility:hidden';b.innerHTML='<button class=\"btn sm mb\">a</button><input class=\"field\">';document.body.append(b);const g=b.children[1].getBoundingClientRect().top-b.children[0].getBoundingClientRect().bottom;b.remove();return g}"); check(gap >= 10, f'Abstand zwischen Scan-Knopf und Namensfeld {gap}')
+        await pg.screenshot(path=os.path.join(OUT, 'foods_label.png'))
         await pg.fill('#labelIn', txt); await pg.click('[data-act=labelRead]'); await pg.wait_for_timeout(350); await pg.screenshot(path=os.path.join(OUT, 'foods_own.png'))
         check('Vom Etikett gelesen' in await pg.inner_text('#sheet') and '250 kcal' in await pg.inner_text('[data-act=ownPad][data-k=kcal]'), 'Werte vom Etikett sind eingetragen')
         await pg.fill('[data-in=ownName]', 'Omas Pizza'); await pg.click('[data-act=ownSave]'); await pg.wait_for_selector('[data-act=amountSave]'); check(await pg.locator('a[href*="4099999999990"]').count() == 1, 'Link zum Eintragen bei Open Food Facts'); await pg.click('[data-act=amountSave]')
