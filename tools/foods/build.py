@@ -49,7 +49,7 @@ def foods():
     cols = {r[0]: r[1] for r in db.execute("DESCRIBE SELECT * FROM 'food.parquet'").fetchall()}
     for c in ('code', 'product_name', 'brands', 'countries_tags', 'nutriments', 'serving_quantity', 'unique_scans_n', 'lang'): print(' ', c, cols.get(c), flush=True)
     names = ['energy-kcal', 'energy-kj', 'energy', 'proteins', 'carbohydrates', 'sugars', 'fat', 'saturated-fat', 'fiber', 'salt', 'sodium']
-    pick = ', '.join(f"""list_filter(nutriments, x -> x.name = '{n}')[1]."100g" """ for n in names)
+    pick = ', '.join(f"""list_filter(nutriments, lambda x: x.name = '{n}')[1]."100g" """ for n in names)
     q = f"""SELECT code, product_name, generic_name, brands, serving_quantity, coalesce(unique_scans_n, 0), lang, {pick}
         FROM 'food.parquet' WHERE coalesce(obsolete, false) = false AND length(code) BETWEEN 6 AND 14
         AND (list_contains(countries_tags, 'en:germany') OR (length(code) = 13 AND code SIMILAR TO '4[0-4][0-9]*') OR lang = 'de')"""
@@ -107,7 +107,7 @@ def bls():
         try: html = get(page).decode('utf-8', 'replace').replace('&amp;', '&').replace('\\/', '/')
         except Exception as e: print(page, e); continue
         links = [urljoin(page, x) for x in re.findall(r'[\w:/.%?=&;-]*(?:BLS_4_0|derivate_\d+)[\w:/.%?=&;-]*', html)]
-        links = list(dict.fromkeys(links)); print(page, len(html), links[:30], flush=True)
+        links = list(dict.fromkeys(links)); print(page, len(html), links[:30], '' if links else re.sub(r'\s+', ' ', html)[:5000], flush=True)
         for u in sorted(links, key=lambda u: ('Daten_2025_DE.xlsx' not in u, '2025_DE.zip' not in u)):
             if not re.search(r'Daten_2025_DE\.xlsx|2025_DE\.zip', u): continue
             try: raw = get(u)
