@@ -3,7 +3,8 @@ import { fk, dk, icon, mmss, fromKey } from '../util.js';
 import { S, save, replaceAll, restoreBackup, hasBackup, dropBackup, storageInfo, MODES, modeOn, setModeFrom, NK, MICRO, reverseInfo, revPhase, editReverse } from '../store.js';
 import { A, render, numpad, ask, toast } from '../ui.js';
 import { getKey, setKey } from '../websearch.js';
-import { openKeySetup } from './food.js';
+import { openKeySetup, foodsCard } from './food.js';
+import { foodsInfo, foodsProgress, dropFoods } from '../foods.js';
 import { stepKey } from '../insights.js';
 import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush, restPushOn, setRestPush, pushFeatures, loadFeatures } from '../push.js';
@@ -11,7 +12,7 @@ import { friendsCard } from './friends.js';
 import { linkPush } from '../social.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.52';
+export const VERSION = '2.53';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -66,6 +67,9 @@ export function view() {
     <div class="mute tiny" style="padding:0 4px">Aus deinen Makros ergeben sich ${fk(kFromMacros, 0)} kcal${Math.abs(kFromMacros - g.kcal) > 100 ? ' – das weicht von deinem Kalorienziel ab.' : '.'}</div>
 
     ${PUSH_URL ? pushCard() : ''}
+    <div class="sec">Lebensmittel-Datenbank</div>
+    ${foodsInfo() && foodsProgress() == null ? `<div class="card"><div class="row between"><div><b>${fk(foodsInfo().n, 0)} Produkte auf dem Gerät</b><div class="mute small">Stand ${foodsInfo().v.split('-').reverse().join('.')} · ${fk(foodsInfo().bytes / 1e6, 0)} MB · wird monatlich erneuert</div></div></div>
+      <div class="grid2 mt"><button class="btn sm" data-act="foodsUpd">Jetzt aktualisieren</button><button class="btn sm danger" data-act="foodsDrop">Entfernen</button></div></div>` : foodsCard()}
     <div class="sec">Internetsuche für Lebensmittel</div>
     <div class="card"><div class="row between"><div><b>Tavily</b><div class="mute small">${getKey() ? 'Eingerichtet · Schlüssel nur auf diesem Gerät' : 'Nicht eingerichtet'}</div></div>
       <button class="btn sm" style="width:auto" data-act="keyOpen">${getKey() ? 'Ändern' : 'Einrichten'}</button></div>
@@ -86,7 +90,7 @@ export function view() {
       <label class="btn" style="margin:0">Backup importieren<input type="file" id="importIn" accept="application/json,.json" hidden></label>
       ${hasBackup() ? `<div class="mute tiny mt">Der Stand vor dem letzten Import ist noch gesichert.</div><div class="grid2"><button class="btn sm" data-act="importUndo">Import rückgängig</button><button class="btn sm" data-act="importBakDrop">Sicherung löschen</button></div>` : ''}</div>
 
-    <div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL) · Barcode: ZXing (Apache 2.0)</div>`;
+    <div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL), Bundeslebensmittelschlüssel 4.0, Max Rubner-Institut (CC BY 4.0) · Barcode: ZXing (MIT)</div>`;
 }
 function pushCard() {
   const on = !!pushId(), h = pushHour();
@@ -126,6 +130,8 @@ A.bodyPad = d => {
   } });
 };
 A.bodySex = d => { S.body.sex = S.body.sex === d.v ? null : d.v; save(); render(); };
+A.foodsUpd = () => { A.foodsLoad(); render(); };
+A.foodsDrop = async () => { if (await ask('Produktdatenbank vom Gerät entfernen? Deine Einträge bleiben erhalten, die Suche läuft dann wieder nur online.', 'Entfernen', true)) { await dropFoods(); render(); } };
 A.keyOpen = () => openKeySetup();
 A.keyDel = async () => { if (await ask('Schlüssel für die Internetsuche entfernen?', 'Entfernen', true)) { setKey(''); render(); } };
 A.goalPad = d => {

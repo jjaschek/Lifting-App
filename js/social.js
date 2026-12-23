@@ -66,6 +66,13 @@ export function takeFriendLink() {
   return { id: m[1], name: n };
 }
 
+const PN = ['kcal', 'p', 'c', 'sug', 'f', 'bad', 'fib', 'salt'];
+/** Vom Freund selbst angelegtes Produkt zu einem Barcode oder null (fragt höchstens 10 Freunde, max. 6 s) */
+export async function friendProduct(code) {
+  if (!account() || navigator.onLine === false) return null;
+  const st = stateCache || await loadState(), ask = st.friends.slice(0, 10).map(async f => { const d = await friendData(f.id), p = (d.snap?.prod || []).find(x => x.code === code); if (!p) throw 0; return { ...p, by: d.name || f.name }; });
+  return ask.length ? Promise.race([Promise.any(ask), new Promise((r, j) => setTimeout(j, 6000))]).catch(() => null) : null;
+}
 // ---------- Schnappschuss ----------
 const r1 = v => Math.round(v * 10) / 10;
 export function buildSnap() {
@@ -110,6 +117,10 @@ export function buildSnap() {
     }
     const m = modeOn(dk()), g = goalsFor(dk());
     snap.food = { mode: MODES[m].label, goal: { kcal: Math.round(g.kcal), p: Math.round(g.p), c: Math.round(g.c), f: Math.round(g.f) }, days };
+  }
+  if (sh.food) {   // selbst angelegte Produkte mit Barcode: Freunde finden sie beim Scannen
+    const own = Object.values(S.food.foods).filter(f => f && f.own && /^\d{6,14}$/.test(f.code || '') && f.n && f.n.kcal != null && f.name).slice(-80);
+    if (own.length) snap.prod = own.map(f => [f.code, f.name.slice(0, 80), (f.brand || '').slice(0, 40), ...PN.map(k => f.n[k] ?? null), f.serving || null]);
   }
   snap.week = weekStats();   // für ältere Versionen
   snap.roll = rollStats();
@@ -250,5 +261,9 @@ export function sanitizeSnap(s) {
   const f = obj(s.food), g = f && obj(f.goal);
   if (f && g) out.food = { mode: str(f.mode, 20), goal: { kcal: num(g.kcal, 1e5), p: num(g.p, 1e4), c: num(g.c, 1e4), f: num(g.f, 1e4) },
     days: arr(f.days, 14).map(obj).filter(d => d && dkey(d.d)).map(d => ({ d: d.d, kcal: num(d.kcal, 1e5), p: num(d.p, 1e4), c: num(d.c, 1e4), f: num(d.f, 1e4), goal: num(d.goal, 1e5) })) };
+  if (Array.isArray(s.prod)) out.prod = arr(s.prod, 80).filter(x => Array.isArray(x) && /^\d{6,14}$/.test(x[0]) && typeof x[1] === 'string' && x[1].trim()).map(x => {
+    const n = {}; PN.forEach((k, i) => { const v = x[i + 3]; n[k] = v == null ? null : Math.max(0, num(v, k === 'kcal' ? 950 : 100)); }); n.good = n.f != null && n.bad != null ? Math.max(0, n.f - n.bad) : null;
+    return { key: 'off:' + x[0], code: x[0], name: str(x[1], 80), brand: str(x[2], 40), n, serving: num(x[11], 5000) || null, full: true };
+  }).filter(p => p.n.kcal != null);
   return out;
 }

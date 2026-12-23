@@ -1,9 +1,12 @@
 // Tab „Ernährung“: Kalorien, Makros, Mahlzeiten, Suche & Barcode-Scanner
-import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2 } from '../util.js';
+import { esc, fk, uid, dk, fromKey, addDays, longDate, icon, r2, fold } from '../util.js';
 import { S, save, dayEntries, sumN, scaleN, MODES, modeOn, goalsFor, setModeFrom, SUPPS, suppOn, dayTotals, reverseInfo, startReverse, reversePreview, waterOn, microTotals, MICRO } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, closeAllSheets, sheetHead, numpad, ask, toast, topSheet } from '../ui.js';
 import { ring, donut } from '../charts.js';
 import { searchFoods, productByCode } from '../off.js';
+import { foodByCode, searchProducts, searchBasics, foodsInfo, foodsProgress, foodsSupported, loadFoods, warmFoods } from '../foods.js';
+import { parseLabel, plausible } from '../label.js';
+import { friendProduct } from '../social.js';
 import { webNutrition, getKey, setKey } from '../websearch.js';
 import { burnedOn } from '../energy.js';
 import { syncSupps } from '../push.js';
@@ -291,8 +294,6 @@ const tplRow = (tp, local) => `<div class="li"><button class="plainbtn t" style=
 const listCard = rows => `<div class="card list" style="padding:2px 14px">${rows}</div>`;
 
 // ---------- Offline-Suche: Zuletzt, Favoriten, eigene Lebensmittel und Vorlagen lokal filtern ----------
-/** Vergleichsform: klein, ohne Akzente, ß → ss, ae/oe/ue → a/o/u (so findet „Muesli“ auch „Müsli“) */
-export const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/([aou])e/g, '$1');
 export function localHits(term) {
   const toks = fold(term).split(/\s+/).filter(Boolean); if (!toks.length) return { foods: [], tpls: [] };
   const hit = s => { const h = fold(s); return toks.every(t => h.includes(t)); };
@@ -308,13 +309,56 @@ function localBlock(term, compact, quiet = false) {
   if (!n) return compact ? tip : `<div class="card empty small">Nichts Gespeichertes zu „${esc(term)}“.</div>${tip}`;
   return `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Bei dir gespeichert</div>${listCard(h.foods.map(foodItem).join('') + h.tpls.map(tp => tplRow(tp, true)).join(''))}${tip}`;
 }
+// ---------- Datenbank auf dem Gerät: Treffer schon beim Tippen ----------
+let dbRes = null, dbT = null;   // { term, basics, list, fix }
+async function runDb(term, now) {
+  clearTimeout(dbT); if (!term) { dbRes = null; return; }
+  const alive = () => q.trim() === term;
+  const go = async () => {
+    const [basics, r] = await Promise.all([searchBasics(term).catch(() => []), searchProducts(term, alive).catch(() => ({ list: [], fix: '' }))]);
+    if (!r || !alive()) return;
+    [...basics, ...r.list].forEach(p => { if (!S.food.foods[p.key]) found[p.key] = p; else delete found[p.key]; });   // Gespeichertes (evtl. selbst korrigiert) hat Vorrang
+    dbRes = { term, basics, ...r }; if (document.getElementById('foodQ')) updateBody();
+  };
+  if (now) return go();
+  dbT = setTimeout(go, 160);
+}
+const dbHas = term => !!dbRes && dbRes.term === term && dbRes.basics.length + dbRes.list.length > 0;
+const secHead = t => `<div class="mute small" style="font-weight:700;margin:12px 4px 6px">${t}</div>`;
+function dbBlock(term) {
+  if (!dbHas(term)) return '';
+  const { basics, list, fix } = dbRes;
+  return (basics.length ? secHead('Grundnahrungsmittel') + listCard(basics.map(foodItem).join('')) : '')
+    + (list.length ? secHead(fix ? `Produkte – gesucht nach „${esc(fix)}“` : 'Produkte') + listCard(list.map(foodItem).join('')) : '');
+}
+/** Einmal laden: Knopf bzw. Fortschritt; danach nichts mehr */
+export function foodsCard() {
+  const p = foodsProgress(), i = foodsInfo();
+  if (!foodsSupported() || (i && p == null)) return '';
+  if (p != null) return `<div class="card" id="foodsCard"><div class="row between"><b>Produktdatenbank wird geladen</b><span class="mute small">${Math.round(p * 100)} %</span></div><div class="bar mt"><i style="width:${Math.round(p * 100)}%;background:var(--acc)"></i></div></div>`;
+  return `<div class="card" id="foodsCard"><b>Deutsche Produkte aufs Handy laden</b><div class="mute small" style="margin:4px 0 10px">Über 360.000 Produkte direkt beim Tippen finden und Barcodes ohne Internet erkennen. Einmalig etwa 11 MB.</div><button class="btn primary sm" data-act="foodsLoad">Jetzt laden</button></div>`;
+}
+A.foodsLoad = async () => {
+  const draw = () => { const el = document.getElementById('foodsCard'); if (el) { const h = foodsCard(); if (h) el.outerHTML = h; } };
+  try {
+    const neu = await loadFoods(draw), i = foodsInfo();
+    toast(neu ? `${fk(i.n, 0)} Produkte geladen` : 'Produktdatenbank ist aktuell');
+  } catch (e) { toast(offline() ? 'Keine Internetverbindung' : 'Laden hat nicht geklappt. Bitte später erneut versuchen.', { ms: 5000 }); }
+  if (document.getElementById('foodBody')) { if (q.trim()) await runDb(q.trim(), true); updateBody(); } else render();
+};
+/** Beim Öffnen der Suche vorbereiten; einmal im Monat still auf den neuesten Stand bringen */
+function prepFoods() {
+  warmFoods(); const i = foodsInfo();
+  if (i && !offline() && Date.now() - i.t > 30 * 864e5) loadFoods().catch(() => {});
+}
 function addBody() {
   const term = q.trim(), back = '<button class="pill mb" style="border:0" data-act="foodClear">← Zuletzt & Favoriten</button>';
-  if (loading) return (term ? localBlock(term, true) : '') + '<div class="spin"></div>';
-  if (err) return back + localBlock(term, true, true) + `<div class="card empty small">${esc(err)}</div>`;
-  if (results) return back + localBlock(term, true) + (results.length
-    ? `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Open Food Facts</div>${listCard(results.map(foodItem).join(''))}${webCard(false)}` : webCard(true));
-  if (term) return localBlock(term, false);
+  if (loading) return (term ? localBlock(term, true) + dbBlock(term) : '') + '<div class="spin"></div>';
+  if (err) return back + localBlock(term, true, true) + dbBlock(term) + `<div class="card empty small">${esc(err)}</div>`;
+  const known = dbHas(term) ? new Set(dbRes.list.map(p => p.key)) : null, more = results && known ? results.filter(p => !known.has(p.key)) : results;
+  if (results) return back + localBlock(term, true) + dbBlock(term) + (more.length
+    ? `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Open Food Facts${known ? ' (online)' : ''}</div>${listCard(more.map(foodItem).join(''))}${webCard(false)}` : webCard(!known));
+  if (term) { const has = dbHas(term); return localBlock(term, has, has) + dbBlock(term) + (has && !offline() ? '<div class="mute tiny" style="margin:-4px 4px 10px">Nicht dabei? Tippe auf die Lupe, um zusätzlich online zu suchen.</div>' : '') + foodsCard(); }
   const x = (k, l) => `<button class="ic plain" data-act="foodUnlist" data-key="${esc(k)}" data-l="${l}" aria-label="Aus ${l === 'fav' ? 'Favoriten' : 'Zuletzt'} entfernen">${icon('x')}</button>`;
   const seg = [['recent', 'Zuletzt'], ['fav', 'Favoriten'], ['own', 'Eigene'], ['tpl', 'Vorlagen']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="foodTab" data-v="${k}">${l}</button>`).join('');
   let list;
@@ -325,13 +369,13 @@ function addBody() {
   else { const keys = (tab === 'recent' ? S.food.recent : S.food.fav).filter(k => S.food.foods[k]);
     list = keys.length ? listCard(keys.map(k => foodRow(S.food.foods[k], x(k, tab))).join(''))
       : `<div class="card empty small">${tab === 'recent' ? 'Hier erscheinen deine zuletzt gegessenen Lebensmittel.' : 'Markiere Lebensmittel mit dem Stern, um sie hier zu sammeln.'}</div>`; }
-  return `<div class="seg">${seg}</div>${list}`;
+  return `<div class="seg">${seg}</div>${list}${foodsCard()}`;
 }
 /** Nur den Inhaltsbereich neu zeichnen – das Suchfeld behält Fokus und Cursor */
 function updateBody() { const el = document.getElementById('foodBody'); if (el) el.innerHTML = addBody(); else refreshSheet(); }
 const found = {};
 A.foodAdd = d => {
-  meal = d.m || mealOfNow(); q = ''; results = null; err = ''; loading = false;
+  meal = d.m || mealOfNow(); q = ''; results = null; err = ''; loading = false; dbRes = null; prepFoods();
   openSheet(() => {
     const name = (MEALS.find(m => m[0] === meal) || [])[1];
     return `${sheetHead(name + ' hinzufügen')}
@@ -339,7 +383,7 @@ A.foodAdd = d => {
       <div class="grid2 mb"><button class="btn sm" data-act="scanStart">${icon('barcode')} Barcode scannen</button><button class="btn sm" data-act="ownFood">${icon('plus')} Selbst anlegen</button></div>
       <button class="btn sm quickbtn" style="margin-bottom:12px" data-act="quickAdd">${icon('bolt')} Nur kcal & Makros</button>
       <div id="foodBody">${addBody()}</div>
-      <div class="mute tiny mt">Nährwerte aus <b>Open Food Facts</b> (freie Datenbank, ODbL). Angaben können unvollständig sein.</div>`;
+      <div class="mute tiny mt">Nährwerte: <b>Open Food Facts</b> (freie Datenbank, ODbL) und <b>Bundeslebensmittelschlüssel 4.0</b>, Max Rubner-Institut (CC BY 4.0). Angaben können unvollständig sein.</div>`;
   });
 };
 A.foodUnlist = d => {
@@ -361,9 +405,9 @@ function webCard(empty) {
   </div>`;
 }
 A.ownFromQuery = () => openOwn('', (q || '').trim());
-A.foodQ = v => { q = v; if (!loading) { results = null; err = ''; } updateBody(); };   // sofort lokal filtern
+A.foodQ = v => { q = v; if (!loading) { results = null; err = ''; } updateBody(); runDb(v.trim()); };   // sofort lokal filtern
 A.foodTab = d => { tab = d.v; refreshSheet(); };
-A.foodClear = () => { results = null; err = ''; q = ''; refreshSheet(); };
+A.foodClear = () => { results = null; err = ''; q = ''; dbRes = null; refreshSheet(); };
 A.foodSearch = async () => {
   if (!q.trim() || loading) return;
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
@@ -398,6 +442,7 @@ function openAmount(prod, entry) {
       <button class="bigamt amtfield" data-act="gramsPad" aria-label="Eigene Grammzahl eingeben"><span>${fk(grams, 1)} <small>g</small></span>${icon('edit')}</button>
       <div class="mute tiny" style="text-align:center;margin:-4px 0 8px">Tippe auf die Zahl, um eine eigene Grammzahl einzugeben</div>
       <div class="chips">${cur.serving ? `<button class="chip ${pc ? 'on' : ''}" data-act="portionAdd">${pc > 1 ? fk(pc) + ' × ' : ''}Portion · ${fk(cur.serving)} g${pc ? ' <b>+</b>' : ''}</button>` : ''}${chips.filter(v => v !== cur.serving).map(v => `<button class="chip ${!pc && v === grams ? 'on' : ''}" data-act="gramsSet" data-v="${v}">${fk(v)} g</button>`).join('')}<button class="chip ${!pc && !chips.includes(grams) ? 'on' : ''}" data-act="gramsPad">${icon('edit')} ${!pc && !chips.includes(grams) ? fk(grams, 1) + ' g' : 'Eigene Menge'}</button></div>
+      ${cur.odd ? '<div class="mute small" style="margin-top:6px;color:var(--warn)">Bei diesem Produkt passen Kalorien und Nährwerte nicht zusammen. Vergleiche kurz mit der Packung.</div>' : ''}
       ${cur.serving ? `<div class="mute tiny" style="margin-top:6px">Jeder Tipp auf „Portion“ fügt eine weitere Portion hinzu.</div>` : ''}
       <div class="nutgrid"><div><b>${fk(Math.round(n.kcal), 0)}</b><span>kcal</span></div><div><b style="color:var(--prot)">${fk(n.p, 1)}</b><span>Protein</span></div><div><b style="color:var(--carb)">${fk(n.c, 1)}</b><span>Kohlenh.</span></div><div><b style="color:var(--fat)">${fk(n.f, 1)}</b><span>Fett</span></div></div>
       <div class="card list" style="padding:2px 14px">
@@ -405,6 +450,7 @@ function openAmount(prod, entry) {
       </div>
       <div class="seg">${MEALS.map(([m, l]) => `<button class="${meal === m ? 'on' : ''}" data-act="mealSet" data-v="${m}">${l.replace('essen', '')}</button>`).join('')}</div>
       <button class="btn primary" data-act="amountSave">${editEntry ? 'Speichern' : 'Hinzufügen'}</button>
+      ${!editEntry && cur.own && cur.code ? `<a class="btn ghost" style="text-decoration:none" href="https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add&action=process&code=${encodeURIComponent(cur.code)}" target="_blank" rel="noopener">Für alle bei Open Food Facts eintragen ↗</a>` : ''}
       ${editEntry ? `<button class="btn danger" data-act="entryDel">${icon('trash')} Eintrag löschen</button>` : ''}`;
   });
   // Unvollständige Suchtreffer im Hintergrund mit vollständigen Nährwerten ergänzen
@@ -455,9 +501,9 @@ A.entryDel = async () => {
 
 // ---------- Eigenes Lebensmittel ----------
 let own = null;
-const OWN = [['kcal', 'Kalorien', 'kcal'], ['p', 'Protein', 'g'], ['c', 'Kohlenhydrate', 'g'], ['sug', 'davon Zucker', 'g'], ['f', 'Fett', 'g'], ['bad', 'davon gesättigte Fette', 'g'], ['fib', 'Ballaststoffe', 'g']];
+const OWN = [['kcal', 'Kalorien', 'kcal'], ['p', 'Protein', 'g'], ['c', 'Kohlenhydrate', 'g'], ['sug', 'davon Zucker', 'g'], ['f', 'Fett', 'g'], ['bad', 'davon gesättigte Fette', 'g'], ['fib', 'Ballaststoffe', 'g'], ['salt', 'Salz', 'g']];
 export function openOwn(code = '', name = '', web = null, edit = null) {
-  own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null }, good: null, web };
+  own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null, salt: null }, good: null, web };
   if (edit) Object.assign(own, { name: edit.name || '', brand: edit.brand || '', code: edit.code || '', serving: edit.serving || null, good: edit.n.good ?? null, editKey: edit.key,
     n: Object.fromEntries(OWN.map(([k]) => [k, edit.n[k] ?? null])) });
   if (web) applyCand(web.cands[web.i]);
@@ -472,6 +518,7 @@ export function openOwn(code = '', name = '', web = null, edit = null) {
         ${w.cands.length > 1 ? `<div class="mute tiny mt" style="font-weight:700">ANDERE QUELLEN</div><div class="chips mt" style="margin-top:6px">${w.cands.map((x, i) => `<button class="chip ${i === w.i ? 'on' : ''}" data-act="webCand" data-i="${i}">${esc(x.host)} · ${fk(x.n.kcal, 0)} kcal</button>`).join('')}</div>` : ''}
       </div>
       <div class="mute small mb">Die Werte wurden automatisch von der Seite gelesen. Prüfe sie und korrigiere sie bei Bedarf durch Antippen.</div>` : ''}
+    ${w || own.editKey ? '' : own.scan ? `<div class="card" style="border-color:${own.scan === 'ok' ? 'rgba(163,230,53,.35)' : 'var(--warn)'}"><b>${own.scan === 'ok' ? 'Vom Etikett gelesen – bitte kurz prüfen' : 'Bitte genau prüfen'}</b><div class="mute small">${own.scan === 'ok' ? 'Vergleiche die Werte mit der Packung und ergänze den Namen.' : 'Kalorien und Nährwerte passen nicht zusammen. Vielleicht wurde eine Zahl falsch gelesen.'}</div><button class="btn sm mt" data-act="labelScan">Noch einmal scannen</button></div>` : `<button class="btn sm mb" data-act="labelScan">${icon('camera')} Nährwerttabelle scannen</button>`}
     <input class="field mb" data-in="ownName" placeholder="Name, z. B. Haferflocken" value="${esc(own.name)}" autocomplete="off">
     <input class="field mb" data-in="ownBrand" placeholder="Marke (optional)" value="${esc(own.brand)}" autocomplete="off">
     <div class="mute small" style="font-weight:700;margin:4px 4px 6px">Nährwerte je 100 g</div>
@@ -488,6 +535,27 @@ function applyCand(c) {
 }
 A.webCand = d => { own.web.i = +d.i; applyCand(own.web.cands[own.web.i]); refreshSheet(); };
 A.ownFood = () => openOwn();
+// ---------- Nährwerttabelle vom Etikett ----------
+function applyLabel(input) {
+  const n = parseLabel(input);
+  if (!n || !own) { toast('Keine Nährwerttabelle erkannt. Fotografiere sie gerade, nah und ohne Spiegelung.', { ms: 6000 }); return false; }
+  for (const k in n) if (n[k] != null) own.n[k] = n[k];
+  own.good = null; own.scan = plausible(own.n) ? 'ok' : 'check'; return true;
+}
+let labelTxt = '';
+A.labelScan = async () => {
+  labelTxt = '';
+  openSheet(() => `${sheetHead('Nährwerttabelle scannen')}
+    <div class="card list" style="padding:2px 14px">
+      <div class="li"><div class="t"><b>1. Unten ins Feld tippen</b><span>Dann noch einmal tippen, bis das Menü erscheint</span></div></div>
+      <div class="li"><div class="t"><b>2. „Text scannen“ wählen</b><span>Kamera auf die Nährwerttabelle halten</span></div></div>
+      <div class="li"><div class="t"><b>3. Auslesen</b><span>Lift trägt die Werte ein, du prüfst sie</span></div></div></div>
+    <textarea class="field mb" id="labelIn" data-in="labelIn" placeholder="Text der Nährwerttabelle"></textarea>
+    <button class="btn primary" data-act="labelRead">Werte auslesen</button>
+    <div class="mute tiny">Du kannst auch Text einfügen, den du aus einem Foto kopiert hast.</div>`);
+};
+A.labelIn = v => { labelTxt = v; };
+A.labelRead = () => { if (!labelTxt.trim()) { toast('Bitte zuerst den Text einfügen'); return; } if (applyLabel(labelTxt)) { closeSheet(); refreshSheet(); } };
 A.ownName = v => { own.name = v; };
 A.ownBrand = v => { own.brand = v; };
 A.ownPad = d => {
@@ -564,17 +632,22 @@ async function onCode(code) {
   lookup(code);
 }
 async function lookup(code) {
-  toast('Suche Produkt ' + code + ' …');
   const known = S.food.foods['off:' + code];
   if (known) return openAmount(known);
+  const own1 = await foodByCode(code).catch(() => null);   // Datenbank auf dem Gerät (auch ohne Netz)
+  if (own1) { const k = S.food.foods[own1.key]; if (!k) found[own1.key] = own1; return openAmount(k || own1); }
+  toast('Suche Produkt ' + code + ' …');
   try {
     const p = await productByCode(code);
     if (p && p.n.kcal != null) { p.full = true; found[p.key] = p; openAmount(p); return; }
+    const fr = await friendProduct(code).catch(() => null);   // hat ein Freund das Produkt angelegt?
+    if (fr) { found[fr.key] = fr; openAmount(fr); toast(`Von ${fr.by} eingetragen`); return; }
     q = p ? p.name : code;
     const term = p ? (p.name + ' ' + (p.brand || '')).trim() : code;
     openSheet(() => `${sheetHead(p ? 'Keine Nährwerte hinterlegt' : 'Produkt nicht gefunden')}
-      <div class="mute small mb">${p ? `„${esc(p.name)}“ ist bei Open Food Facts ohne Nährwerte eingetragen.` : `Der Barcode ${esc(code)} ist bei Open Food Facts nicht bekannt.`} Lift kann im Internet danach suchen – beim nächsten Scan wird das Produkt dann sofort erkannt.</div>
-      <button class="btn primary" data-act="webSearch" data-term="${esc(term)}" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('search')} Im Internet suchen</button>
+      <div class="mute small mb">${p ? `„${esc(p.name)}“ ist bei Open Food Facts ohne Nährwerte eingetragen.` : `Der Barcode ${esc(code)} ist bei Open Food Facts nicht bekannt.`} Trag es einmal ein – beim nächsten Scan wird es sofort erkannt, auch bei deinen Freunden.</div>
+      <button class="btn primary" data-act="ownFromScan" data-scan="1" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('camera')} Nährwerttabelle scannen</button>
+      <button class="btn" data-act="webSearch" data-term="${esc(term)}" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('search')} Im Internet suchen</button>
       <div class="grid2"><button class="btn sm" data-act="ownFromScan" data-code="${esc(code)}" data-name="${esc(p ? p.name : '')}">${icon('plus')} Selbst anlegen</button><a class="btn sm" href="${webUrl(term)}" target="_blank" rel="noopener" style="text-decoration:none">In Google öffnen</a></div>`);
   } catch (e) {
     // Ohne Netz bzw. Datenbank nicht erreichbar: trotzdem selbst anlegen können (Barcode vorausgefüllt)
@@ -585,7 +658,7 @@ async function lookup(code) {
   }
 }
 A.lookupRetry = d => { closeSheet(); lookup(d.code); };
-A.ownFromScan = d => { closeSheet(); openOwn(d.code, d.name); };
+A.ownFromScan = d => { closeSheet(); openOwn(d.code, d.name); if (d.scan) A.labelScan(); };
 A.scanManual = () => { stopScan(); closeSheet(); numpad({ title: 'Barcode-Nummer (EAN)', value: '', dec: false, max: 14, raw: true, onOk: v => { if (v && v.length >= 6) lookup(v); } }); };
 
 // ---------- Internetsuche (Tavily) ----------
