@@ -10,7 +10,7 @@ Format foods.tsv (Latin-1, damit der Text im Handy nur 1 Byte je Zeichen braucht
   danach:  Code  Name  Marke  kcal  Eiweiß  Kohlenhydrate  Zucker  Fett  gesättigt  Ballaststoffe  Salz  Portion  Hinweis
   (Code ohne führende Nullen, Werte je 100 g/ml, Hinweis „!“ = Kalorien passen nicht zu den Nährwerten)
 """
-import collections, datetime, gzip, io, json, os, re, sys, unicodedata, urllib.request, zipfile
+import collections, datetime, gzip, html as htm, io, json, os, re, sys, unicodedata, urllib.request, zipfile
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
 os.makedirs(OUT, exist_ok=True)
@@ -104,7 +104,7 @@ def bls():
     from urllib.parse import urljoin
     data = None
     for page in ('https://blsdb.de/download', 'https://www.openagrar.de/receive/openagrar_mods_00112643'):
-        try: html = get(page).decode('utf-8', 'replace').replace('&amp;', '&').replace('\\/', '/')
+        try: html = htm.unescape(get(page).decode('utf-8', 'replace')).replace('\\/', '/')
         except Exception as e: print(page, e); continue
         links = [urljoin(page, x) for x in re.findall(r'[\w:/.%?=&;-]*(?:BLS_4_0|derivate_\d+)[\w:/.%?=&;-]*', html)]
         links = list(dict.fromkeys(links)); print(page, len(html), links[:30], '' if links else re.sub(r'\s+', ' ', html)[:5000], flush=True)
