@@ -79,8 +79,11 @@ def foods():
             salt = num(salt, 100, 2)
             if salt is None and sod is not None: salt = num(float(sod) * 2.5, 100, 2)
             odd = '!' if est is not None and abs(est - k) > max(60, .35 * max(k, est)) else ''
-            key = code.lstrip('0'); b = clean((brand or '').split(',')[0], 40)
-            row = (int(scans), key, name, b, round(k), p, c, sug, f, sat, fib, salt, num(serv, 2000), odd)
+            key = code.lstrip('0')
+            if len(key) < 5: stat['Code ungültig'] += 1; continue
+            home = lang == 'de' or bool(re.fullmatch(r'4[0-4]\d{11}|0*[24]\d{7}', code)); scans = scans * (1 if home else .1)   # deutsche Produkte zuerst
+            b = clean((brand or '').split(',')[0], 40)
+            row = (round(scans, 1), key, name, b, round(k), p, c, sug, f, sat, fib, salt, num(serv, 2000), odd)
             if key not in rows or rows[key][0] < row[0]: rows[key] = row
     L = sorted(rows.values(), key=lambda r: (-r[0], bool(r[-1]), sum(v is None for v in r), r[1]))
     stat['übernommen'] = len(L); stat['Hinweis !'] = sum(1 for r in L if r[-1])
