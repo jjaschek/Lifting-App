@@ -1,3 +1,10 @@
 tests/out/
 tests/visual/*.png
 __pycache__/
+
+# Bilder aus Testläufen
+/af_*.png
+/nu_*.png
+/qf3_*.png
+/tav_*.png
+/web_*.png
