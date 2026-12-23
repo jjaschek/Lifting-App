@@ -101,11 +101,23 @@ def foods():
 def bls():
     import openpyxl
     get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=120).read()
-    page = get('https://blsdb.de/download').decode('utf-8', 'replace')
-    m = re.search(r'(?:https://blsdb\.de)?/?(assets/uploads/BLS_4_0_2025_DE\.zip[^"\'\s<]*)', page)
-    if not m: sys.exit('BLS-Link nicht gefunden')
-    z = zipfile.ZipFile(io.BytesIO(get('https://blsdb.de/' + m[1].replace('&amp;', '&')))); print(z.namelist())
-    wb = openpyxl.load_workbook(io.BytesIO(z.read(next(n for n in z.namelist() if 'Daten' in n and n.endswith('.xlsx')))), read_only=True)
+    from urllib.parse import urljoin
+    data = None
+    for page in ('https://blsdb.de/download', 'https://www.openagrar.de/receive/openagrar_mods_00112643'):
+        try: html = get(page).decode('utf-8', 'replace').replace('&amp;', '&').replace('\\/', '/')
+        except Exception as e: print(page, e); continue
+        links = [urljoin(page, x) for x in re.findall(r'[\w:/.%?=&;-]*(?:BLS_4_0|derivate_\d+)[\w:/.%?=&;-]*', html)]
+        links = list(dict.fromkeys(links)); print(page, len(html), links[:30], flush=True)
+        for u in sorted(links, key=lambda u: ('Daten_2025_DE.xlsx' not in u, '2025_DE.zip' not in u)):
+            if not re.search(r'Daten_2025_DE\.xlsx|2025_DE\.zip', u): continue
+            try: raw = get(u)
+            except Exception as e: print(u, e); continue
+            if raw[:2] != b'PK': print('keine Datei:', u, raw[:80]); continue
+            z = zipfile.ZipFile(io.BytesIO(raw)); inner = [n for n in z.namelist() if 'Daten' in n and n.endswith('.xlsx')]
+            data = z.read(inner[0]) if inner else raw; print('geladen', u, len(data)); break
+        if data: break
+    if not data: sys.exit('BLS-Daten nicht gefunden')
+    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True)
     it = wb.worksheets[0].iter_rows(values_only=True); head = [str(h or '') for h in next(it)]
     with open(f'{OUT}/bls-spalten.txt', 'w') as fh: fh.write('\n'.join(head))
     WANT = ['ENERCC', 'PROT625', 'CHO', 'SUGAR', 'FAT', 'FASAT', 'FIBT', 'NACL', 'K', 'CA', 'MG', 'FE', 'ZN', 'VITC', 'VITD', 'VITB12', 'ALC']

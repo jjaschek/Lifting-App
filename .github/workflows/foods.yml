@@ -17,11 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
       - run: pip install duckdb openpyxl
-      - run: python tools/foods/build.py out
+      - name: Grundnahrungsmittel (BLS)
+        continue-on-error: true
+        run: python tools/foods/build.py out bls
+      - name: Produkte (Open Food Facts)
+        run: python tools/foods/build.py out foods
       - name: Veröffentlichen
         run: |
           cp tools/foods/LICENSE.md out/README.md
