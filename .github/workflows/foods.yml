@@ -1,0 +1,30 @@
+# Baut die Lebensmittel-Datenbank für Lift und legt sie im Zweig „food-data“ ab (immer nur der neueste Stand).
+name: Lebensmittel-Datenbank
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 1'
+  push:
+    branches: [main]
+    paths: ['tools/foods/**', '.github/workflows/foods.yml']
+permissions:
+  contents: write
+concurrency:
+  group: foods
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install duckdb openpyxl
+      - run: python tools/foods/build.py out
+      - name: Veröffentlichen
+        run: |
+          cp tools/foods/LICENSE.md out/README.md
+          cd out && git init -q -b food-data && git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Lebensmittel-Datenbank $(date -u +%F)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" food-data
