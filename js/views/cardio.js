@@ -103,8 +103,8 @@ A.cdDel = async () => {
 let showAllC = false;
 A.toggleAllC = () => { showAllC = !showAllC; render(); };
 export function cardioSection() {
-  const list = sortedC(), shown = showAllC ? list : list.slice(0, 15);
-  return `<div class="sec">Einheiten ${list.length > 15 ? `<button data-act="toggleAllC">${showAllC ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
+  const list = sortedC(), shown = showAllC ? list : list.slice(0, 3);
+  return `<div class="sec">Cardio ${list.length > 3 ? `<button data-act="toggleAllC">${showAllC ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
     ${shown.length ? `<div class="card list" style="padding:2px 14px">${shown.map(x => `<button class="li" data-act="cardioEdit" data-id="${x.id}">
       <span class="exvis sm cdthumb">${thumb(x.type, 40)}</span>
       <div class="t"><b>${esc(cardioLabel(x))}</b><span>${longDate(new Date(x.start))} · ${esc(cardioDetail(x))}</span></div>

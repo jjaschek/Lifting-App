@@ -10,12 +10,10 @@ import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush, restPushOn, setRestPush, pushFeatures, loadFeatures } from '../push.js';
 import { friendsCard } from './friends.js';
 import { linkPush } from '../social.js';
-import { page, row, rows } from '../nav.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.59';
-const PAGES = { body: 'Körperdaten', goals: 'Ernährungsziele', steps: 'Schritte', rest: 'Satzpause', push: 'Erinnerungen', foods: 'Lebensmittel', theme: 'Darstellung', backup: 'Datensicherung', about: 'Über Lift' };
-export const title = () => PAGES[page('more')] || 'Mehr';
+export const VERSION = '2.60';
+export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
 export function openBw() {
@@ -33,50 +31,32 @@ let editMode = null;
 const REV_LABEL = { kcal: 'Start-Kalorien', p: 'Protein (bleibt gleich)', c: 'Kohlenhydrate zum Start', f: 'Fett zum Start' };
 const GOALS = [['kcal', 'Kalorien', 'kcal', 50], ['p', 'Protein', 'g', 5], ['c', 'Kohlenhydrate', 'g', 5], ['f', 'Fett', 'g', 5], ['fib', 'Ballaststoffe', 'g', 1]];
 
-/** Startseite: gruppierte Menüzeilen mit dem aktuellen Wert, alles Weitere auf Unterseiten */
 export function view() {
-  const f = VIEWS[page('more')]; if (f) return f();
   const last = S.bw.slice().sort((a, b) => a.d.localeCompare(b.d)).pop();
-  const mode = modeOn(dk()), rv = mode === 'reverse' ? reverseInfo(dk()) : null, st = S.settings, fi = foodsInfo();
-  return `${friendsCard()}
-    <div class="sec">Du</div>
-    ${rows([
-      row({ p: 'body', ic: 'scale', t: 'Körperdaten', v: last ? fk(last.kg, 1) + ' kg' : '' }),
-      row({ p: 'goals', ic: 'target', t: 'Ernährungsziele', v: `${fk(rv ? rv.kcal : S.goalModes[mode].kcal, 0)} kcal` }),
-      row({ p: 'steps', ic: 'steps', t: 'Schritte', v: fk(st.stepGoal || 10000, 0) })])}
-    <div class="sec">App</div>
-    ${rows([
-      row({ p: 'rest', ic: 'dumbbell', t: 'Satzpause', v: mmss(st.rest) + ' min' }),
-      PUSH_URL ? row({ p: 'push', ic: 'moon', t: 'Erinnerungen', v: pushId() ? 'an' : 'aus' }) : '',
-      row({ p: 'foods', ic: 'food', t: 'Lebensmittel', v: fi ? fk(fi.n, 0) + ' Produkte' : 'nicht geladen' }),
-      row({ p: 'theme', ic: 'sun', t: 'Darstellung', v: { light: 'Hell', auto: 'Wie iPhone' }[st.theme] || 'Dunkel' })])}
-    <div class="sec">Daten</div>
-    ${rows([
-      row({ p: 'backup', ic: 'lock', t: 'Datensicherung', v: st.lastBackup ? new Date(st.lastBackup).toLocaleDateString('de-DE') : 'noch nie' }),
-      row({ p: 'about', ic: 'star', t: 'Über Lift', v: VERSION })])}`;
-}
-const VIEWS = {
-  body: () => {
-    const last = S.bw.slice().sort((a, b) => a.d.localeCompare(b.d)).pop();
-    const b = S.body;
-    return `<div class="card" style="padding:2px 16px">
+  const active = modeOn(dk()); if (!editMode) editMode = active;
+  const rv = editMode === 'reverse' ? reverseInfo(dk()) : null, rp = rv ? revPhase(rv.from) : null;   // laufende Reverse-Phase
+  const g = rp ? rp.start : S.goalModes[editMode], kFromMacros = g.p * 4 + g.c * 4 + g.f * 9, M = MODES[editMode];
+  const b = S.body;
+  return `${friendsCard()}<div class="sec">Körperdaten</div>
+    <div class="card" style="padding:2px 16px">
       <div class="cfgrow"><span>Körpergewicht<small>${last ? (last.d === dk() ? 'heute eingetragen' : 'zuletzt am ' + fromKey(last.d).toLocaleDateString('de-DE')) : 'noch kein Eintrag'}</small></span><button class="valbtn" data-act="bwOpen">${last ? fk(last.kg, 1) + ' kg' : '–'}</button></div>
       <div class="cfgrow"><span>Körpergröße</span><button class="valbtn" data-act="bodyPad" data-k="height">${b.height ? fk(b.height, 0) + ' cm' : '–'}</button></div>
       <div class="cfgrow"><span>Alter</span><button class="valbtn" data-act="bodyPad" data-k="age">${b.age ? fk(b.age, 0) + ' Jahre' : '–'}</button></div>
       <div class="cfgrow"><span>Geschlecht</span><div class="chips">${[['m', 'männlich'], ['w', 'weiblich']].map(([k, l]) => `<button class="chip ${b.sex === k ? 'on' : ''}" data-act="bodySex" data-v="${k}">${l}</button>`).join('')}</div></div>
     </div>
-    <div class="mute tiny" style="padding:0 4px">Für die Schätzung des Kalorienverbrauchs. Größe, Alter und Geschlecht bestimmen den Grundumsatz, der vom Cardio-Verbrauch abgezogen wird.</div>`;
-  },
-  steps: () => `<div class="card" style="padding:2px 16px">
+    <div class="mute tiny" style="padding:0 4px">Für die Schätzung des Kalorienverbrauchs. Größe, Alter und Geschlecht bestimmen den Grundumsatz, der vom Cardio-Verbrauch abgezogen wird.</div>
+
+    <div class="sec">Schritte</div>
+    <div class="card" style="padding:2px 16px">
       <div class="cfgrow"><span>Tagesziel</span><button class="valbtn" data-act="stepGoal">${fk(S.settings.stepGoal || 10000, 0)}</button></div>
       <div class="cfgrow"><span>Automatisch per Kurzbefehl<small>${stepKey() ? 'eingerichtet' : 'aus'}</small></span><button class="valbtn" data-act="stepSetup">${stepKey() ? 'Ändern' : 'Einrichten'}</button></div>
-    </div>`,
-  theme: () => `<div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie iPhone']].map(([k, l]) => `<button class="${(S.settings.theme || 'dark') === k ? 'on' : ''}" data-act="themeSet" data-v="${k}">${l}</button>`).join('')}</div>`,
-  goals: () => {
-    const active = modeOn(dk()); if (!editMode) editMode = active;
-    const rv = editMode === 'reverse' ? reverseInfo(dk()) : null, rp = rv ? revPhase(rv.from) : null;   // laufende Reverse-Phase
-    const g = rp ? rp.start : S.goalModes[editMode], kFromMacros = g.p * 4 + g.c * 4 + g.f * 9, M = MODES[editMode];
-    return `<div class="seg">${Object.entries(MODES).map(([k, m]) => `<button class="${editMode === k ? 'on' : ''}" data-act="goalMode" data-v="${k}">${m.label}${active === k ? ' ●' : ''}</button>`).join('')}</div>
+    </div>
+
+    <div class="sec">Darstellung</div>
+    <div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie iPhone']].map(([k, l]) => `<button class="${(S.settings.theme || 'dark') === k ? 'on' : ''}" data-act="themeSet" data-v="${k}">${l}</button>`).join('')}</div>
+
+    <div class="sec">Ernährungsziele je Modus</div>
+    <div class="seg">${Object.entries(MODES).map(([k, m]) => `<button class="${editMode === k ? 'on' : ''}" data-act="goalMode" data-v="${k}">${m.label}${active === k ? ' ●' : ''}</button>`).join('')}</div>
     <div class="card" style="padding:12px 16px 2px;border-color:color-mix(in srgb,${M.color} 40%,transparent)">
       <div class="row between"><div><b style="color:${M.ink};font-size:17px">${M.label}</b><div class="mute small">${M.desc}</div></div>
       ${active === editMode ? '<span class="pill" style="background:color-mix(in srgb,' + M.color + ' 18%,transparent);color:' + M.ink + '">aktiv</span>' : '<button class="btn sm" style="width:auto" data-act="goalActivate">Ab heute aktiv</button>'}</div>
@@ -84,29 +64,34 @@ const VIEWS = {
       ${editMode === 'reverse' ? `<div class="cfgrow"><span>Zielwert (Erhaltung)<small>${rp ? 'laufende Phase' : S.revCfg.target ? 'eigener Wert' : 'aus dem Kalorienziel von Maintain'}</small></span><button class="valbtn" data-act="revTarget">${fk(rp ? rp.target : S.revCfg.target || S.goalModes.maintain.kcal, 0)} kcal</button></div>
       <div class="cfgrow"><span>Steigerung<small>pro Woche, in kcal</small></span><div class="chips" style="flex-wrap:nowrap;flex:none">${[50, 100, 150].map(v => `<button class="chip ${(rp ? rp.step : S.revCfg.step) === v ? 'on' : ''}" data-act="revStep" data-v="${v}">+${v}</button>`).join('')}</div></div>` : ''}</div>
     ${editMode === 'reverse' ? `<div class="mute tiny" style="padding:0 4px 6px">Startwerte = dein Diät-Niveau (beim Wechsel im Ernährung-Tab werden die Ziele des bisherigen Modus übernommen). Jede Woche steigen die Kalorien um den gewählten Schritt, bis der Zielwert erreicht ist – Protein bleibt gleich, das Plus geht zu ≈ 70 % in Kohlenhydrate, 30 % in Fett. Üblich sind 50–150 kcal pro Woche über 4–10 Wochen. Steigt dein Gewicht schneller als ≈ 0,5 % pro Woche, setz eine Woche aus.</div>` : ''}
-    <div class="mute tiny" style="padding:0 4px">Aus deinen Makros ergeben sich ${fk(kFromMacros, 0)} kcal${Math.abs(kFromMacros - g.kcal) > 100 ? ' – das weicht von deinem Kalorienziel ab.' : '.'}</div>`;
-  },
-  push: () => pushCard(),
-  foods: () => `<div class="sec" style="margin-top:0">Produktdatenbank</div>
+    <div class="mute tiny" style="padding:0 4px">Aus deinen Makros ergeben sich ${fk(kFromMacros, 0)} kcal${Math.abs(kFromMacros - g.kcal) > 100 ? ' – das weicht von deinem Kalorienziel ab.' : '.'}</div>
+
+    ${PUSH_URL ? pushCard() : ''}
+    <div class="sec">Lebensmittel-Datenbank</div>
     ${foodsInfo() && foodsProgress() == null ? `<div class="card"><div class="row between"><div><b>${fk(foodsInfo().n, 0)} Produkte auf dem Gerät</b><div class="mute small">Stand ${foodsInfo().v.split('-').reverse().join('.')} · ${fk(foodsInfo().bytes / 1e6, 0)} MB · wird monatlich erneuert</div></div></div>
       <div class="grid2 mt"><button class="btn sm" data-act="foodsUpd">Jetzt aktualisieren</button><button class="btn sm danger" data-act="foodsDrop">Entfernen</button></div></div>` : foodsCard()}
     <div class="sec">Internetsuche für Lebensmittel</div>
     <div class="card"><div class="row between"><div><b>Tavily</b><div class="mute small">${getKey() ? 'Eingerichtet · Schlüssel nur auf diesem Gerät' : 'Nicht eingerichtet'}</div></div>
       <button class="btn sm" style="width:auto" data-act="keyOpen">${getKey() ? 'Ändern' : 'Einrichten'}</button></div>
       ${getKey() ? '<button class="btn danger sm mt" data-act="keyDel">Schlüssel entfernen</button>' : ''}
-      <div class="mute tiny mt">Sucht Nährwerte im Internet, wenn ein Produkt nicht in der Datenbank ist. Kostenlos bis 1.000 Suchen im Monat.</div></div>`,
-  rest: () => `<div class="chips">${[60, 90, 120, 150, 180, 240].map(s => `<button class="chip ${S.settings.rest === s ? 'on' : ''}" data-act="restDef" data-v="${s}">${mmss(s)} min</button>`).join('')}</div>
-    <div class="mute tiny" style="padding:6px 4px 0">Pro Übung lässt sich die Pause im Plan-Tab einzeln festlegen.</div>`,
-  backup: () => `<div class="card"><div class="mute small mb">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, z. B. in iCloud Drive: Backup exportieren → „In Dateien sichern“ → iCloud Drive.
+      <div class="mute tiny mt">Sucht Nährwerte im Internet, wenn ein Produkt nicht in der Datenbank ist. Kostenlos bis 1.000 Suchen im Monat.</div></div>
+
+    <div class="sec">Standard-Pause</div>
+    <div class="chips">${[60, 90, 120, 150, 180, 240].map(s => `<button class="chip ${S.settings.rest === s ? 'on' : ''}" data-act="restDef" data-v="${s}">${mmss(s)} min</button>`).join('')}</div>
+    <div class="mute tiny" style="padding:6px 4px 0">Pro Übung lässt sich die Pause im Plan-Tab einzeln festlegen.</div>
+
+    <div class="sec">Datensicherung</div>
+    <div class="card"><div class="mute small mb">Alle Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, z. B. in iCloud Drive: Backup exportieren → „In Dateien sichern“ → iCloud Drive.
       <br><b style="color:var(--text)">Letztes Backup: ${S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString('de-DE') : 'noch nie'}</b>${S.settings.lastBackup ? '' : ''}. Lift erinnert dich im Training-Tab, wenn es älter als 7 Tage ist.</div>
       ${storeMeter()}
       <div class="cfgrow" style="padding:12px 0;margin-top:6px"><span>Bilder mitsichern<small>Übungsbilder und Fortschrittsfotos ins Backup aufnehmen</small></span>
         <button class="tgl ${S.settings.backupImg ? 'on' : ''}" role="switch" aria-checked="${!!S.settings.backupImg}" aria-label="Bilder mitsichern" data-act="backupImgTgl"><i></i></button></div>
       <button class="btn" data-act="export">Backup exportieren</button>
       <label class="btn" style="margin:0">Backup importieren<input type="file" id="importIn" accept="application/json,.json" hidden></label>
-      ${hasBackup() ? `<div class="mute tiny mt">Der Stand vor dem letzten Import ist noch gesichert.</div><div class="grid2"><button class="btn sm" data-act="importUndo">Import rückgängig</button><button class="btn sm" data-act="importBakDrop">Sicherung löschen</button></div>` : ''}</div>`,
-  about: () => `<div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL), Bundeslebensmittelschlüssel 4.0, Max Rubner-Institut (CC BY 4.0) · Barcode: ZXing (MIT)</div>`,
-};
+      ${hasBackup() ? `<div class="mute tiny mt">Der Stand vor dem letzten Import ist noch gesichert.</div><div class="grid2"><button class="btn sm" data-act="importUndo">Import rückgängig</button><button class="btn sm" data-act="importBakDrop">Sicherung löschen</button></div>` : ''}</div>
+
+    <div class="mute tiny" style="text-align:center;padding:14px">Lift ${VERSION} · Nährwerte: Open Food Facts (ODbL), Bundeslebensmittelschlüssel 4.0, Max Rubner-Institut (CC BY 4.0) · Barcode: ZXing (MIT)</div>`;
+}
 function pushCard() {
   const on = !!pushId(), h = pushHour();
   let inner;
@@ -117,7 +102,7 @@ function pushCard() {
   else if (!isStandalone()) inner = `<div class="mute small">Öffne Lift über das Icon auf dem Home-Bildschirm (nicht in Safari), um Erinnerungen einzuschalten. Benötigt iOS 16.4 oder neuer.</div>`;
   else if (!pushSupported()) inner = `<div class="mute small">Dieses Gerät unterstützt keine Benachrichtigungen für Web-Apps (iOS 16.4 oder neuer nötig).</div>`;
   else inner = `<div class="mute small mb">Erinnert dich um ${h}:00 Uhr auf dem Sperrbildschirm, wenn du ein Supplement noch nicht abgehakt hast.</div><button class="btn primary sm" data-act="pushOn">Erinnerung einschalten</button>`;
-  return `<div class="card">${inner}</div>`;
+  return `<div class="sec">Supplement-Erinnerung</div><div class="card">${inner}</div>`;
 }
 /** Schalter „Push bei Pausenende“ – nur nutzbar, wenn der Server die Funktion meldet (GET /features) */
 let featAsked = false;

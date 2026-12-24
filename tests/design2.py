@@ -1,7 +1,6 @@
 # Grafik-Runde 2: Makro-Ringe, Leuchtpunkt, Diagrammwerte per Antippen, Leer-Illustrationen, Abzeichen, Rückblick
 import asyncio, subprocess, sys, time
 from playwright.async_api import async_playwright
-import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8803', '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
 URL = 'http://localhost:8803/'
@@ -23,9 +22,8 @@ async def main():
         # 1) Leer-Zustände: Illustration je Tab
         await pg.goto(URL); await pg.wait_for_timeout(500)
         ill = "sel => getComputedStyle(document.querySelector(sel)).getPropertyValue('--ill-b').includes('data:image/svg')"
-        await wege.seite(pg, 'train', 'hist')
         ok('Leer Training mit Illustration:', await pg.evaluate(ill, '#main .empty'))
-        await wege.seite(pg, 'stats', 'training'); await pg.wait_for_timeout(300)
+        await pg.click('nav [data-tab=stats]'); await pg.wait_for_timeout(300)
         ok('Leer Statistik mit Illustration:', await pg.evaluate(ill, '#main .empty'))
         await pg.click('[data-act=statSeg][data-v=cardio]'); await pg.wait_for_timeout(300)
         ok('Cardio eigene Illustration:', await pg.evaluate("document.querySelector('#main .empty').classList.contains('ill-cardio')"))
@@ -34,7 +32,6 @@ async def main():
         await pg.click('nav [data-tab=food]'); await pg.wait_for_timeout(400)
         ok('Makro-Kacheln mit Balken wie vor v2.30 (4/4):', await pg.locator('.macro').count() == 4 and await pg.locator('.macro .bar').count() == 4)
         print('Fett-Karte:', (await pg.locator('.macro').nth(2).inner_text()).replace('\n', ' '))
-        await wege.seite(pg, 'food')
         ok('Leuchtpunkt am Kalorienring:', await pg.locator('.ringwrap .ch-ringdot').count() == 1)
         # 3) Diagrammwerte per Antippen
         await pg.click('nav [data-tab=stats]'); await pg.click('[data-act=statSeg][data-v=body]'); await pg.wait_for_timeout(500)
@@ -52,7 +49,7 @@ async def main():
         await pg.wait_for_timeout(50); shown = await pg.locator('[data-chart=bw] .ch-tip').count()
         await svg.dispatch_event('pointerup', {'pointerType': 'touch', 'pointerId': 7, 'bubbles': True}); await pg.wait_for_timeout(2900)
         ok('Touch: angezeigt und danach ausgeblendet:', shown == 1 and await pg.locator('[data-chart=bw] .ch-tip').count() == 0)
-        await pg.click('[data-act=statSeg][data-v=training]')
+        await pg.click('[data-act=statSeg][data-v=strength]') if await pg.locator('[data-act=statSeg][data-v=strength]').count() else await pg.locator('[data-act=statSeg]').first.click()
         await pg.wait_for_timeout(400)
         bars = pg.locator('svg.ch-ib').first; await bars.scroll_into_view_if_needed(); bx = await bars.bounding_box()
         await pg.mouse.click(bx['x'] + bx['width'] * .5, bx['y'] + bx['height'] * .8); await pg.wait_for_timeout(100)

@@ -12,7 +12,6 @@ import { syncSupps } from './push.js';
 import { celebrate } from './views/gameui.js';
 import './views/review.js';
 import { applyTheme } from './theme.js';
-import { setTab, page, setPage, foldCards } from './nav.js';
 import { pullSteps } from './insights.js';
 import { handleFriendLink, pollMessages, updateBadge, openChatFromUrl } from './views/friends.js';
 import { publish, linkPush } from './social.js';
@@ -31,16 +30,13 @@ if (!TABS.some(t => t[0] === tab)) tab = 'train';
 
 $('nav').innerHTML = TABS.map(([k, l, ic]) => `<button data-tab="${k}">${icon(ic)}${l}</button>`).join('');
 
-$('#back').innerHTML = icon('chevL');
 let celT, celRev = -1;
 function render() {
   const t = TABS.find(x => x[0] === tab), mod = t[3];
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  setTab(tab); if (S.active) setPage('train', '');
-  $('#title').textContent = mod.title(); $('#back').hidden = !page();
+  $('#title').textContent = mod.title();
   resetCharts();
   $('#main').innerHTML = mod.view();
-  if (mod.folds?.()) foldCards($('#main'));
   mountCharts($('#main'));
   updateBadge();
   hydrateMedia($('#main'));
@@ -57,7 +53,6 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-tab]'); if (!t) return;
   if (t.dataset.tab) {
     if (!document.getElementById('modal').hidden) return;
-    if (tab === t.dataset.tab) setPage(tab, '');   // Tipp auf den offenen Tab: zurück zur Startseite
     tab = t.dataset.tab; try { sessionStorage.setItem('lift.tab', tab); } catch (x) {}
     render(); document.body.scrollTo(0, 0); return;
   }

@@ -2,7 +2,6 @@
 # Woche aussetzen, Ende → Maintain, Makros (Protein bleibt), Einstellungen unter Mehr, Migration
 import asyncio, json, subprocess, sys, time
 from playwright.async_api import async_playwright
-import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'tests', 'out'); os.makedirs(OUT, exist_ok=True)
 srv = subprocess.Popen([sys.executable,'-m','http.server','8801','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
@@ -17,7 +16,7 @@ async def main():
           st.S.goalModes.cut = { kcal: 1800, p: 150, c: 170, f: 55, fib: 30 }; st.S.goalModes.maintain = { kcal: 2400, p: 150, c: 300, f: 75, fib: 30 };
           st.setModeFrom(st.dk ? st.dk() : new Date().toISOString().slice(0,10), 'cut'); st.save(); }""")
         await pg.click('nav [data-tab=food]'); await pg.wait_for_timeout(300)
-        await pg.click('[data-act=modeOpen]'); btns = [x.split('\n')[0] for x in await pg.locator('#sheet [data-act=modePick]').all_inner_texts()]; await pg.click('#sheet [data-act=closeSheet]'); print(btns)
+        btns = await pg.locator('[data-act=modeSet]').all_inner_texts(); print(btns)
         assert btns == ['Cut', 'Maintain', 'Bulk', 'Reverse'], btns
         await pg.click('[data-act=modeSet][data-v=reverse]'); await pg.wait_for_timeout(300)
         G = """async k => { const st = await import('/js/store.js'), u = await import('/js/util.js'); const key = k || u.dk();

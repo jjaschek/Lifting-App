@@ -2,7 +2,6 @@
 Import mit Rückgängig, Satz entfernen, Barcode offline, Schlüssel, Farben, Barrierefreiheit …)."""
 import asyncio, subprocess, sys, time, json, datetime
 from playwright.async_api import async_playwright
-import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 PORT = 8792; URL = f'http://localhost:{PORT}/'
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
@@ -40,7 +39,7 @@ async def main():
           if (navigator.storage) navigator.storage.estimate = () => Promise.resolve(window.__est || { usage: 3e6, quota: 2e10 });""")
         assert await pg.evaluate('window.__persist') >= 1, 'persist() nicht angefordert'
         await pg.click('nav [data-tab=more]'); await pg.wait_for_timeout(200)
-        await wege.seite(pg, 'more', 'backup'); await pg.wait_for_timeout(300); meter = await pg.locator('#storeMeter').inner_text(); print('Speicheranzeige:', meter.strip())
+        await pg.wait_for_timeout(100); meter = await pg.locator('#storeMeter').inner_text(); print('Speicheranzeige:', meter.strip())
         assert 'Lift-Daten:' in meter and 'frei für die App: ca. 20 GB' in meter, meter
         w0 = await pg.evaluate('window.__writes')
         for v in ['60', '90', '120', '150', '180']: await pg.click(f'[data-act=restDef][data-v="{v}"]')
@@ -65,7 +64,6 @@ async def main():
         assert await pg.locator('#savebar').count() == 0, 'Balken bleibt nach erfolgreichem Speichern'
         # Warnfarbe, wenn der Gerätespeicher laut Browser zu ≥ 80 % belegt ist
         await pg.evaluate("window.__est = { usage: 9e8, quota: 1e9 }"); await pg.click('nav [data-tab=train]'); await pg.click('nav [data-tab=more]'); await pg.wait_for_timeout(150)
-        await wege.seite(pg, 'more', 'backup'); await pg.wait_for_timeout(300)
         assert 'warn' in (await pg.locator('#storeMeter').get_attribute('class')), 'keine Warnfarbe ab 70 %'
         print('1/2 ok'); await ctx.close()
 

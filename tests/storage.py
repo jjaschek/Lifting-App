@@ -4,7 +4,6 @@ Vorrang des Spiegels bei direkter Änderung, veralteten Spiegel, Import + Rückg
 Hinweis bei Änderung in anderem Fenster ohne Spiegel und Betrieb ganz ohne IndexedDB."""
 import asyncio, subprocess, sys, time, json
 from playwright.async_api import async_playwright
-import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 PORT = 8800; URL = f'http://localhost:{PORT}/'
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
@@ -78,7 +77,7 @@ async def main():
         assert await pg.locator('#savebar').count() == 0
         # weitere Eingabe über die Oberfläche nach dem Neustart
         await pg.click('nav [data-tab=more]'); await pg.wait_for_timeout(300)
-        await wege.seite(pg, 'more', 'backup'); await pg.wait_for_timeout(300); meter = await pg.locator('#storeMeter').inner_text(); print('Speicheranzeige:', ' '.join(meter.split()))
+        meter = await pg.locator('#storeMeter').inner_text(); print('Speicheranzeige:', ' '.join(meter.split()))
         assert 'Lift-Daten:' in meter and 'App-Datenbank' in meter, meter
         await pg.screenshot(path='storage_more.png')
         await pg.click('[data-act=restDef][data-v="120"]'); await pg.wait_for_timeout(500)

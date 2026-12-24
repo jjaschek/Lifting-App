@@ -2,7 +2,6 @@
 # Datum/Uhrzeit/Dauer – danach müssen Rekorde, XP, Abzeichen, Volumen und kcal neu berechnet sein.
 import asyncio, subprocess, sys, time, json
 from playwright.async_api import async_playwright
-import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 srv = subprocess.Popen([sys.executable,'-m','http.server','8794','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 async def key(pg, digits):

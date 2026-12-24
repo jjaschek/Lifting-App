@@ -1,6 +1,5 @@
 import asyncio, subprocess, sys, time, json
 from playwright.async_api import async_playwright
-import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 srv = subprocess.Popen([sys.executable,'-m','http.server','8769','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 async def main():
@@ -34,7 +33,7 @@ async def main():
         await pg.click('nav [data-tab=food]'); print('Ziel Cut:', (await pg.locator('.fstat').inner_text()).split('\n')[2:4])
         await pg.click('[data-act=modeSet][data-v=bulk]'); print('Ziel Bulk:', (await pg.locator('.fstat').inner_text()).split('\n')[2:4])
         await pg.screenshot(path='t_food.png')
-        await pg.click('[data-act=fday][data-v="-1"]'); print('gestern:', await pg.evaluate("async()=>{(await import('/js/nav.js')).back()}") or await pg.locator('.ffoot span').first.inner_text())
+        await pg.click('[data-act=fday][data-v="-1"]'); print('gestern:', await pg.locator('.pill').first.inner_text())
         st=await pg.evaluate("JSON.parse(localStorage.getItem('lift.v1'))"); print('modeHist', st['modeHist'], {k:v['kcal'] for k,v in st['goalModes'].items()})
         print('ERR',errs); await b.close()
 asyncio.run(main()); srv.terminate()

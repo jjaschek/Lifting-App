@@ -4,7 +4,6 @@ import { S, save, modeOn, MODES } from '../store.js';
 import { A, render, openSheet, refreshSheet, closeSheet, sheetHead, numpad, ask, toast, chart } from '../ui.js';
 import { bars, line } from '../charts.js';
 import { PUSH_URL } from '../push.js';
-import { setPage, setOpen } from '../nav.js';
 import {
   stepsOn, stepsKcal, stepsKm, setSteps, stepKey, makeStepKey, clearStepKey, stepPutUrl, pullSteps,
   weightCheck, tdeeEstimate, applyKcalGoal, strengthDrops, deloadActive, deloadAdvice, startDeload, endDeload, backupDue,
@@ -12,7 +11,7 @@ import {
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const PRIO = { warn: 0, good: 1, info: 2 };
-const hint = (level, title, text, btn = '') => ({ level, html: `<details class="card hint ${level}"><summary><b>${title}</b><i class="chv"></i></summary><span>${text}</span>${btn}</details>` });
+const hint = (level, title, text, btn = '') => ({ level, html: `<div class="card hint ${level}"><b>${title}</b><span>${text}</span>${btn}</div>` });
 let hintsAll = false;
 const goNav = t => document.querySelector(`nav [data-tab="${t}"]`)?.click();
 
@@ -41,13 +40,13 @@ export function hintsCard() {
       `<button class="btn sm primary" data-act="reviewOpen" data-y="${pm.getFullYear()}" data-m="${pm.getMonth()}">Rückblick ansehen</button>`));
   }
   out.sort((a, b) => PRIO[a.level] - PRIO[b.level]);
-  const shown = hintsAll ? out : out.slice(0, 1), more = out.length - shown.length;
-  return shown.map(h => h.html).join('') + (more > 0 ? `<button class="morehints" data-act="hintsMore">${more} weitere${more === 1 ? 'r' : ''} Hinweis${more === 1 ? '' : 'e'} anzeigen</button>` : out.length > 1 ? '<button class="morehints" data-act="hintsMore">Weniger anzeigen</button>' : '');
+  const shown = hintsAll ? out : out.slice(0, 2), more = out.length - shown.length;
+  return shown.map(h => h.html).join('') + (more > 0 ? `<button class="morehints" data-act="hintsMore">${more} weitere${more === 1 ? 'r' : ''} Hinweis${more === 1 ? '' : 'e'} anzeigen</button>` : out.length > 2 ? '<button class="morehints" data-act="hintsMore">Weniger anzeigen</button>' : '');
 }
 A.hintsMore = () => { hintsAll = !hintsAll; render(); };
 A.deloadStart = async () => { if (await ask('Deload-Woche ab heute bis Sonntag starten? Neue Trainings bekommen halbe Satzzahl und ca. 10 % weniger Gewicht.', 'Starten')) { startDeload(); render(); toast('Deload-Woche gestartet'); } };
 A.deloadEnd = async () => { if (await ask('Deload-Woche vorzeitig beenden?', 'Beenden')) { endDeload(); render(); } };
-A.goCheckin = () => { setPage('stats', 'body'); setOpen('body|Diät-Check-in'); goNav('stats'); };
+A.goCheckin = () => { A.statSeg && A.statSeg({ v: 'body' }); goNav('stats'); };
 
 // ---------------- Schritte ----------------
 export function stepsCard() {
