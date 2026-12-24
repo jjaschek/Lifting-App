@@ -12,6 +12,7 @@ Sprache der Oberfläche und der Commits: **Deutsch**.
 ## Struktur
 - `js/app.js` Start, Tabs, Event-Delegation (`data-act`, `data-tab`, `data-in`)
 - `js/ui.js` Aktionen-Registry `A`, Sheets, `numpad()`, `ask()`, `toast()`, Charts-Mount
+- `js/nav.js` Unterseiten je Tab (`page()`, `go()`), Menüzeilen `row()`/`rows()`, aufklappbare Bereiche `fold()` und eingeklappte Karten `foldCards()`. **Startseiten bleiben schlank**: Neues kommt auf eine Unterseite oder in einen eingeklappten Bereich, die Zeile zeigt nur den aktuellen Wert (geprüft von `tests/menu.py`). `tests/wege.py` führt Tests durch die Menüs
 - `js/store.js` Datenmodell, Übungsliste `EX`, Migrationen `ADDED`, Satz-Helfer (`setE1`, `setVol`, `setTxt`, einseitige Sätze mit `kgR`/`repsR`)
 - `js/views/*.js` Tabs: train, plan, food, stats, more, cardio, gameui, insightsui, review
 - `js/foods.js` Produktdatenbank (Open Food Facts, Zweig `food-data`, IndexedDB `lift-foods`) und BLS-Grundnahrungsmittel (`data/bls.json`), Suche mit Tippfehlern · `js/label.js` liest Nährwerttabellen aus Text · beide Datenquellen getrennt halten (ODbL/CC BY), erzeugt von `tools/foods/build.py` über `.github/workflows/foods.yml`

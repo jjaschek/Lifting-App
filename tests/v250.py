@@ -1,6 +1,7 @@
 """v2.50: Supersätze, Dropsätze, RIR, Notizen, Scheibenrechner, Tagesform, Plan-Generator, Cardio-Arten, Wasser, Mikronährstoffe, Fotos."""
 import asyncio, base64, io, json, subprocess, sys, time
 from playwright.async_api import async_playwright
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8798', '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')

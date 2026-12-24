@@ -9,19 +9,31 @@ import { cardioOn, CARDIO_COLOR, CARDIO_TYPES } from './cardio.js';
 import { burnedOn, workoutKcal } from '../energy.js';
 import { stepsStats, checkinCard, measuresCard } from './insightsui.js';
 import { photosCard } from './photos.js';
+import { page, setPage, row, rows } from '../nav.js';
 import { waterOn } from '../store.js';
 
-let seg = 'training', exSel = null;
-export const title = () => 'Statistik';
+let exSel = null;
+const SEG = { training: 'Krafttraining', cardio: 'Cardio & Schritte', body: 'Körper', food: 'Ernährung', 'training/ex': 'Übungsfortschritt' };
+export const title = () => SEG[page('stats')] || 'Statistik';
+/** Auf Unterseiten lassen sich die Karten einklappen */
+export const folds = () => !!page('stats');
 const GCOL = { Brust: '#fb923c', 'Rücken': '#60a5fa', Schultern: '#facc15', Bizeps: '#34d399', Trizeps: '#22d3ee', Beine: '#c084fc', Core: '#f472b6', Sonstige: '#8a93a5' };
 
 export function view() {
-  const pm = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
-  return `<button class="reviewbtn" data-act="reviewOpen" data-y="${pm.getFullYear()}" data-m="${pm.getMonth()}">${icon('star')}<span><b>Monatsrückblick</b><small>Dein Monat als animierte Zusammenfassung</small></span>${icon('chevR')}</button>
-    <div class="seg">${[['training', 'Kraft'], ['cardio', 'Cardio'], ['body', 'Körper'], ['food', 'Ernährung']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="statSeg" data-v="${k}">${l}</button>`).join('')}</div>`
-    + (seg === 'training' ? training() : seg === 'cardio' ? cardio() : seg === 'body' ? body() : food());
+  const p = page('stats');
+  if (p) return p === 'training' ? training() : p === 'training/ex' ? exProgress() : p === 'cardio' ? cardio() : p === 'body' ? body() : food();
+  const from = Date.now() - 7 * 864e5, wk = S.workouts.filter(w => w.start > from), cd = (S.cardio || []).filter(c => c.start > from);
+  const bw = S.bw.slice().sort((a, b) => a.d.localeCompare(b.d)).pop(), pm = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+  const ks = []; for (let i = 0; i < 7; i++) { const k = dk(addDays(new Date(), -i)); if (dayEntries(k).length) ks.push(dayTotals(k).kcal); }
+  return `<div class="mute small" style="padding:0 4px 10px">Letzte 7 Tage</div>
+    ${rows([
+      row({ p: 'training', ic: 'dumbbell', t: 'Krafttraining', v: `${wk.length} ${wk.length === 1 ? 'Training' : 'Trainings'}` }),
+      row({ p: 'cardio', ic: 'flame', t: 'Cardio & Schritte', v: cd.length ? `${fk(cd.reduce((a, c) => a + c.min, 0), 0)} min` : '' }),
+      row({ p: 'body', ic: 'scale', t: 'Körper', v: bw ? `${fk(bw.kg, 1)} kg` : '' }),
+      row({ p: 'food', ic: 'food', t: 'Ernährung', v: ks.length ? `Ø ${fk(Math.round(ks.reduce((a, x) => a + x, 0) / ks.length), 0)} kcal` : '' })])}
+    ${rows([row({ act: 'reviewOpen', ic: 'star', t: 'Monatsrückblick', s: 'Dein Monat als animierte Zusammenfassung', x: `data-y="${pm.getFullYear()}" data-m="${pm.getMonth()}"` })])}`;
 }
-A.statSeg = d => { seg = d.v; render(); };
+A.statSeg = d => { setPage('stats', d.v); render(); };
 
 // ---------- Training ----------
 function training() {
@@ -42,12 +54,6 @@ function training() {
   // Sätze pro Muskelgruppe (7 Tage)
   const per = {}; GROUPS.forEach(g => per[g] = 0);
   wk.forEach(w => w.entries.forEach(e => { const g = exById(e.exId)?.group || 'Sonstige'; per[g] += work(e.sets).length; }));
-  // Übungsfortschritt
-  const used = []; ws.forEach(w => w.entries.forEach(e => { if (!used.includes(e.exId)) used.push(e.exId); }));
-  if (!used.includes(exSel)) exSel = used[0];
-  const pts = ws.slice().reverse().map(w => { const e = w.entries.find(x => x.exId === exSel); if (!e) return null; const s = work(e.sets); return s.length ? { x: w.start, e1: Math.max(...s.map(setE1)), top: Math.max(...s.map(setKg)), vol: s.reduce((a, z) => a + setVol(z), 0), sets: s } : null; }).filter(Boolean);
-  const best = pts.length ? Math.max(...pts.map(p => p.e1)) : 0, top = pts.length ? Math.max(...pts.map(p => p.top)) : 0;
-
   return `<div class="grid4">
       <div class="kpi"><span>Trainings · 7 T</span><b>${wk.length}</b></div>
       <div class="kpi"><span>Arbeitssätze · 7 T</span><b>${wk.reduce((a, w) => a + workSetCount(w), 0)}</b></div>
@@ -58,8 +64,17 @@ function training() {
     ${(c => `<div class="card"><h3>Trainierte Muskeln · letzte 7 Tage</h3><div class="mapbox">${bodyMap(toVals(c, 14), { h: 200 })}</div>
       <div class="row between mb"><b>${coveredCount(c)} von ${MKEYS.length} Muskelgruppen</b><span class="mute small">erledigte Arbeitssätze</span></div>
       ${muscleBars(c, { ref: 20, unit: 'Sätze in den letzten 7 Tagen', target: [10, 20] })}</div>`)(doneCoverage(7))}
-    <div class="sec">Übungsfortschritt</div>
-    <div class="chips mb" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px">${used.map(id => `<button class="chip ${id === exSel ? 'on' : ''}" style="flex:none" data-act="statEx" data-id="${id}">${esc(exName(id))}</button>`).join('')}</div>
+    ${rows([row({ p: 'training/ex', ic: 'chart', t: 'Übungsfortschritt', s: 'Maximalgewicht und Volumen je Übung' })])}`;
+}
+/** Unterseite: Fortschritt einer Übung */
+function exProgress() {
+  const ws = sortedW(); if (!ws.length) return '<div class="card empty">Noch keine Trainings gespeichert.</div>';
+  const used = []; ws.forEach(w => w.entries.forEach(e => { if (!used.includes(e.exId)) used.push(e.exId); }));
+  if (!used.includes(exSel)) exSel = used[0];
+  const pts = ws.slice().reverse().map(w => { const e = w.entries.find(x => x.exId === exSel); if (!e) return null; const s = work(e.sets); return s.length ? { x: w.start, e1: Math.max(...s.map(setE1)), top: Math.max(...s.map(setKg)), vol: s.reduce((a, z) => a + setVol(z), 0), sets: s } : null; }).filter(Boolean);
+  const best = pts.length ? Math.max(...pts.map(p => p.e1)) : 0, top = pts.length ? Math.max(...pts.map(p => p.top)) : 0;
+
+  return `<div class="chips mb" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px">${used.map(id => `<button class="chip ${id === exSel ? 'on' : ''}" style="flex:none" data-act="statEx" data-id="${id}">${esc(exName(id))}</button>`).join('')}</div>
     <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">
       <div class="kpi"><span>Bestes 1RM*</span><b>${fk(Math.round(best * 10) / 10)}</b></div>
       <div class="kpi"><span>Max. Gewicht</span><b>${fk(top)}</b></div>
@@ -81,13 +96,13 @@ function body() {
   const d30 = ago(30), d7 = ago(7);
   const sign = v => v == null ? '–' : (v > 0 ? '+' : '') + fk(v, 1);
   return `<button class="btn primary" data-act="bwAdd">${icon('plus')} Gewicht eintragen</button>
-    ${checkinCard()}
     <div class="grid4">
       <div class="kpi"><span>Aktuell</span><b>${last ? fk(last.kg, 1) : '–'} <small>kg</small></b></div>
       <div class="kpi"><span>Ø 7 Tage</span><b>${avg7 ? fk(avg7, 1) : '–'} <small>kg</small></b></div>
       <div class="kpi"><span>Änderung 7 T</span><b>${sign(d7)} <small>kg</small></b></div>
       <div class="kpi"><span>Änderung 30 T</span><b>${sign(d30)} <small>kg</small></b></div></div>
     <div class="card"><h3>Körpergewicht · dicke Linie = 7-Tage-Schnitt</h3>${chart('bw', w => line(pts.slice(-90), { w, color: '#60a5fa', avg: 7 }))}</div>
+    ${checkinCard()}
     ${measuresCard()}
     ${photosCard()}
     <div class="card"><h3>Einträge</h3><div class="list">${bw.slice(-14).reverse().map(b => `<div class="li"><div class="t"><b style="font-weight:600">${fromKey(b.d).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</b></div><span class="v">${fk(b.kg, 1)} kg</span><button class="ic plain" data-act="bwDel" data-d="${b.d}" aria-label="Löschen">${icon('x')}</button></div>`).join('') || '<div class="empty small">Noch keine Einträge</div>'}</div></div>`;

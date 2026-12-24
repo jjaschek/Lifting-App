@@ -1,6 +1,7 @@
 # Supplemente auswählen: Standard, Verlauf (frühere Tage unverändert), eigene Einträge, leere Auswahl, Statistik, Erinnerung
 import asyncio, os, subprocess, sys, time
 from playwright.async_api import async_playwright
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'tests', 'out'); os.makedirs(OUT, exist_ok=True)
 srv = subprocess.Popen([sys.executable,'-m','http.server','8846','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 ok = True

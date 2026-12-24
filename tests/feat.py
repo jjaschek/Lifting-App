@@ -1,5 +1,6 @@
 import asyncio, subprocess, sys, time, json
 from playwright.async_api import async_playwright
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 srv = subprocess.Popen([sys.executable,'-m','http.server','8783','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 async def main():
@@ -61,11 +62,12 @@ async def main():
         await pg.screenshot(path='f_body.png', full_page=True)
         await pg.click('[data-act=statSeg][data-v=cardio]'); await pg.wait_for_timeout(300); await pg.screenshot(path='f_cardio.png')
         # Rückblick
-        await pg.click('.reviewbtn'); await pg.wait_for_timeout(2200); await pg.screenshot(path='f_review.png', full_page=False)
+        await wege.seite(pg, 'stats'); await pg.click('[data-act=reviewOpen]'); await pg.wait_for_timeout(2200); await pg.screenshot(path='f_review.png', full_page=False)
         await pg.locator('#sheet').evaluate("e => e.scrollTop = 700"); await pg.wait_for_timeout(300); await pg.screenshot(path='f_review2.png')
         await pg.keyboard.press('Escape')
         # Plan-Lücken
         await pg.goto('http://localhost:8783/?tab=plan'); await pg.wait_for_timeout(500)
+        await wege.seite(pg, 'plan', 'cov')
         g = pg.locator('.gap').first; await g.scroll_into_view_if_needed(); await pg.locator('.card:has(.gap)').screenshot(path='f_gap.png')
         await pg.locator('[data-act=gapAdd]').first.click(); await pg.locator('[data-act=gapPick]').first.click(); await pg.wait_for_timeout(300)
         # Mehr: hell

@@ -11,6 +11,7 @@ import { webNutrition, getKey, setKey } from '../websearch.js';
 import { burnedOn } from '../energy.js';
 import { syncSupps } from '../push.js';
 import { SUPP_GROUPS } from '../supps.js';
+import { page, fold as foldBox, setOpen } from '../nav.js';
 
 export const MEALS = [['b', 'Frühstück'], ['l', 'Mittagessen'], ['d', 'Abendessen'], ['s', 'Snacks']];
 // Angezeigter Tag. Nicht aktiv gewählt → folgt immer „heute“ (sonst landet morgens alles auf „Gestern“).
@@ -20,7 +21,7 @@ document.addEventListener('visibilitychange', () => {
   if (hiddenAt && Date.now() - hiddenAt > 3 * 3600e3) dayPicked = false;   // nach > 3 h verborgen wieder bei heute starten
   hiddenAt = 0;
 });
-export const title = () => 'Ernährung';
+export const title = () => page('food') === 'day' ? 'Tagesdetails' : 'Ernährung';
 
 /** Reverse Diet: Woche, heutiges Ziel, nächste Steigerung, Fortschritt bis zur Erhaltung */
 function reverseCard(day, isToday) {
@@ -41,18 +42,35 @@ const bar = (v, goal, color) => `<div class="bar"><i style="width:${Math.min(100
 export function view() {
   if (!dayPicked || day > dk()) { day = dk(); dayPicked = false; }
   const es = dayEntries(day), t = dayTotals(day), g = goalsFor(day), isToday = day === dk(), mode = modeOn(day);
-  const left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0, burn = burnedOn(day);
-  const kP = t.p * 4, kC = t.c * 4, kF = t.f * 9, kT = kP + kC + kF;
-  const pct = v => kT ? Math.round(v / kT * 100) : 0;
-  const fatTot = Math.max(t.f, t.good + t.bad);
-  return `<div class="datenav"><button class="ic" data-act="fday" data-v="-1" aria-label="Vortag">${icon('chevL')}</button>
+  const left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0;
+  const nav = `<div class="datenav"><button class="ic" data-act="fday" data-v="-1" aria-label="Vortag">${icon('chevL')}</button>
       <b>${isToday ? 'Heute' : day === dk(addDays(new Date(), -1)) ? 'Gestern' : longDate(fromKey(day))}</b>
-      <button class="ic" data-act="fday" data-v="1" aria-label="Nächster Tag" ${isToday ? 'disabled style="opacity:.3"' : ''}>${icon('chevR')}</button></div>
-
-    ${isToday ? `<div class="seg" style="margin-bottom:12px">${Object.entries(MODES).map(([k, m]) => `<button class="${mode === k ? 'on' : ''}" style="${mode === k ? `background:${m.color};color:#0b0d12` : ''}" data-act="modeSet" data-v="${k}">${m.label}</button>`).join('')}</div>`
-      : `<div class="pill mb" style="background:color-mix(in srgb,${MODES[mode].color} 18%,transparent);color:${MODES[mode].ink}">Modus an diesem Tag: ${MODES[mode].label}</div>`}
-    ${mode === 'reverse' ? reverseCard(day, isToday) : ''}
-    <div class="card fhero">
+      <button class="ic" data-act="fday" data-v="1" aria-label="Nächster Tag" ${isToday ? 'disabled style="opacity:.3"' : ''}>${icon('chevR')}</button></div>`;
+  if (page('food') === 'day') return nav + dayDetails();
+  const mb = (l, v, goal, c) => `<div class="mb1"><div><span>${l}</span><b>${fk(Math.round(v), 0)}<small> / ${fk(goal, 0)} g</small></b></div>${bar(v, goal, c)}</div>`;
+  const sup = suppShown(day), supN = sup.filter(x => suppOn(day)[x.id]).length, wat = waterOn(day), l = x => fk(x / 1000, 2);
+  return `${nav}
+    <div class="card fhero2"><button class="fgo" data-act="go" data-p="day" aria-label="Tagesdetails"><div class="ringwrap">${ring(frac, { size: 118, thick: 12 })}<div class="c"><b>${fk(Math.abs(Math.round(left)), 0)}</b><span>${left >= 0 ? 'kcal übrig' : 'kcal drüber'}</span></div></div>
+      <div class="mbs">${mb('Protein', t.p, g.p, 'var(--prot)')}${mb('Kohlenhydrate', t.c, g.c, 'var(--carb)')}${mb('Fett', t.f, g.f, 'var(--fat)')}</div></button>
+      <div class="ffoot">${isToday ? `<button data-act="modeOpen"><i style="background:${MODES[mode].color}"></i>${MODES[mode].label}</button>` : `<span><i style="background:${MODES[mode].color}"></i>Modus an diesem Tag: ${MODES[mode].label}</span>`}<button data-act="go" data-p="day">Details ${icon('chevR')}</button></div></div>
+    ${mode === 'reverse' && reverseInfo(day) ? foldBox('rev', 'Reverse Diet', `Woche ${reverseInfo(day).week}`, () => reverseCard(day, isToday)) : ''}
+    ${MEALS.map(([m, name]) => {
+      const list = es.filter(e => e.meal === m), k = list.reduce((a, e) => a + e.n.kcal, 0);
+      return foldBox('meal-' + m, name, list.length ? `${fk(Math.round(k), 0)} kcal` : '', () => `${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.portions > 1 ? fk(e.portions) + ' Portionen · ' : ''}${e.quick ? 'Schnelleintrag' : fk(e.g, 0) + ' g'}${e.brand ? ' · ' + esc(e.brand) : ''} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>
+        <button class="plainlink tplbtn" data-act="tplSave" data-m="${m}">Als Vorlage speichern</button>` : '<div class="mute small">Noch nichts eingetragen.</div>'}`,
+      { extra: `<button class="addbtn" data-act="foodAdd" data-m="${m}" aria-label="${name} hinzufügen">${icon('plus')}</button>` });
+    }).join('')}
+    ${es.length ? '' : `<button class="btn ghost" data-act="copyDay">Mahlzeiten vom Vortag übernehmen</button>`}
+    <div class="sp10"></div>
+    ${foldBox('supps', 'Supplemente', sup.length ? `${supN} von ${sup.length}` : 'keine ausgewählt', () => `<div class="supps" style="--n:${suppCols(suppShown(day).length)}">${suppShown(day).map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}" aria-label="${esc(x.label)}">
+      <span class="box">${on ? icon('check') : ''}</span><span class="sl">${esc(x.s)}${x.n.kcal ? `<small>+${x.n.kcal} kcal · ${fk(x.n.f, 1)} g Fett</small>` : ''}</span></button>`; }).join('')}</div><button class="plainlink tplbtn" data-act="suppEdit">${sup.length ? 'Auswahl ändern' : 'Auswählen'}</button>`)}
+    ${foldBox('water', 'Wasser', `${l(wat)} / ${l(S.settings.waterGoal)} l`, waterCard)}`;
+}
+/** Unterseite: alle Werte des Tages */
+function dayDetails() {
+  const es = dayEntries(day), t = dayTotals(day), g = goalsFor(day), isToday = day === dk(), left = g.kcal - t.kcal, frac = g.kcal ? t.kcal / g.kcal : 0, burn = burnedOn(day);
+  const kP = t.p * 4, kC = t.c * 4, kF = t.f * 9, kT = kP + kC + kF, pct = v => kT ? Math.round(v / kT * 100) : 0;
+  return `<div class="card fhero">
       <div class="ringwrap">${ring(frac, { size: 150, thick: 15 })}<div class="c"><b>${fk(Math.abs(Math.round(left)), 0)}</b><span>${left >= 0 ? 'kcal übrig' : 'kcal drüber'}</span></div></div>
       <div class="fstat">
         <div><span>Gegessen</span><b>${fk(Math.round(t.kcal), 0)} kcal</b></div>
@@ -62,9 +80,6 @@ export function view() {
         <div class="tiny" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><span class="lg" style="--c:var(--prot)">P ${pct(kP)} %</span><span class="lg" style="--c:var(--carb)">K ${pct(kC)} %</span><span class="lg" style="--c:var(--fat)">F ${pct(kF)} %</span></div>
       </div>
     </div>
-
-    ${suppHead(day)}<div class="supps" style="--n:${suppCols(suppShown(day).length)}">${suppShown(day).map(x => { const on = !!suppOn(day)[x.id]; return `<button class="supp ${on ? 'on' : ''}" data-act="suppToggle" data-id="${x.id}" aria-pressed="${on}" aria-label="${esc(x.label)}">
-      <span class="box">${on ? icon('check') : ''}</span><span class="sl">${esc(x.s)}${x.n.kcal ? `<small>+${x.n.kcal} kcal · ${fk(x.n.f, 1)} g Fett</small>` : ''}</span></button>`; }).join('')}</div>
     ${burn.total ? `<div class="mute tiny" style="margin:-4px 4px 12px">Verbrannt durch Sport (geschätzt): Kraft ≈ ${fk(burn.strength, 0)} · Cardio ≈ ${fk(burn.cardio, 0)} kcal – wird nicht von deinem Ziel abgezogen.</div>` : ''}
     <div class="grid2 mb">
       <div class="macro"><div class="mh"><span>Protein</span><span>${goalPct(t.p, g.p)}</span></div><div class="mv">${fk(Math.round(t.p), 0)} <small>/ ${fk(g.p, 0)} g</small></div>${bar(t.p, g.p, 'var(--prot)')}</div>
@@ -74,21 +89,12 @@ export function view() {
         <div class="ms"><span class="lg" style="--c:var(--good)">ungesättigt ${fk(Math.round(t.good), 0)} g</span><span class="lg" style="--c:var(--bad)">gesättigt ${fk(Math.round(t.bad), 0)} g</span></div></div>
       <div class="macro"><div class="mh"><span>Ballaststoffe</span><span>${goalPct(t.fib, g.fib)}</span></div><div class="mv">${fk(Math.round(t.fib), 0)} <small>/ ${fk(g.fib, 0)} g</small></div>${bar(t.fib, g.fib, 'var(--fib)')}</div>
     </div>
-
-
-    ${waterCard()}
     ${isToday && es.length ? restCard(t, g) : ''}
-    ${MEALS.map(([m, name]) => {
-      const list = es.filter(e => e.meal === m), k = list.reduce((a, e) => a + e.n.kcal, 0);
-      return `<div class="card meal"><div class="mhd"><div><b>${name}</b><span>${fk(Math.round(k), 0)} kcal</span></div><button class="addbtn" data-act="foodAdd" data-m="${m}" aria-label="${name} hinzufügen">${icon('plus')}</button></div>
-        ${list.length ? `<button class="plainlink tplbtn" data-act="tplSave" data-m="${m}">Als Vorlage speichern</button>` : ''}
-        ${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.portions > 1 ? fk(e.portions) + ' Portionen · ' : ''}${e.quick ? 'Schnelleintrag' : fk(e.g, 0) + ' g'}${e.brand ? ' · ' + esc(e.brand) : ''} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>` : ''}
-      </div>`;
-    }).join('')}
-    ${es.length ? '' : `<button class="btn ghost" data-act="copyDay">Mahlzeiten vom Vortag übernehmen</button>`}
     ${microCard(es)}
     <div class="mute tiny" style="padding:4px">„Gesättigt“ umfasst gesättigte Fettsäuren und Transfette. Fehlt beim Produkt die Angabe zu ungesättigten Fetten, wird sie aus Gesamtfett minus gesättigte Fette geschätzt.</div>`;
 }
+A.modePick = d => { closeSheet(); A.modeSet(d); };
+A.modeOpen = () => openSheet(() => `${sheetHead('Ernährungsmodus')}<div class="card list" style="padding:2px 14px">${Object.entries(MODES).map(([k, m]) => `<button class="li" data-act="modePick" data-v="${k}"><span class="dot" style="--pc:${m.color}"></span><div class="t"><b>${m.label}</b><span style="white-space:normal">${m.desc}</span></div>${modeOn(dk()) === k ? `<span class="v" style="color:var(--acc)">${icon('check')}</span>` : ''}</button>`).join('')}</div><div class="mute tiny" style="padding:0 4px">Die Ziele je Modus stellst du unter „Mehr → Ernährungsziele“ ein.</div>`);
 // ---------- Wasser ----------
 function waterCard() {
   const v = waterOn(day), goal = S.settings.waterGoal, l = x => fk(x / 1000, 2);
@@ -276,7 +282,6 @@ A.suppToggle = d => {
 };
 // ---------- Supplemente auswählen ----------
 const suppCols = n => n <= 5 ? Math.max(3, n) : n === 6 || n === 9 ? 3 : 4;
-const suppHead = key => `<div class="row between supphead"><b>Supplemente</b><button class="plainlink" data-act="suppEdit">${suppShown(key).length ? 'Auswahl ändern' : 'Auswählen'}</button></div>`;
 A.suppEdit = () => openSheet(() => {
   const cur = suppList(dk()).map(x => x.id), own = suppAll().filter(x => x.own);
   const grp = (t, l) => { const h = [...new Set(l.filter(x => cur.includes(x.id) && x.hint).map(x => x.hint))].map(t => `<div class="mute tiny supphint"><b>${l.filter(x => cur.includes(x.id) && x.hint === t).map(x => esc(x.label)).join(', ')}:</b> ${t}</div>`).join('');
@@ -403,6 +408,7 @@ function addBody() {
 function updateBody() { const el = document.getElementById('foodBody'); if (el) el.innerHTML = addBody(); else refreshSheet(); }
 const found = {};
 A.foodAdd = d => {
+  setOpen('meal-' + d.m);   // danach zeigt die Mahlzeit, was drin ist
   meal = d.m || mealOfNow(); q = ''; results = null; err = ''; loading = false; dbRes = null; prepFoods();
   openSheet(() => {
     const name = (MEALS.find(m => m[0] === meal) || [])[1];

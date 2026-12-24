@@ -6,22 +6,32 @@ import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
 import { strengthCalc, workoutKcal, workoutDetail, bwOn } from '../energy.js';
 import { gameCard } from './gameui.js';
-import { bestE1rm } from '../game.js';
+import { bestE1rm, computeGame } from '../game.js';
+import { page, row, rows } from '../nav.js';
 import { prBanner } from '../fx.js';
 import { e1rm } from '../store.js';
-import { hintsCard, stepsCard } from './insightsui.js';
-import { deloadActive } from '../insights.js';
+import { hintsCard, stepsCard, stepsStats } from './insightsui.js';
+import { deloadActive, stepsOn } from '../insights.js';
 import { scheduleRestPush, cancelRestPush } from '../push.js';
 import { openWEdit, openSetType, openRir, applyType, openNote } from './wedit.js';
 import { barOf, plateHtml } from '../plates.js';
 import { readyOn, readyAdj, readyText } from './ready.js';
 
-let showAll = false;
-export const title = () => S.active ? 'Training läuft' : 'Training';
+const PAGES = { steps: 'Schritte', level: 'Level & Tagesziele', hist: 'Verlauf' };
+export const title = () => S.active ? 'Training läuft' : PAGES[page('train')] || 'Training';
 
 export function view() {
-  return S.active ? activeView() : idleView();
+  if (S.active) return activeView();
+  const p = page('train');
+  return p === 'steps' ? stepsCard() + stepsStats() : p === 'level' ? gameCard() + (g => rows([row({ act: 'openAch', ic: 'star', t: 'Abzeichen & Levelweg', v: `${g.unlocked} von ${g.ach.length}` })]))(computeGame()) : p === 'hist' ? histView() : idleView();
 }
+let showAll = false, histSeg = 'k';
+function histView() {
+  const ws = sortedW(), list = showAll ? ws : ws.slice(0, 15);
+  return `<div class="seg">${[['k', 'Krafttraining'], ['c', 'Cardio']].map(([k, l]) => `<button class="${histSeg === k ? 'on' : ''}" data-act="histSeg" data-v="${k}">${l}</button>`).join('')}</div>
+    ${histSeg === 'c' ? cardioSection() : `${list.length ? list.map(histCard).join('') : '<div class="card empty">Noch keine Trainings gespeichert.</div>'}${ws.length > 15 ? `<button class="btn ghost" data-act="toggleAll">${showAll ? 'Weniger anzeigen' : `Alle ${ws.length} anzeigen`}</button>` : ''}`}`;
+}
+A.histSeg = d => { histSeg = d.v; render(); };
 
 // ---------- Ruhezustand ----------
 function idleView() {
@@ -32,7 +42,6 @@ function idleView() {
     const col = did ? safeColor(planById(workoutsOn(k)[0].planId)?.color, '#a3e635') : sk ? SICK_COLOR : (p ? safeColor(p.color) : '');
     return `<button class="${k === today ? 'today' : ''}" data-tab="plan">${w}<span class="mark ${did ? 'done' : sk ? 'sick' : p ? '' : 'none'}" style="--pc:${col || 'transparent'}">${did ? icon('check') : sk ? icon('thermo') : ''}</span><span class="cdot" style="background:${cd ? CARDIO_COLOR : 'transparent'}"></span></button>`;
   }).join('');
-  const ws = sortedW(), list = showAll ? ws : ws.slice(0, 4);
   const sick = isSick(today) && !done.length;
   const pc = sick ? SICK_COLOR : safeColor(plan?.color, '#a3e635');
   if (sick) return `<div class="hero sickhero" style="--pc:${pc}">
@@ -43,30 +52,37 @@ function idleView() {
     </div>
     <div class="strip">${strip}</div>
     ${hintsCard()}
-    ${stepsCard()}
-    ${gameCard()}
-    ${cardioSection()}
-    ${recentSection(ws, list)}`;
+    ${homeRows()}`;
   return `<div class="hero" style="--pc:${pc}">
       <div class="hero-d">${longDate(new Date())}</div>
       <div class="hero-t">${done.length ? 'Erledigt' : plan ? esc(plan.name) : 'Ruhetag'}</div>
       <div class="hero-s">${done.length ? `${done.length} Training heute · ${workSetCount(done[0])} Sätze · ${fk(Math.round(volume(done[0])))} kg Volumen · ≈ ${fk(workoutKcal(done[0]), 0)} kcal`
         : plan ? `${plan.ex.length} Übungen · ${esc(plan.ex.slice(0, 3).map(exName).join(', '))}${plan.ex.length > 3 ? ' …' : ''}`
         : 'Für heute ist nichts geplant. Genieß die Pause oder starte ein Training.'}</div>
-      ${plan && !done.length ? `<button class="btn primary" data-act="startPlan" data-id="${plan.id}">${icon('dumbbell')} ${esc(plan.name)} starten</button>` : ''}
-      <div class="grid2"><button class="btn ghost" style="margin:0" data-act="chooseStart">${plan && !done.length ? 'Anderes Training' : 'Krafttraining'}</button>
-      <button class="btn ghost" style="margin:0;color:${CARDIO_COLOR};border-color:color-mix(in srgb,${CARDIO_COLOR} 40%,transparent)" data-act="cardioNew">${icon("flame")} Cardio</button></div>
-      ${done.length ? '' : `<button class="sicklink" data-act="sickToday" data-v="1">${icon('thermo')} Heute krank</button><button class="sicklink" data-act="readyOpen">${icon('moon')} ${readyOn() ? 'Tagesform: ' + esc(readyText()) : 'Tagesform eintragen'}</button>`}
+      ${plan && !done.length ? `<button class="btn primary" data-act="startPlan" data-id="${plan.id}">${icon('dumbbell')} ${esc(plan.name)} starten</button>` : `<button class="btn ${done.length ? 'ghost' : 'primary'}" data-act="chooseStart">${icon('dumbbell')} ${done.length ? 'Weiteres Training' : 'Training starten'}</button>`}
+      <div class="herorow"><button data-act="cardioNew">${icon('flame')} Cardio</button><button data-act="todayMenu">${icon('dots')} Mehr</button></div>
     </div>
     <div class="strip">${strip}</div>
     ${hintsCard()}
-    ${stepsCard()}
-    ${gameCard()}
-    ${cardioSection()}
-    ${recentSection(ws, list)}`;
+    ${homeRows()}`;
 }
-const recentSection = (ws, list) => `<div class="sec">Letzte Krafttrainings ${ws.length > 4 ? `<button data-act="toggleAll">${showAll ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
-    ${list.length ? list.map(histCard).join('') : '<div class="card empty">Noch keine Trainings gespeichert.</div>'}`;
+/** Zeilen unter dem Tagesplan: kurzer Stand, Details auf der Unterseite */
+function homeRows() {
+  const n = stepsOn(dk()), g = computeGame(), st = g.streaks.active, w = sortedW()[0];
+  return rows([
+    row({ p: 'steps', ic: 'steps', t: 'Schritte', v: `${n ? fk(n, 0) : '–'} / ${fk(S.settings.stepGoal || 10000, 0)}` }),
+    row({ p: 'level', ic: 'trophy', t: `Level ${g.level}`, v: `${g.quests.filter(q => q.done).length}/${g.quests.length} Tagesziele${st ? ` · ${st} ${st === 1 ? 'Tag' : 'Tage'}` : ''}` }),
+    row({ p: 'hist', ic: 'cal', t: 'Verlauf', v: w ? `${esc(planById(w.planId)?.name || 'Training')} · ${new Date(w.start).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}` : '' })]);
+}
+/** Seltenere Aktionen für heute */
+A.todayMenu = () => openSheet(() => {
+  const plan = planFor(dk()), done = workoutsOn(dk()).length, li = (f, ic, t, s, x = '') => `<button class="li" data-act="todayDo" data-f="${f}" ${x}><span class="mic">${icon(ic)}</span><div class="t"><b>${t}</b>${s ? `<span style="white-space:normal">${s}</span>` : ''}</div></button>`;
+  return `${sheetHead('Heute')}<div class="card list" style="padding:2px 14px">
+    ${li('chooseStart', 'dumbbell', plan && !done ? 'Anderes Training' : 'Krafttraining', plan && !done ? `statt ${esc(plan.name)}` : 'Plan wählen oder frei trainieren')}
+    ${done ? '' : li('readyOpen', 'moon', readyOn() ? 'Tagesform ändern' : 'Tagesform eintragen', readyOn() ? esc(readyText()) : 'Schlaf und Muskelkater – passt das Training an')}
+    ${done ? '' : li('sickToday', 'thermo', 'Heute krank', 'Deine Trainingsserie bleibt erhalten', 'data-v="1"')}</div>`;
+});
+A.todayDo = d => { closeSheet(); A[d.f](d); };
 /** Heute krank melden bzw. zurücknehmen */
 A.sickToday = d => { const on = d.v === '1'; setSick(dk(), on); render(); toast(on ? 'Gute Besserung! Heute ist als Krankheitstag eingetragen.' : 'Krankheitstag entfernt'); };
 function histCard(w) {

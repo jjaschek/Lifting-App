@@ -1,6 +1,7 @@
 # Lebensmittel-Datenbank auf dem Gerät: laden, Suche beim Tippen, Tippfehler, Barcode offline, BLS, Etikett lesen, Produkte von Freunden
 import asyncio, gzip, json, os, subprocess, sys, time
 from playwright.async_api import async_playwright
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'tests', 'out'); os.makedirs(OUT, exist_ok=True)
 srv = subprocess.Popen([sys.executable,'-m','http.server','8845','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 ok = True
@@ -81,7 +82,7 @@ async def main():
         check(len(r['p']) == 1 and r['p'][0]['code'] == '4099999999990' and r['p'][0]['n']['kcal'] == 250 and r['p'][0]['n']['salt'] == 1.25 and r['off'] is None, f"Freunde bekommen das Produkt (nur mit Freigabe) {r['p']}")
         check(len(r['bad']) <= 1 and all(x['n']['kcal'] <= 950 for x in r['bad']), 'Fehlerhafte Angaben von anderen werden gefiltert')
         # Verwaltung
-        await pg.evaluate("async()=>(await import('/js/ui.js')).closeAllSheets()"); await pg.click('nav [data-tab=more]'); check('Produkte auf dem Gerät' in await pg.inner_text('#main'), 'Stand unter „Mehr“'); 
+        await pg.evaluate("async()=>(await import('/js/ui.js')).closeAllSheets()"); await wege.seite(pg, 'more', 'foods'); check('Produkte auf dem Gerät' in await pg.inner_text('#main'), 'Stand unter „Mehr“'); 
         await pg.locator('[data-act=foodsDrop]').scroll_into_view_if_needed(); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(OUT, 'foods_more.png'))
         await pg.click('[data-act=foodsDrop]'); await pg.click('[data-act=askYes]'); await pg.wait_for_timeout(300); check(await pg.locator('#main [data-act=foodsLoad]').count() == 1, 'Datenbank lässt sich entfernen')
         if not ok: errs.append('Prüfung fehlgeschlagen')

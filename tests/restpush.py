@@ -2,6 +2,7 @@
 # beim Start/Ändern des Pausentimers, Stornieren bei Abbruch/Training-Ende, Service Worker zeigt Text.
 import asyncio, subprocess, sys, time, json
 from playwright.async_api import async_playwright
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 srv = subprocess.Popen([sys.executable,'-m','http.server','8795','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 PID = '11111111-2222-3333-4444-555555555555'
@@ -14,7 +15,7 @@ async def main():
         pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         await ctx.route('**/lift-push.r7dyn4m2cy.workers.dev/**', lambda r: r.fulfill(status=404, content_type='application/json', headers={'access-control-allow-origin':'*'}, body='{"error":"not found"}'))
         await pg.goto('http://localhost:8795/'); await pg.evaluate(f"localStorage.setItem('lift.pushId', '{PID}')"); await pg.reload()
-        await pg.click('nav [data-tab=more]'); await pg.wait_for_timeout(500)
+        await wege.seite(pg, 'more', 'push'); await pg.wait_for_timeout(500)
         t = pg.locator('[data-act=restPushTgl]')
         assert await t.count() == 1 and await t.is_disabled(), 'ohne Server-Funktion gesperrt'
         assert 'Server-Update nötig' in await pg.locator('#main').inner_text()
@@ -34,7 +35,7 @@ async def main():
         await pg.goto('http://localhost:8795/'); await pg.evaluate(f"localStorage.setItem('lift.pushId', '{PID}')"); await pg.reload()
         # Pausen ohne eingeschalteten Schalter: keine Meldung
         await pg.evaluate("import('./js/views/train.js').then(m => {})")
-        await pg.click('nav [data-tab=more]'); await pg.wait_for_timeout(500)
+        await wege.seite(pg, 'more', 'push'); await pg.wait_for_timeout(500)
         t = pg.locator('[data-act=restPushTgl]')
         assert not await t.is_disabled() and await t.get_attribute('aria-checked') == 'false'
         await pg.locator('.card:has([data-act=restPushTgl])').screenshot(path='rp_card_off.png')

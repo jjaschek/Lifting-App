@@ -2,6 +2,7 @@
 Offline-Suche im Hinzufügen-Sheet, Schnelleintrag (nur kcal & Makros)."""
 import asyncio, subprocess, sys, time, json, math
 from playwright.async_api import async_playwright
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); import wege  # Wege durch die Menüs
 import os; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Repo-Wurzel
 PORT = 8797
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
@@ -103,7 +104,7 @@ async def main():
         assert len(today) == 1 and today[0]['meal'] == 'l' and today[0]['n']['kcal'] == 650 and today[0]['n']['p'] == 35 and today[0]['n']['c'] == 0 and today[0]['name'] == 'Kantine Pasta', today
         row = pg.locator(f'[data-act=entryEdit][data-id="{today[0]["id"]}"]'); rt = await row.inner_text()
         assert 'Schnelleintrag' in rt and ' g ·' not in rt.replace('P 35', ''), rt
-        assert '650' in await pg.locator('.card.meal').nth(1).inner_text()
+        assert '650' in await pg.locator('[data-fold=meal-l]').inner_text()
         await row.click(); await pg.wait_for_timeout(150)
         assert await pg.input_value('[data-in=qkName]') == 'Kantine Pasta'
         await pg.click('[data-act=qkPad][data-k=kcal]'); await key(pg, '700'); await pg.click('[data-act=mealSet][data-v=d]')
