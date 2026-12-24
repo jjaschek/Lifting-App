@@ -23,31 +23,32 @@ async def main():
           for (const n of ['Bankdrücken', 'Langhantelrudern', 'Beinstrecker']) Object.assign(id(n).cfg, { warm: 0, sets: 2, kg: 60, repMin: 8, repMax: 12, step: 2.5 });
           const ids = ['Bankdrücken', 'Langhantelrudern', 'Beinstrecker'].map(n => id(n).id); S.plans.push({ id: 'ssp', name: 'SS', color: '#a3e635', ex: ids, ss: { [ids[0]]: true } }); save(); u.A.startPlan({ id: 'ssp' }); }""")
         await pg.wait_for_timeout(300)
-        assert await pg.locator('.card.ss').count() == 2 and await pg.locator('.sstag').first.inner_text() == 'Supersatz · Übung 1 von 2'
+        assert await pg.locator('.rl.lnk').count() == 1 and await pg.locator('.sstag').first.inner_text() == 'Supersatz · Übung 1 von 2'
         done = lambda e, s: pg.click(f'[data-act=done][data-ei="{e}"][data-si="{s}"]')
         await done(0, 0); await pg.wait_for_timeout(200); assert await pg.locator('#rest').is_hidden() and 'Langhantelrudern' in await pg.inner_text('#toast'), 'im Supersatz keine Pause'
         await done(1, 0); await pg.wait_for_timeout(200); assert await pg.locator('#rest').is_visible(), 'Pause nach der Runde'
         assert (await S())['active']['rest']['ex'].startswith('Bankdrücken'), 'nächster Satz ist wieder Übung 1'
         # Dropsatz: ohne Pause, 20 % leichter vorgeschlagen
-        await pg.click('[data-act=addSet][data-ei="2"]'); await pg.click('[data-act=setTypeOpen][data-ei="2"][data-si="1"]'); await pg.click('[data-act=setTypePick][data-v=d]'); await pg.wait_for_timeout(150)
+        await pg.click('.rail [data-ei="2"]'); await pg.click('[data-act=addSet][data-ei="2"]'); await pg.click('[data-act=setTypeOpen][data-ei="2"][data-si="1"]'); await pg.click('[data-act=setTypePick][data-v=d]'); await pg.wait_for_timeout(150)
         ph = await pg.inner_text('[data-act=editSet][data-ei="2"][data-si="1"][data-f=kg]'); assert ph == '47,5', ph
         await done(2, 0); await pg.wait_for_timeout(200); assert await pg.locator('#rest').is_hidden() and 'Dropsatz' in await pg.inner_text('#toast')
         await done(2, 1); await pg.wait_for_timeout(200); assert await pg.locator('#rest').is_visible()
-        R = '[data-act=rirOpen][data-ei="2"][data-si="0"]'; assert await pg.inner_text(R) == '0', 'RIR steht standardmäßig auf 0'
+        await pg.click('.rail [data-ei="2"]'); R = '[data-act=rirOpen][data-ei="2"][data-si="0"]'; assert await pg.inner_text(R) == '0', 'RIR steht standardmäßig auf 0'
         x = await pg.evaluate("s=>{const r=document.querySelector(s),c=r.parentNode.querySelector('.chk');return [c.getBoundingClientRect().right,r.getBoundingClientRect().left,r.getBoundingClientRect().right,innerWidth]}", R); assert x[0] < x[1] and x[2] < x[3], x
         await pg.click(R); await shot('rir'); await pg.click('[data-act=rirSet][data-v="2"]'); await pg.wait_for_timeout(150); assert await pg.inner_text(R) == '2'
         await pg.click('[data-act=setTypeOpen][data-ei="2"][data-si="0"]'); await shot('type'); await pg.click('[data-act=closeSheet]')
         # Notizen, Scheiben im Zahlenblock
-        await pg.click('[data-act=exMenu][data-ei="0"]'); await shot('menu'); await pg.click('#sheet [data-act=noteEx]'); await pg.fill('#noteIn', 'Griff: <b>Ring</b>'); await pg.click('[data-act=noteOk]'); await pg.wait_for_timeout(150)
+        await pg.click('.rail [data-ei="0"]'); await pg.click('[data-act=exMenu][data-ei="0"]'); await shot('menu'); await pg.click('#sheet [data-act=noteEx]'); await pg.fill('#noteIn', 'Griff: <b>Ring</b>'); await pg.click('[data-act=noteOk]'); await pg.wait_for_timeout(150)
         assert await pg.locator('#modal').is_hidden() and 'Griff: <b>Ring</b>' in await pg.locator('.exnote').first.inner_text()
         await pg.click('[data-act=noteW]'); await pg.fill('#noteIn', 'Gut geschlafen'); await pg.click('[data-act=noteOk]')
         await pg.click('[data-act=editSet][data-ei="0"][data-si="1"][data-f=kg]'); await pg.wait_for_selector('.np-note'); t = await pg.inner_text('.np-note'); assert 'Je Seite: 20' in t, t
         for k in '105': await pg.click(f'[data-act=npKey][data-k="{k}"]')
         t = await pg.inner_text('.np-note'); assert '25 + 15 + 2,5' in t, t; await pg.wait_for_timeout(300); await shot('plates'); await pg.click('#sheet [data-act=closeSheet]')
         # Verschieben und Lösen
-        await pg.click('[data-act=exMenu][data-ei="2"]'); await pg.click('[data-act=exUp]'); await pg.wait_for_timeout(200)
+        await pg.click('.rail [data-ei="2"]'); await pg.click('[data-act=exMenu][data-ei="2"]'); await pg.click('[data-act=exUp]'); await pg.wait_for_timeout(200)
         a = (await S())['active']['entries']; assert a[0].get('ss') and not a[1].get('ss') and len(a[1]['sets']) == 3
-        await pg.click('[data-act=exMenu][data-ei="0"]'); await pg.click('[data-act=ssTgl]'); await pg.wait_for_timeout(150); assert await pg.locator('.card.ss').count() == 0
+        assert await pg.locator('[data-ex]').get_attribute('data-ex') == '1', 'Fokus folgt der verschobenen Übung'
+        await pg.click('.rail [data-ei="0"]'); await pg.click('[data-act=exMenu][data-ei="0"]'); await pg.click('[data-act=ssTgl]'); await pg.wait_for_timeout(150); assert await pg.locator('.rl.lnk').count() == 0
         await shot('train')
         await pg.click('[data-act=finish]'); await pg.click('[data-act=askYes]'); await pg.wait_for_timeout(500)
         w = (await S())['workouts'][-1]; ds = [s for e in w['entries'] for s in e['sets'] if s.get('d')]; assert len(ds) == 1 and ds[0]['kg'] == 47.5 and w['note'] == 'Gut geschlafen' and any(s.get('rir') == 2 for e in w['entries'] for s in e['sets']) and all(('rir' in s) != bool(s.get('w')) for e in w['entries'] for s in e['sets']), w

@@ -141,12 +141,6 @@ function ssGroup(ei) {
   while (a > 0 && es[a - 1].ss) a--; while (b < es.length - 1 && es[b].ss) b++;
   return a === b ? null : [a, b];
 }
-/** Nach einem erledigten Arbeitssatz: nächste Übung derselben Runde (ohne Pause), sonst null */
-function ssNext(ei, round) {
-  const g = ssGroup(ei); if (!g) return null;
-  for (let i = ei + 1; i <= g[1]; i++) { const w = work(S.active.entries[i].sets); if (w[round] && !w[round].done) return i; }
-  return null;
-}
 /** Aufwärm-Platzhalter: Anteil vom ersten Arbeitssatz (eingetragen oder vorgeschlagen) */
 function warmPh(en, s) {
   const c = exById(en.exId)?.cfg || { step: 2.5 };
@@ -154,19 +148,57 @@ function warmPh(en, s) {
   const K = first.kg !== '' ? num(first.kg) : placeholder(en, 0).kg;
   return K ? roundTo(K * s.p, c.step) : null;
 }
+// ---------- Fokus: Es ist immer genau eine Übung offen (S.active.cur) ----------
+const openSi = en => en.sets.findIndex(x => !x.done);
+function curEi() {
+  const es = S.active.entries, c = S.active.cur; if (Number.isInteger(c) && c >= 0 && c < es.length) return c;
+  return Math.max(0, es.findIndex(e => openSi(e) >= 0));
+}
+/** Was kommt nach diesem Satz? { ei, si, rest } – Dropsatz und Supersatz ohne Pause; ei fehlt, wenn nichts mehr offen ist */
+function nextOpen(ei, si, isD = (i, k) => S.active.entries[i].sets[k].done) {
+  const es = S.active.entries, s = es[ei].sets[si], after = es[ei].sets[si + 1];
+  const first = (i, from = 0) => es[i].sets.findIndex((x, k) => k >= from && !isD(i, k));
+  if (after?.d && !isD(ei, si + 1)) return { ei, si: si + 1, rest: 0 };
+  const rest = s.w ? 45 : (exById(es[ei].exId)?.cfg?.rest || S.settings.rest), g = s.w ? null : ssGroup(ei);
+  if (g) {
+    const round = work(es[ei].sets.slice(0, si)).length;
+    for (let i = ei + 1; i <= g[1]; i++) { const w = work(es[i].sets)[round]; if (w && !isD(i, es[i].sets.indexOf(w))) return { ei: i, si: first(i), rest: 0 }; }
+    for (let i = g[0]; i <= g[1]; i++) if (first(i) >= 0) return { ei: i, si: first(i), rest };
+  }
+  if (first(ei, si + 1) >= 0) return { ei, si: first(ei, si + 1), rest };
+  for (let n = 0; n < es.length; n++) { const i = (ei + n) % es.length; if (first(i) >= 0) return { ei: i, si: first(i), rest }; }
+  return { rest: 0 };
+}
+A.goEx = d => { if (!S.active?.entries[+d.ei]) return; S.active.cur = +d.ei; save(); render(); document.body.scrollTo(0, 0); };
+/** Gewicht/Wiederholungen des aktuellen Satzes mit −/+ ändern; bei einseitigen Übungen beide Seiten */
+A.stepSet = d => {
+  const en = S.active?.entries[+d.ei], s = en?.sets[+d.si]; if (!s) return;
+  const ph = setPh(en, +d.si), v = +d.v, kg = d.f === 'kg', has = x => x !== '' && x != null;
+  const next = (val, p) => kg ? fs(Math.max(0, Math.round(((has(val) ? num(val) : p || 0) + v) * 100) / 100)) : String(Math.max(1, (has(val) ? parseInt(val, 10) : p || 0) + v));
+  const R = d.f + 'R'; if (!s.w && exById(en.exId)?.uni && has(s[R])) s[R] = next(s[R]);
+  s[d.f] = next(s[d.f], ph[d.f]); delete s.auto; save(); render();
+};
+function rail(a, cur) {
+  return `<div class="rail" id="rail">${a.entries.map((en, i) => { const w = work(en.sets), d = w.filter(s => s.done).length, full = w.length && d === w.length;
+    return `<button class="rl ${i === cur ? 'on' : ''} ${full ? 'full' : ''} ${en.ss && i < a.entries.length - 1 ? 'lnk' : ''}" style="--p:${w.length ? d / w.length * 100 : 0}%" data-act="goEx" data-ei="${i}" aria-label="${esc(exName(en.exId))}, ${d} von ${w.length} Sätzen"${i === cur ? ' aria-current="true"' : ''}><span class="ring">${exVisual(exById(en.exId), 38)}</span>${full ? `<em>${icon('check')}</em>` : ''}</button>`; }).join('')}
+    <button class="rl add" data-act="addEx" aria-label="Übung hinzufügen"><span class="ring">${icon('plus')}</span></button></div>`;
+}
 function activeView() {
-  const a = S.active, p = planById(a.planId);
+  const a = S.active, p = planById(a.planId), cur = curEi(), en = a.entries[cur];
   const done = a.entries.reduce((n, e) => n + work(e.sets).filter(s => s.done).length, 0);
-  const total = a.entries.reduce((n, e) => n + work(e.sets).length, 0);
-  return `<div class="livebar"><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div><div class="lname">${esc(p?.name || 'Freies Training')}</div>
-      <div class="right"><b>${done}/${total}</b> Sätze · ${fk(liveKcal(), 0)} kcal</div><i class="lprog" style="width:${total ? (done / total * 100).toFixed(1) : 0}%"></i></div>
-    ${a.deload ? '<div class="card hint info" style="margin-top:0"><b>Deload-Training</b><span>Halbe Satzzahl und ca. 10 % weniger Gewicht. Locker bleiben – 3–4 Wiederholungen vor dem Muskelversagen aufhören.</span></div>' : ''}
-    ${a.entries.some(e => e.fac) ? `<div class="card hint info" style="margin-top:0"><b>An deine Tagesform angepasst</b><span>${esc(readyText() || 'Etwas leichter als sonst')}. Betroffene Übungen starten leichter${a.entries.some(e => e.fac && readyAdj(exById(e.exId)?.group).less) ? ' und mit einem Satz weniger' : ''}.</span></div>` : ''}
-    ${a.entries.length ? a.entries.map(exCard).join('') : '<div class="card empty">Füge deine erste Übung hinzu.</div>'}
+  const total = a.entries.reduce((n, e) => n + work(e.sets).length, 0), all = total > 0 && a.entries.every(e => openSi(e) < 0);
+  let nx = -1; for (let n = 1; n < a.entries.length; n++) { const i = (cur + n) % a.entries.length; if (openSi(a.entries[i]) >= 0) { nx = i; break; } }
+  setTimeout(() => { const el = document.querySelector('#rail .on'), box = el?.parentNode; if (box) box.scrollLeft = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2; }, 0);
+  return `<div class="livebar"><div class="tb"><div class="timer" id="elapsed">${dur(Date.now() - a.start)}</div><div class="lname">${esc(p?.name || 'Freies Training')}</div>
+      <div class="right"><b>${done}/${total}</b><span class="kc"> · ${fk(liveKcal(), 0)} kcal</span></div>${all ? '' : '<button class="fin" data-act="finish">Beenden</button>'}</div><i class="lprog" style="width:${total ? (done / total * 100).toFixed(1) : 0}%"></i></div>
+    ${rail(a, cur)}
+    ${a.deload ? '<div class="tnote"><b>Deload-Training:</b> halbe Satzzahl, ca. 10 % leichter. 3–4 Wiederholungen vor dem Muskelversagen aufhören.</div>' : ''}
+    ${en?.fac ? `<div class="tnote"><b>An deine Tagesform angepasst:</b> ${esc(readyText() || 'etwas leichter als sonst')}. Diese Übung startet leichter${readyAdj(exById(en.exId)?.group).less ? ' und mit einem Satz weniger' : ''}.</div>` : ''}
+    ${all ? `<div class="alldone"><b>Alle Sätze geschafft</b><button class="btn primary" data-act="finish">${icon('check')} Training beenden</button></div>` : ''}
+    ${en ? exCard(en, cur) : `<div class="card empty">Füge deine erste Übung hinzu.<button class="btn primary mt" data-act="addEx">${icon('plus')} Übung</button></div>`}
+    ${nx >= 0 ? `<button class="nextex ${openSi(en) < 0 ? 'go' : ''}" data-act="goEx" data-ei="${nx}"><span>${openSi(en) < 0 ? 'Weiter mit' : 'Danach'}</span><b>${esc(exName(a.entries[nx].exId))}</b>${icon('chevR')}</button>` : ''}
     ${a.note ? `<button class="exnote" data-act="noteW">${icon('edit')} ${esc(a.note)}</button>` : ''}
-    <div class="exfoot"><button class="btn sm" data-act="addEx">${icon('plus')} Übung</button>${a.note ? '' : `<button class="btn sm" data-act="noteW">${icon('edit')} Notiz</button>`}</div>
-    <button class="btn primary" data-act="finish">${icon('check')} Training beenden</button>
-    <button class="btn danger" data-act="discard">Training verwerfen</button>`;
+    <div class="wfoot">${a.note ? '' : '<button data-act="noteW">Notiz zum Training</button>'}<button class="red" data-act="discard">Training verwerfen</button></div>`;
 }
 /** Rechte Seite nur, wenn die Übung (noch) einseitig ist und es kein Aufwärmsatz ist – sonst weglassen */
 const sideR = (exId, s) => !s.w && exById(exId)?.uni && s.repsR !== '' && s.repsR != null ? { kgR: num(s.kgR !== '' && s.kgR != null ? s.kgR : s.kg), repsR: parseInt(s.repsR, 10) } : {};
@@ -182,7 +214,7 @@ function lastNote(exId) {
 function exCard(en, i) {
   const e = exById(en.exId) || { name: 'Gelöschte Übung', group: '', cfg: { sets: 0, repMin: 0, repMax: 0 } }, c = e.cfg;
   const last = lastSets(en.exId), lastN = lastNote(en.exId), sug = S.active?.deload ? null : suggestion(en.exId);
-  let wi = 0, wj = 0;
+  let wi = 0, wj = 0; const cs = openSi(en);
   const rows = en.sets.map((s, si) => {
     const isW = !!s.w, nr = isW ? ++wi : ++wj, ph = setPh(en, si);
     if (!isW && e.uni) { if (s.kg !== '' && s.kg != null) ph.kgR = num(s.kg); if (s.reps !== '' && s.reps != null) ph.repsR = parseInt(s.reps, 10); }
@@ -191,13 +223,15 @@ function exCard(en, i) {
     const cell = f => { const has = s[f] !== '' && s[f] != null; return `<button class="cell ${has ? '' : 'ph'}" data-act="editSet" data-ei="${i}" data-si="${si}" data-f="${f}">${has ? esc(s[f]) : ph[f] != null ? fk(ph[f]) : '–'}</button>`; };
     const chk = `<button class="chk" data-act="done" data-ei="${i}" data-si="${si}" aria-label="Satz erledigt">${icon('check')}</button>`;
     const rir = isW ? '<span></span>' : `<button class="cell rir ${s.rir || s.done ? '' : 'ph'}" data-act="rirOpen" data-ei="${i}" data-si="${si}" aria-label="RIR ${rirTxt(s.rir)} ändern">${rirTxt(s.rir)}</button>`;
-    if (!isW && e.uni) return wrap(`<div class="set rr uni ${s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div></div>${chk}${rir}</div>`);
-    return wrap(`<div class="set rr ${isW ? 'w' : s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''}">${lab}${cell('kg')}${cell('reps')}${chk}${rir}</div>`);
+    const stp = f => { const v = f === 'kg' ? c.step || 2.5 : 1, b = (x, l) => `<button data-act="stepSet" data-ei="${i}" data-si="${si}" data-f="${f}" data-v="${x}" aria-label="${f === 'kg' ? 'Gewicht' : 'Wiederholungen'} ${l}">${l}</button>`; return `<span class="stps ${f}">${b(-v, '−' + fk(v))}${b(v, '+' + fk(v))}</span>`; };
+    const now = si === cs, cu = now ? 'cur' : '';
+    if (!isW && e.uni) return wrap(`<div class="set rr uni ${s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''} ${cu}">${lab}<div class="lr"><div class="side"><i>L</i>${cell('kg')}${cell('reps')}</div><div class="side"><i>R</i>${cell('kgR')}${cell('repsR')}</div>${now ? `<div class="side"><i></i>${stp('kg')}${stp('reps')}</div>` : ''}</div>${chk}${rir}</div>`);
+    return wrap(`<div class="set rr ${isW ? 'w' : s.f ? 'f' : s.d ? 'd' : ''} ${s.done ? 'done' : ''} ${cu}">${lab}${cell('kg')}${cell('reps')}${chk}${rir}${now ? stp('kg') + stp('reps') : ''}</div>`);
   }).join('');
   const g = ssGroup(i);
-  return `<div class="card ${g ? 'ss' + (i < g[1] ? ' ssn' : '') : ''}" data-ex="${i}">
-    ${g ? `<div class="sstag">Supersatz · Übung ${i - g[0] + 1} von ${g[1] - g[0] + 1}</div>` : ''}
-    <div class="ex-h"><button class="plainbtn" data-act="exInfo" data-id="${en.exId}" aria-label="Ausführung ansehen">${exVisual(exById(en.exId), 42)}</button><div class="grow"><div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}${e.uni ? ' · einseitig' : ''}</div></div>
+  return `<div class="card stage" data-ex="${i}">
+    <div class="ex-h"><div class="grow">${g ? `<div class="sstag">Supersatz · Übung ${i - g[0] + 1} von ${g[1] - g[0] + 1}</div>` : ''}<div class="ex-n">${esc(e.name)}</div><div class="ex-m">${esc(e.group)} · Ziel ${c.sets} × ${c.repMin}–${c.repMax}${e.uni ? ' · einseitig' : ''}</div></div>
+      <button class="plainbtn" data-act="exInfo" data-id="${en.exId}" aria-label="Ausführung ansehen">${exVisual(exById(en.exId), 58)}</button>
       <button class="ic" data-act="exMenu" data-ei="${i}" aria-label="Mehr: Einstellungen, Notiz, Supersatz, Verschieben, Entfernen">${icon('dots')}</button></div>
     ${e.note ? `<button class="exnote" data-act="noteEx" data-id="${en.exId}">${icon('edit')} ${esc(e.note)}</button>` : ''}
     ${sug?.up ? `<div class="pill up mb">${icon('up')} Ziel erreicht – heute ${fk(sug.kg)} kg probieren</div>`
@@ -207,16 +241,16 @@ function exCard(en, i) {
     ${rows}
     ${en.note ? `<button class="exnote ennew" data-act="noteEn" data-ei="${i}" aria-label="Notiz zu ${esc(e.name)}">${icon('edit')} ${esc(en.note)}</button>` : ''}
     <div class="exfoot"><button class="btn sm addset" data-act="addSet" data-ei="${i}">${icon('plus')} Satz</button>${en.note ? '' : `<button class="btn sm" data-act="noteEn" data-ei="${i}" aria-label="Notiz zu ${esc(e.name)}">${icon('edit')} Notiz</button>`}</div>
-    ${i ? '' : '<div class="mute tiny sethint">Links wischen: löschen · Nummer antippen: Satzart</div>'}
+    ${S.workouts.length > 5 ? '' : '<div class="mute tiny sethint">Links wischen: löschen · Nummer antippen: Satzart</div>'}
   </div>`;
 }
 A.exCfg = d => { if (document.querySelector('#sheet [data-act=rmExM]')) closeSheet(); openExCfg(d.id); };
-A.addEx = () => openExPicker(id => { S.active.entries.push(makeEntry(id)); save(); render(); setTimeout(() => document.body.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60); });
+A.addEx = () => openExPicker(id => { S.active.cur = S.active.entries.push(makeEntry(id)) - 1; save(); render(); document.body.scrollTo(0, 0); });
 A.rmEx = async d => {
   const en = S.active.entries[+d.ei];
   if (en.sets.some(s => s.done) && !(await ask(`${exName(en.exId)} mit erledigten Sätzen entfernen?`, 'Entfernen', true))) return;
   if (+d.ei > 0 && !en.ss) delete S.active.entries[+d.ei - 1].ss;   // Ende eines Supersatzes: Verbindung zur Übung davor lösen
-  S.active.entries.splice(+d.ei, 1); save(); render();
+  const c = curEi(); S.active.entries.splice(+d.ei, 1); S.active.cur = Math.max(0, Math.min(+d.ei < c ? c - 1 : c, S.active.entries.length - 1)); save(); render();
 };
 // ---------- Menü einer Übung: Notiz, Supersatz, Reihenfolge, Entfernen ----------
 A.exMenu = d => {
@@ -240,7 +274,7 @@ A.ssTgl = d => {
 function moveEx(i, v) {   // Supersatz-Verbindungen gehören zur Position, nicht zur Übung
   const es = S.active.entries, j = i + v; if (j < 0 || j >= es.length) return;
   const l = es.map(e => !!e.ss); [es[i], es[j]] = [es[j], es[i]]; es.forEach((e, k) => { if (l[k]) e.ss = true; else delete e.ss; });
-  save(); closeSheet(); render(); document.querySelector(`[data-ex="${j}"]`)?.scrollIntoView({ block: 'center' });
+  const c = curEi(); S.active.cur = c === i ? j : c === j ? i : c; save(); closeSheet(); render();
 }
 A.exUp = d => moveEx(+d.ei, -1);
 A.exDown = d => moveEx(+d.ei, 1);
@@ -360,24 +394,46 @@ A.done = d => {
     }
   }
   if (!(num(s.kg) >= 0) || !(parseInt(s.reps, 10) > 0)) { toast('Bitte Gewicht und Wiederholungen eintragen'); return; }
-  s.done = true; save(); render();
+  s.done = true; const nxt = nextOpen(+d.ei, +d.si); S.active.cur = nxt.ei ?? +d.ei; save(); render();
   if (!s.w) checkPR(en, s);
-  const c = exById(en.exId)?.cfg;
-  const round = work(en.sets.slice(0, +d.si)).length, nx = s.w ? null : ssNext(+d.ei, round), after = en.sets[+d.si + 1];
-  if (after && after.d && !after.done) { stopRest(); toast('Dropsatz: Gewicht runter und direkt weiter'); return; }
-  if (nx != null) { stopRest(); toast(`Weiter ohne Pause: ${exName(S.active.entries[nx].exId)}`); document.querySelector(`[data-ex="${nx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-  const g = s.w ? null : ssGroup(+d.ei);
-  startRest(s.w ? 45 : (c?.rest || S.settings.rest), g ? nextLabel(g[0], -1) : nextLabel(+d.ei, +d.si));
+  if (nxt.ei == null) { stopRest(); return; }   // alles geschafft: keine Pause mehr
+  const n = S.active.entries[nxt.ei].sets[nxt.si];
+  if (!nxt.rest) { stopRest(); if (!d.at) toast(n.d && nxt.ei === +d.ei ? 'Dropsatz: Gewicht runter und direkt weiter' : `Weiter ohne Pause: ${exName(S.active.entries[nxt.ei].exId)}`); return; }
+  startRest(nxt.rest, setName(nxt.ei, nxt.si), d.at);
 };
-/** Nächster offener Satz (für die Push-Nachricht am Pausenende), z. B. „Bankdrücken · Satz 3“ */
-function nextLabel(ei, si) {
-  const es = S.active.entries;
-  for (let i = ei; i < es.length; i++) {
-    const sets = es[i].sets, j = sets.findIndex((x, k) => (i > ei || k > si) && !x.done);
-    if (j >= 0) return `${exName(es[i].exId)} · ${sets[j].w ? 'Aufwärmsatz' : 'Satz ' + (sets.slice(0, j).filter(x => !x.w).length + 1)}`;
+const setName = (ei, si) => { const e = S.active.entries[ei], x = e.sets[si]; return `${exName(e.exId)} · ${x.w ? 'Aufwärmsatz' : 'Satz ' + (work(e.sets.slice(0, si)).length + 1)}`; };
+
+// ---------- Live-Anzeige auf dem Sperrbildschirm (iOS-App) ----------
+// Dort lassen sich Sätze eintragen, während die Web-Ansicht schläft: Die App bekommt alle offenen Sätze in der richtigen
+// Reihenfolge (liveQueue), arbeitet sie selbst ab und gibt die Eingaben später zurück (applyLive).
+export function liveQueue() {
+  const a = S.active, sim = new Set(), out = [], isD = (i, k) => a.entries[i].sets[k].done || sim.has(i + '.' + k);
+  if (!a.entries.length) return out;
+  let ei = curEi(), si = openSi(a.entries[ei]); if (si < 0) { ei = a.entries.findIndex(e => openSi(e) >= 0); si = ei < 0 ? -1 : openSi(a.entries[ei]); }
+  while (si >= 0 && out.length < 80) {
+    const en = a.entries[ei], s = en.sets[si], e = exById(en.exId), c = e?.cfg || {}, ph = setPh(en, si), same = en.sets.filter(x => !!x.w === !!s.w), uni = !s.w && !!e?.uni;
+    const val = (f, alt) => s[f] !== '' && s[f] != null ? num(s[f]) : ph[f] ?? alt, kg = val('kg', 0), reps = Math.round(val('reps', c.repMin || 10));
+    sim.add(ei + '.' + si); const n = nextOpen(ei, si, isD);
+    out.push({ ei, si, ex: en.exId, name: exName(en.exId), label: `${s.w ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : 'Satz'} ${same.indexOf(s) + 1} von ${same.length}`, w: !!s.w, kg, reps, step: c.step || 2.5, rest: n.rest || 0,
+      ...(uni ? { kgR: s.kgR !== '' && s.kgR != null ? num(s.kgR) : s.kg !== '' ? kg : ph.kgR ?? kg, repsR: Math.round(s.repsR !== '' && s.repsR != null ? num(s.repsR) : s.reps !== '' ? reps : ph.repsR ?? reps) } : {}),
+      carry: !s.w && !s.d && s.kg === '' && !lastSets(en.exId) });   // ohne Vorgeschichte gilt das Gewicht des Satzes davor
+    ei = n.ei; si = n.ei == null ? -1 : n.si;
   }
-  const o = es.find(e => e.sets.some(x => !x.done));
-  return o ? exName(o.exId) : '';
+  return out;
+}
+/** Eingaben vom Sperrbildschirm übernehmen; jede nur einmal (fortlaufende Nummer) und nur, wenn der Satz noch passt */
+export function applyLive(ops) {
+  const a = S.active; let n = 0; if (!a || !Array.isArray(ops)) return 0;
+  for (const o of ops.slice().sort((x, y) => x.seq - y.seq)) {
+    if (S.active !== a || o.wid !== a.id || !(o.seq > (a.liveSeq || 0))) continue;
+    a.liveSeq = o.seq; n++;
+    const en = a.entries[o.ei], s = en?.exId === o.ex ? en.sets[o.si] : null; if (!s || s.done || !(o.kg >= 0) || !(o.reps > 0)) continue;
+    s.kg = fs(o.kg); s.reps = String(o.reps); delete s.auto;
+    if (!s.w && exById(en.exId)?.uni) { s.kgR = fs(o.kgR ?? o.kg); s.repsR = String(o.repsR ?? o.reps); }
+    if (o.done) A.done({ ei: o.ei, si: o.si, at: Math.min(Date.now(), +o.at || Date.now()) });
+  }
+  if (n) { save(); render(); }
+  return n;
 }
 /** Neuer Rekord? Vergleicht das geschätzte 1RM des Satzes mit allen früheren Einheiten */
 function checkPR(en, s) {
@@ -404,7 +460,11 @@ A.discard = async () => { if (await ask('Training wirklich verwerfen? Alle Eintr
 // Ist „Push bei Pausenende“ an, bekommt der Server bei jeder Änderung das neue Ende (bzw. die Stornierung)
 let restEnd = 0, restLen = 90, beeped = false, restEx = '';
 function keepRest() { if (!S.active) return; if (restEnd) S.active.rest = { end: restEnd, len: restLen, ...(restEx ? { ex: restEx } : {}) }; else delete S.active.rest; save(); }
-export function startRest(sec, ex = '') { restLen = sec; restEnd = Date.now() + sec * 1000; beeped = false; restEx = ex; keepRest(); scheduleRestPush(restEnd, restEx); tick(); }
+export function startRest(sec, ex = '', at = Date.now()) {
+  restLen = sec; restEnd = at + sec * 1000; beeped = restEnd <= Date.now(); restEx = ex; keepRest();
+  if (beeped) cancelRestPush(); else scheduleRestPush(restEnd, restEx);
+  tick();
+}
 export function stopRest() { const had = restEnd || S.active?.rest; restEnd = 0; if (had) { keepRest(); cancelRestPush(); } tick(); }
 A.restMinus = () => { restEnd = Math.max(Date.now() + 1000, restEnd - 15000); keepRest(); scheduleRestPush(restEnd, restEx); tick(); };
 A.restPlus = () => { restEnd += 15000; restLen += 15; beeped = false; keepRest(); scheduleRestPush(restEnd, restEx); tick(); };
@@ -415,7 +475,7 @@ export function tick() {
   const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = dur(Date.now() - S.active.start);
   const r = document.getElementById('rest'); if (!r) return;
   if (!restEnd) { r.hidden = true; return; }
-  r.hidden = false;
+  r.hidden = false; document.getElementById('restTxt').dataset.next = restEx.split(' · ').reverse().join(' · ');
   const left = Math.ceil((restEnd - Date.now()) / 1000);
   document.getElementById('restProg').style.width = Math.max(0, Math.min(100, (1 - left / restLen) * 100)) + '%';
   if (left > 0) { document.getElementById('restTxt').textContent = 'Pause ' + mmss(left); r.classList.remove('over'); }

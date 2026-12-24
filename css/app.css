@@ -937,49 +937,85 @@ textarea.field{resize:vertical;min-height:110px;line-height:1.4;font-family:inhe
 .suppnew .field{flex:1;min-width:0;margin:0}.suppnew .btn{width:auto;flex:none}
 .suppsel+.suppnew,.supphint+.suppnew{margin-top:10px}
 
-/* v2.57: schlankes Layout im laufenden Training (nur solange .livebar da ist) */
-body:has(.livebar) header{padding-top:calc(var(--safeT) + 8px);padding-bottom:6px}
-body:has(.livebar) header h1{font-size:21px}
-.livebar{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:9px 12px 11px;border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);font-size:12.5px;font-weight:600;color:var(--mute)}
-.livebar .timer{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--acc)}
+/* v2.58: Trainingsmodus – eine Übung im Mittelpunkt, Leiste zum Springen, Sätze als ruhige Tabelle */
+body:has(.livebar) header{display:none}
+#main:has(.livebar){padding-top:0}
+.livebar{position:sticky;top:0;z-index:5;margin:0 -16px;padding:calc(var(--safeT) + 8px) 16px 8px;background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.livebar .tb{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--mute);min-height:34px}
+.livebar .timer{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--text)}
 .livebar .lname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.livebar .right{white-space:nowrap}.livebar .right b{color:var(--text)}
-.lprog{position:absolute;left:0;bottom:0;height:3px;background:var(--acc);border-radius:0 3px 3px 0}
-.lastt{font-size:12.5px;line-height:1.35;color:var(--mute);margin:0 0 6px;overflow-wrap:anywhere}
-.exfoot{display:flex;gap:6px;margin-top:2px}
-#main:has(.livebar) .card{padding:10px 12px;margin-bottom:8px;border-radius:14px}
-#main:has(.livebar) .card.ssn{margin-bottom:0;border-bottom-left-radius:4px;border-bottom-right-radius:4px}
-#main:has(.livebar) .card.ssn+.card.ss{border-top-left-radius:4px;border-top-right-radius:4px}
-#main:has(.livebar) .hint b{font-size:13.5px}#main:has(.livebar) .hint span{font-size:12.5px}
-#main:has(.livebar) .ex-h{gap:9px;margin-bottom:6px}
-#main:has(.livebar) .ex-n{font-size:15px;line-height:1.2}
-#main:has(.livebar) .ex-m{font-size:12px}
-#main:has(.livebar) .ex-h .ic{background:none;width:40px;height:40px;margin-right:-8px}
-#main:has(.livebar) .sstag{font-size:11.5px;margin:-2px 0 5px}
-#main:has(.livebar) .pill.up{font-size:12px;padding:4px 9px;margin-bottom:6px}
-#main:has(.livebar) .lastnote{font-size:12.5px;margin:0 0 6px}
-#main:has(.livebar) .exnote{font-size:12.5px;padding:7px 10px;border-radius:9px;margin:0 0 6px}
-#main:has(.livebar) .exnote.ennew{margin:0 0 6px}
-#main:has(.livebar) .set.rr{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 44px 38px;gap:6px}
-#main:has(.livebar) .set.rr.uni{grid-template-columns:28px minmax(0,1fr) 44px 38px}
-#main:has(.livebar) .set.head{margin-bottom:3px;font-size:11px}
-#main:has(.livebar) .swipe{margin-bottom:5px}
-#main:has(.livebar) button.sn{min-height:36px;font-size:13px}
-#main:has(.livebar) .set .cell,#main:has(.livebar) .chk{height:38px;border-radius:9px}
-#main:has(.livebar) .set .cell{font-size:15.5px;padding:0}
-#main:has(.livebar) .set .cell.rir{font-size:14px}
-#main:has(.livebar) .chk svg{width:19px;height:19px}
-#main:has(.livebar) .set.uni .lr{gap:4px}
-#main:has(.livebar) .set.uni .side{grid-template-columns:12px minmax(0,1fr) minmax(0,1fr);gap:6px}
-#main:has(.livebar) .set.uni .cell{height:35px}
-#main:has(.livebar) .set.uni .chk,#main:has(.livebar) .set.uni .cell.rir{height:auto}
-#main:has(.livebar) .swipe.mv,#main:has(.livebar) .swx{border-radius:9px}
-#main:has(.livebar) .exfoot .btn{flex:1;margin:0;min-height:38px;padding:7px 10px;font-size:13px;border-radius:9px}
-#main:has(.livebar) .exfoot .btn svg{width:15px;height:15px}
-#main:has(.livebar) .sethint{margin-top:7px;font-size:11px}
-#main:has(.livebar)>.exfoot{margin:0 0 8px}
-#main:has(.livebar)>.btn{min-height:44px;padding:10px;font-size:15px;border-radius:12px;margin:0 0 8px}
-#main:has(.livebar)>.btn.danger{background:none;box-shadow:none;border-color:transparent;font-size:13.5px}
-#main:has(.livebar) .exfoot .btn[data-act^=note]{background:none;box-shadow:none;border-color:transparent;color:var(--mute)}
-body:has(.livebar) #rest{padding:5px 5px 5px 14px;border-radius:14px;font-size:15px}
-body:has(.livebar) #rest button{padding:9px 10px;font-size:13px;border-radius:9px;min-height:36px}
+.livebar .right{white-space:nowrap;font-variant-numeric:tabular-nums}.livebar .right b{color:var(--text)}
+.fin{border:1px solid var(--line);background:none;color:var(--text);font:inherit;font-weight:700;border-radius:999px;padding:0 13px;height:34px}
+.lprog{position:absolute;left:0;bottom:0;height:2px;background:var(--acc);border-radius:0 2px 2px 0;transition:width .5s var(--ease)}
+.rail{position:relative;display:flex;gap:9px;overflow-x:auto;margin:0 -16px;padding:12px 16px 10px;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+.rl{position:relative;flex:none;border:0;background:none;padding:0;opacity:.55;transition:opacity .2s}
+.rl .ring{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--acc) var(--p,0%),color-mix(in srgb,var(--text) 13%,transparent) 0)}
+.rl .exvis,.rl .exvis img{border-radius:50%!important}.rl .exvis{outline:2px solid var(--bg)}
+.rl.on{opacity:1}.rl.on::after{content:"";position:absolute;left:50%;bottom:-7px;width:16px;height:3px;margin-left:-8px;border-radius:3px;background:var(--acc)}
+.rl.full{opacity:.8}.rl em{position:absolute;right:-3px;bottom:-1px;width:18px;height:18px;border-radius:50%;background:var(--acc);color:var(--accink);display:grid;place-items:center;box-shadow:0 0 0 2px var(--bg)}
+.rl em svg{width:11px;height:11px;stroke-width:3.5}
+.rl.lnk::before{content:"";position:absolute;left:46px;top:22px;width:9px;height:2px;background:var(--prot)}
+.rl.add{opacity:1}.rl.add .ring{background:none;border:1.5px dashed color-mix(in srgb,var(--text) 25%,transparent);color:var(--mute)}.rl.add svg{width:18px;height:18px}
+.tnote{font-size:12.5px;line-height:1.4;color:var(--mute);margin:2px 0 8px;padding-left:10px;border-left:2px solid var(--carb)}.tnote b{color:var(--text)}
+.alldone{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 4px}.alldone b{font-size:16px}.alldone .btn{width:auto;margin:0;min-height:44px;padding:10px 16px;font-size:14.5px}
+.card.stage{background:none!important;border:0;box-shadow:none!important;padding:8px 0 0;margin:0;border-radius:0}
+.stage .ex-h{align-items:center;gap:6px;margin-bottom:6px}
+.stage .ex-n{font-size:23px;font-weight:800;line-height:1.12;letter-spacing:-.025em;overflow-wrap:anywhere}
+.stage .ex-m{font-size:13px;margin-top:4px}
+.stage .ex-h .ic{background:none;width:38px;height:44px;margin-right:-10px}
+.stage .sstag{font-size:12px;margin:0 0 3px}
+.stage .pill.up{margin-bottom:8px}
+.lastt{font-size:13px;line-height:1.4;color:var(--mute);margin:0 0 8px;overflow-wrap:anywhere}
+.stage .lastnote{margin:0 0 8px}
+.stage .exnote{padding:7px 10px;border-radius:10px;font-size:13px;margin:0 0 8px}.stage .exnote.ennew{margin:8px 0 0}
+.stage .set.rr{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 46px 40px;gap:0 6px}
+.stage .set.rr.uni{grid-template-columns:30px minmax(0,1fr) 46px 40px}
+.stage .set.head{margin:0;padding-bottom:4px;font-size:11px}
+.stage .swipe{margin:0;border-top:1px solid var(--line)}
+.stage .swipe.mv{border-radius:0}.stage .swx{border-radius:10px;top:3px;bottom:3px}
+.stage button.sn{min-height:42px;font-size:13.5px}
+.stage .set .cell,.stage .chk{height:42px;background:none!important;box-shadow:none!important;border:0!important}
+.stage .set .cell{font-size:17px;padding:0}.stage .set .cell.rir{font-size:14px;color:var(--mute)}
+.stage .chk::before{content:"";grid-area:1/1;width:28px;height:28px;border-radius:50%;border:2px solid color-mix(in srgb,var(--text) 20%,transparent)}
+.stage .chk svg{grid-area:1/1;width:16px;height:16px;stroke-width:3;opacity:0}
+.stage .set.done .cell{color:var(--mute)}
+.stage .set.done .chk{color:var(--accink)}.stage .set.done .chk::before{background:var(--acc);border-color:var(--acc)}.stage .set.done .chk svg{opacity:1}
+.stage .set.w.done .chk::before{background:var(--carb);border-color:var(--carb)}.stage .set.f.done .chk::before{background:var(--warn);border-color:var(--warn)}.stage .set.d.done .chk::before{background:var(--fib);border-color:var(--fib)}
+.stage .set.uni .lr{gap:0;padding:2px 0}.stage .set.uni .side{grid-template-columns:12px minmax(0,1fr) minmax(0,1fr);gap:6px}
+.stage .set.uni .cell{height:35px}.stage .set.uni .chk,.stage .set.uni .cell.rir{height:auto}
+/* aktueller Satz */
+.stage .swipe:has(>.cur){border-top-color:transparent}.stage .swipe:has(>.cur)+.swipe{border-top-color:transparent}
+.stage .set.cur{background:var(--card);border-radius:16px;padding:8px 6px 8px 0;margin:2px 0;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 55%,transparent),var(--shadow)}
+.stage .set.w.cur{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--carb) 55%,transparent),var(--shadow)}
+.stage .set.cur .sn{color:var(--acc);font-size:15px}.stage .set.w.cur .sn{color:var(--carb)}
+.stage .set.cur .cell:not(.rir){font-size:24px;font-weight:800;letter-spacing:-.02em}
+.stage .set.cur .cell.ph:not(.rir){color:color-mix(in srgb,var(--text) 72%,transparent)}
+.stage .set.uni.cur .cell:not(.rir){font-size:19px}
+.stage .set.cur:not(.uni) .sn,.stage .set.cur:not(.uni) .chk,.stage .set.cur:not(.uni) .rir{grid-row:1/3;height:auto;align-self:stretch}
+.stage .set.cur.w>span:not(.stps){grid-row:1/3}
+.stage .set.cur .chk{background:var(--acc)!important;color:var(--accink);border-radius:12px}.stage .set.w.cur .chk{background:var(--carb)!important}
+.stage .set.cur .chk::before{display:none}.stage .set.cur .chk svg{opacity:1;width:22px;height:22px}
+.stps{display:grid;grid-template-columns:1fr 1fr;gap:4px}.stps.kg{grid-column:2}.stps.reps{grid-column:3}
+.set:not(.uni)>.stps{grid-row:2}
+.stps button{height:36px;border:0;border-radius:9px;padding:0;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text);font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;touch-action:manipulation}
+.stps button:active{background:color-mix(in srgb,var(--acc) 30%,transparent)}
+.exfoot{display:flex;gap:6px;border-top:1px solid var(--line);padding-top:4px}
+.exfoot .btn{flex:1;margin:0;min-height:40px;padding:6px 10px;font-size:13.5px;background:none!important;box-shadow:none;border:0;color:var(--mute)}
+.exfoot .btn svg{width:15px;height:15px}
+.stage .sethint{margin-top:4px}
+.nextex{display:flex;align-items:center;gap:8px;width:100%;margin:12px 0 8px;padding:0 12px;min-height:46px;border:1px solid var(--line);border-radius:14px;background:none;color:var(--text);font:inherit;font-size:14px;text-align:left}
+.nextex span{color:var(--mute)}.nextex b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nextex svg{width:18px;height:18px;color:var(--mute)}
+.nextex.go{background:var(--acc);border-color:var(--acc);color:var(--accink)}.nextex.go span,.nextex.go svg{color:inherit}
+.wfoot{display:flex;justify-content:center;gap:18px;padding-top:4px}
+.wfoot button{border:0;background:none;color:var(--mute);font:inherit;font-size:13px;font-weight:600;min-height:40px;padding:0 6px}.wfoot .red{color:var(--warn)}
+/* Pause: gefüllte Leiste statt Strich, mit dem nächsten Satz */
+body:has(.livebar) #rest{overflow:hidden;isolation:isolate;padding:6px 6px 6px 16px;border-radius:18px;font-size:19px;font-weight:800}
+body:has(.livebar) #rest .prog{height:100%;opacity:.18;z-index:-1}
+body:has(.livebar) #rest button{min-height:38px;padding:0 11px;margin-left:5px;border-radius:11px;font-size:13.5px}
+body:has(.livebar) #restTxt{min-width:0}
+body:has(.livebar) #restTxt[data-next]::after{content:attr(data-next);display:block;font-size:12px;font-weight:600;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body:has(.livebar) #rest>span:last-of-type{flex:none}
+@media(max-width:350px){.livebar .kc{display:none}.stage .ex-n{font-size:20px}.stage .set.rr{grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) 42px 34px;gap:0 4px}.stage .set.rr.uni{grid-template-columns:26px minmax(0,1fr) 42px 34px}.stage .set.cur .cell:not(.rir){font-size:20px}.stage .set.uni.cur .cell:not(.rir){font-size:16px}.stps button{font-size:12px}}
+.stage .set.head,.stage .set:not(.cur){padding-right:6px}
+[data-theme=light] body:has(.livebar) #rest:not(.over),body[data-theme=light]:has(.livebar) #rest:not(.over){background:#fff;color:#2f5207;border-color:color-mix(in srgb,var(--acc) 45%,transparent);box-shadow:0 10px 30px -12px rgba(15,23,42,.45)}
+[data-theme=light] body:has(.livebar) #rest:not(.over) button{background:rgba(15,23,42,.07)}

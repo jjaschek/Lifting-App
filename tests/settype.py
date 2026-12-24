@@ -54,10 +54,11 @@ async def main():
         # abhaken und speichern: f bleibt erhalten, zählt als Arbeitssatz
         for i in range(4):
             await rows.nth(i).locator('.chk').tap(); await pg.wait_for_timeout(120)
-        await pg.screenshot(path='st_done.png')
+        assert await pg.locator('[data-ex]').get_attribute('data-ex') == '1', 'nach dem letzten Satz weiter zur nächsten Übung'
+        await pg.locator('.rail [data-ei="0"]').tap(); await pg.wait_for_timeout(150); await pg.screenshot(path='st_done.png')
         await pg.evaluate("document.documentElement.dataset.theme='light'"); await swipe(rows.nth(3), -90); await pg.screenshot(path='st_light.png'); await pg.evaluate("document.documentElement.dataset.theme='dark'")
         # einseitige Übung: Wechsel in beide Richtungen, L/R nur bei Arbeitssätzen; Löschen über das Fenster
-        c2 = pg.locator('#main .card:has(.addset)').nth(1); assert await c2.locator('.set.uni').count() == 2
+        await pg.locator('.rail [data-ei="1"]').tap(); await pg.wait_for_timeout(150); c2 = pg.locator('#main .card:has(.addset)').first; assert await c2.locator('.set.uni').count() == 2
         await c2.locator('button.sn').first.tap(); await pg.locator('[data-act=setTypePick][data-v=f]').tap(); await pg.wait_for_timeout(150); assert await c2.locator('.set.uni.f').count() == 1
         await c2.locator('button.sn').first.tap(); await pg.locator('[data-act=setTypeDel]').tap(); await pg.wait_for_timeout(150); assert await c2.locator('.set.uni').count() == 2
         await pg.locator('[data-act=finish]').tap(); await pg.locator('[data-act=askYes]').tap(); await pg.wait_for_timeout(500)

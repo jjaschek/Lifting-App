@@ -107,7 +107,7 @@ async def main():
         assert tb['y'] + tb['height'] <= rb['y'] + 1, (tb, rb); assert tb['y'] >= lb['y'] + lb['height'], (tb, lb)
         await pg.screenshot(path='af_rest_toast.png')
         # Satz hinzufügen
-        card = pg.locator('#main .card').filter(has=pg.locator('[data-act=addSet]')).nth(1)
+        await pg.click('[data-act=goEx][data-ei="1"]'); card = pg.locator('#main .card').filter(has=pg.locator('[data-act=addSet]')).first
         n1 = await card.locator('.set:not(.head)').count(); await card.locator('[data-act=addSet]').click(); await pg.wait_for_timeout(200)
         assert await card.locator('.set:not(.head)').count() == n1 + 1
         # abgelaufene Pause beim Laden: läuft aus (> 30 s vorbei → weg)
