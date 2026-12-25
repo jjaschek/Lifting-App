@@ -1,0 +1,65 @@
+// Apple Watch (nur iOS-App): Was die Uhr braucht (watchData) und was sie zurückgibt (applyWatch).
+// Die Uhr trainiert auch ohne iPhone. Alles kommt mit fester Kennung an und zählt deshalb nur einmal.
+import { S, save, exById, planFor, dayTotals, goalsFor, suppShown, suppOn, waterOn } from './store.js';
+import { dk, addDays } from './util.js';
+import { render } from './ui.js';
+import { buildActive, liveQueue, applyLive, workoutFromOps, endActive, measured } from './views/train.js';
+import { ACT, anyCardioCalc, bwOn } from './energy.js';
+
+/** Pläne mit fertigen Satzvorschlägen und der heutige Stand */
+export function watchData() {
+  const day = dk(), week = {}, keep = S.active, plans = [];
+  for (let i = 0; i < 7; i++) { const k = dk(addDays(new Date(), i)), p = planFor(k); if (p) week[k] = p.id; }   // damit die Uhr den Tagesplan auch ohne iPhone kennt
+  try {
+    for (const p of S.plans) {
+      const a = buildActive(p.id); if (!a.entries.length) continue;
+      S.active = a;   // liveQueue() arbeitet immer am laufenden Training
+      plans.push({ id: p.id, name: p.name, color: p.color || '#a3e635', queue: liveQueue(), entries: JSON.stringify({ entries: a.entries, deload: !!a.deload }) });
+    }
+  } finally { S.active = keep; }
+  const t = dayTotals(day), g = goalsFor(day), on = suppOn(day), r = x => Math.round(x || 0);
+  return { plans, week, today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
+}
+
+const okTime = t => t > 1.5e12 && t < Date.now() + 6e5;
+/** Training, das auf der Uhr gestartet wurde → wie ein hier gestartetes; null, wenn es unbrauchbar ist */
+function fromWatch(s) {
+  let d; try { d = JSON.parse(s.entries); } catch (e) { return null; }
+  if (!Array.isArray(d?.entries) || !okTime(s.start)) return null;
+  const entries = d.entries.filter(e => e && Array.isArray(e.sets));
+  return entries.length === d.entries.length && entries.every(e => exById(e.exId)) ? { id: s.wid, start: s.start, planId: s.planId || null, entries, ...(d.deload ? { deload: true } : {}) } : null;
+}
+/** Trainings und Einträge der Uhr übernehmen. Ergebnis: was erledigt ist (die App löscht es erst nach dem Speichern)
+ *  und was die Uhr schon selbst in Apple Health eingetragen hat. */
+export function applyWatch({ sessions = [], items = [] } = {}) {
+  const out = { wids: [], items: [], health: [], n: 0 };
+  for (const s of sessions.slice().sort((a, b) => a.start - b.start)) {
+    const f = s.finish, ops = Array.isArray(s.ops) ? s.ops : [];
+    if (S.workouts.some(w => w.id === s.wid)) { if (f || s.foreign) out.wids.push(s.wid); continue; }
+    if (s.foreign && S.active?.id !== s.wid) {
+      if (f?.discard) { out.wids.push(s.wid); continue; }
+      if (S.active && !f) continue;              // hier läuft schon etwas: warten, bis die Uhr fertig ist
+      const a = fromWatch(s); if (!a) { out.wids.push(s.wid); continue; }
+      if (f) { const w = workoutFromOps(a, ops, f.at, f); if (w) { S.workouts.push(w); if (f.saved) out.health.push(w.id); } out.wids.push(s.wid); out.n++; continue; }
+      S.active = a; out.n++;
+    }
+    if (S.active?.id !== s.wid) { if (f) out.wids.push(s.wid); continue; }
+    out.n += applyLive(ops);
+    if (f) { const w = endActive(f.at, f, f.discard); if (w && f.saved) out.health.push(w.id); out.wids.push(s.wid); out.n++; }
+  }
+  for (const x of items) {
+    out.items.push(x.id); if (S.watchSeen.includes(x.id)) continue;
+    S.watchSeen.push(x.id); S.watchSeen = S.watchSeen.slice(-200); out.n++;
+    if (x.kind === 'cardio' && okTime(x.start) && x.min > 0) {
+      const km = x.km > 0 ? Math.round(x.km * 100) / 100 : 0, base = { id: x.id, type: x.type, start: x.start, min: Math.max(1, Math.round(x.min)), kcal: 0, ...measured(x) };
+      const kmh = km ? Math.round(km / (x.min / 60) * 10) / 10 : 0;
+      S.cardio.push(x.type === 'treadmill' ? { ...base, kmh, incline: 0, km } : x.type === 'run' ? { ...base, kmh, km } : { ...base, type: ACT[x.type] || x.type === 'kickbox' ? x.type : 'walk', level: 'normal', km: 0, ...(km && ACT[x.type]?.dist ? { dist: km } : {}) });
+      const c = S.cardio.at(-1); if (!c.kcal) c.kcal = anyCardioCalc(c, bwOn(dk(new Date(c.start)))).kcal;
+      if (x.saved) out.health.push(x.id);
+    } else if (x.kind === 'water' && /^\d{4}-\d{2}-\d{2}$/.test(x.day)) S.food.water[x.day] = Math.max(0, Math.min(20000, waterOn(x.day) + (+x.ml || 0)));
+    else if (x.kind === 'supp' && /^\d{4}-\d{2}-\d{2}$/.test(x.day)) { const o = S.food.supp[x.day] = S.food.supp[x.day] || {}; if (x.on) o[x.sid] = true; else delete o[x.sid]; }
+    else if (x.kind === 'stats') { const w = S.workouts.find(w => w.id === x.wid); if (w) Object.assign(w, measured(x)); }
+  }
+  if (out.n) { save(); if (document.getElementById('modal').hidden) render(); }
+  return out;
+}

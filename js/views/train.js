@@ -74,7 +74,7 @@ function histCard(w) {
   return `<details class="card"><summary class="row">
       <span class="dot" style="--pc:${safeColor(p?.color)}"></span>
       <div class="grow"><b>${esc(p?.name || 'Training')}</b> <span class="mute small">· ${longDate(d)}</span>
-      <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ≈ ${fk(workoutKcal(w), 0)} kcal</div></div></summary>
+      <div class="mute small">${Math.max(1, Math.round((w.end - w.start) / 60000))} min · ${workSetCount(w)} Sätze · ${fk(Math.round(volume(w)))} kg · ${w.kcal ? '' : '≈ '}${fk(workoutKcal(w), 0)} kcal${w.hr ? ` · Ø ${w.hr} Puls` : ''}</div></div></summary>
     <div class="list mt">${w.entries.map(e => `<div class="li"><div class="t"><b>${esc(exName(e.exId))}${e.ss ? ' <small class="mute">+ Supersatz</small>' : ''}</b><span>${work(e.sets).map(s => setTxt(s, fk)).join(' · ')}</span>${e.note ? `<span class="ennote">${icon('edit')} ${esc(e.note)}</span>` : ''}</div></div>`).join('')}</div>
     ${w.note ? `<div class="small mt" style="white-space:pre-wrap"><b>Notiz:</b> ${esc(w.note)}</div>` : ''}
     ${kcalNote(w)}
@@ -84,8 +84,8 @@ function histCard(w) {
 function kcalNote(w) {
   const d = workoutDetail(w);
   return `<div class="card" style="background:var(--card2);margin:10px 0 0;padding:12px 14px">
-    <div class="small" style="font-weight:700;margin-bottom:4px">Verbrauch ≈ ${fk(d.kcal, 0)} kcal</div>
-    <div class="mute tiny">${fk(Math.round(d.min), 0)} min ${d.estimated ? '(aus Sätzen geschätzt)' : 'Trainingszeit'} · ${d.sets} Sätze inkl. Aufwärmen · ${fk(Math.round(d.vol), 0)} kg bewegt · Intensität ${fk(d.met, 1)} MET · ${d.known ? fk(d.bodyKg, 1) + ' kg Körpergewicht' : 'Standard 75 kg (kein Gewicht eingetragen)'} · Grundumsatz abgezogen</div></div>`;
+    <div class="small" style="font-weight:700;margin-bottom:4px">Verbrauch ${d.measured ? '' : '≈ '}${fk(d.kcal, 0)} kcal${w.hr ? ` · Puls Ø ${w.hr}${w.hrMax ? `, max. ${w.hrMax}` : ''}` : ''}</div>
+    <div class="mute tiny">${fk(Math.round(d.min), 0)} min ${d.estimated ? '(aus Sätzen geschätzt)' : 'Trainingszeit'} · ${d.sets} Sätze inkl. Aufwärmen · ${fk(Math.round(d.vol), 0)} kg bewegt · ${d.measured ? 'Kalorien gemessen von der Apple Watch' : `Intensität ${fk(d.met, 1)} MET · ${d.known ? fk(d.bodyKg, 1) + ' kg Körpergewicht' : 'Standard 75 kg (kein Gewicht eingetragen)'} · Grundumsatz abgezogen`}</div></div>`;
 }
 A.toggleAll = () => { showAll = !showAll; render(); };
 A.editW = d => openWEdit(d.id);
@@ -104,12 +104,13 @@ function makeEntry(exId) {
   const sets = Array.from({ length: Math.max(1, (dl ? Math.ceil(c.sets / 2) : c.sets) - (dl ? 0 : adj.less)) }, () => ({ kg: '', reps: '', ...(e.uni ? { kgR: '', repsR: '' } : {}), done: false }));
   return { exId, sets: warm.concat(sets), ...(adj.f < 1 ? { fac: adj.f } : {}) };
 }
-function start(planId, exIds) {
+/** Neues Training mit Vorschlägen für jeden Satz, noch nicht gestartet */
+export function buildActive(planId, exIds = (planById(planId)?.ex || []).filter(id => exById(id) && !exById(id).hidden)) {
   const ss = planById(planId)?.ss || {};
-  S.active = { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map((id, i) => ({ ...makeEntry(id), ...(ss[id] && i < exIds.length - 1 ? { ss: true } : {}) })), ...(deloadActive() ? { deload: true } : {}) };
-  save(); render(); document.body.scrollTo(0, 0);
+  return { id: uid(), start: Date.now(), planId: planId || null, entries: exIds.map((id, i) => ({ ...makeEntry(id), ...(ss[id] && i < exIds.length - 1 ? { ss: true } : {}) })), ...(deloadActive() ? { deload: true } : {}) };
 }
-A.startPlan = d => { const p = planById(d.id); if (p) start(p.id, p.ex.filter(id => exById(id) && !exById(id).hidden)); };
+function start(planId, exIds) { S.active = buildActive(planId, exIds); save(); render(); document.body.scrollTo(0, 0); }
+A.startPlan = d => { const p = planById(d.id); if (p) start(p.id); };
 A.chooseStart = () => openSheet(() => `${sheetHead('Training starten')}
   <div class="card list" style="padding:4px 14px">${S.plans.map(p => `<button class="li" data-act="startPick" data-id="${esc(p.id)}"><span class="dot" style="--pc:${safeColor(p.color)}"></span><div class="t"><b>${esc(p.name)}</b><span>${p.ex.length} Übungen</span></div>${icon('chevR')}</button>`).join('')}
   <button class="li" data-act="startPick" data-id=""><span class="dot"></span><div class="t"><b>Freies Training</b><span>Übungen selbst hinzufügen</span></div>${icon('chevR')}</button></div>`);
@@ -421,16 +422,32 @@ export function liveQueue() {
   }
   return out;
 }
+/** Werte einer Eingabe in den Satz schreiben; false, wenn sie nicht (mehr) passt */
+function putOp(a, o) {
+  const en = a.entries[o.ei], s = en?.exId === o.ex ? en.sets[o.si] : null; if (!s || s.done || !(o.kg >= 0) || !(o.reps > 0)) return false;
+  s.kg = fs(o.kg); s.reps = String(o.reps); delete s.auto;
+  if (!s.w && exById(en.exId)?.uni) { s.kgR = fs(o.kgR ?? o.kg); s.repsR = String(o.repsR ?? o.reps); }
+  if (!s.w && o.rir >= 0) s.rir = Math.min(5, Math.round(o.rir));
+  return true;
+}
+/** Abgeschlossenes Training aus den abgehakten Sätzen; null, wenn kein Arbeitssatz dabei ist. m = Messwerte der Uhr */
+export function workoutFrom(a, end = Date.now(), m = {}) {
+  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.d ? { d: true } : s.f ? { f: true } : {}), ...(s.w ? {} : { rir: s.rir || 0 }) })), ...(e.ss ? { ss: true } : {}), ...(e.note ? { note: e.note } : {}) })).filter(e => work(e.sets).length);
+  return entries.length ? { id: a.id, start: a.start, end, planId: a.planId, entries, ...(a.note ? { note: a.note } : {}), ...measured(m) } : null;
+}
+/** Nur plausible Messwerte: Aktivkalorien und Puls der Apple Watch */
+export const measured = m => ({ ...(m.kcal > 0 && m.kcal < 5000 ? { kcal: Math.round(m.kcal) } : {}), ...(m.hr > 30 && m.hr < 240 ? { hr: Math.round(m.hr) } : {}), ...(m.hrMax > 30 && m.hrMax < 250 ? { hrMax: Math.round(m.hrMax) } : {}) });
+/** Komplett auf der Uhr absolviertes Training, ohne das laufende auf dem iPhone anzufassen */
+export function workoutFromOps(a, ops, end, m) { for (const o of ops.slice().sort((x, y) => x.seq - y.seq)) if (putOp(a, o) && o.done) a.entries[o.ei].sets[o.si].done = true; return workoutFrom(a, end, m); }
+/** Laufendes Training ohne Rückfrage beenden (von der Uhr aus) */
+export function endActive(end, m, discard) { const w = discard ? null : workoutFrom(S.active, end, m); if (w) S.workouts.push(w); S.active = null; stopRest(); return w; }
 /** Eingaben vom Sperrbildschirm übernehmen; jede nur einmal (fortlaufende Nummer) und nur, wenn der Satz noch passt */
 export function applyLive(ops) {
   const a = S.active; let n = 0; if (!a || !Array.isArray(ops)) return 0;
   for (const o of ops.slice().sort((x, y) => x.seq - y.seq)) {
     if (S.active !== a || o.wid !== a.id || !(o.seq > (a.liveSeq || 0))) continue;
     a.liveSeq = o.seq; n++;
-    const en = a.entries[o.ei], s = en?.exId === o.ex ? en.sets[o.si] : null; if (!s || s.done || !(o.kg >= 0) || !(o.reps > 0)) continue;
-    s.kg = fs(o.kg); s.reps = String(o.reps); delete s.auto;
-    if (!s.w && exById(en.exId)?.uni) { s.kgR = fs(o.kgR ?? o.kg); s.repsR = String(o.repsR ?? o.reps); }
-    if (o.done) A.done({ ei: o.ei, si: o.si, at: Math.min(Date.now(), +o.at || Date.now()) });
+    if (putOp(a, o) && o.done) A.done({ ei: o.ei, si: o.si, at: Math.min(Date.now(), +o.at || Date.now()) });
   }
   if (n) { save(); render(); }
   return n;
@@ -445,11 +462,11 @@ function checkPR(en, s) {
 }
 A.finish = async () => {
   const a = S.active;
-  const entries = a.entries.map(e => ({ exId: e.exId, sets: e.sets.filter(s => s.done).map(s => ({ kg: num(s.kg), reps: parseInt(s.reps, 10), ...sideR(e.exId, s), ...(s.w ? { w: true } : s.d ? { d: true } : s.f ? { f: true } : {}), ...(s.w ? {} : { rir: s.rir || 0 }) })), ...(e.ss ? { ss: true } : {}), ...(e.note ? { note: e.note } : {}) })).filter(e => work(e.sets).length);
-  if (!entries.length) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
+  const w = workoutFrom(a);
+  if (!w) { if (await ask('Noch keine Arbeitssätze abgehakt. Training verwerfen?', 'Verwerfen', true)) { S.active = null; stopRest(); save(); render(); } return; }
   const open = a.entries.some(e => e.sets.some(s => !s.done));
   if (open && !(await ask('Nicht abgehakte Sätze werden nicht gespeichert. Training beenden?', 'Beenden'))) return;
-  S.workouts.push({ id: a.id, start: a.start, end: Date.now(), planId: a.planId, entries, ...(a.note ? { note: a.note } : {}) });
+  S.workouts.push({ ...w, end: Date.now() });
   S.active = null; stopRest(); save(); render(); document.body.scrollTo(0, 0);
   toast('Training gespeichert 💪');
 };

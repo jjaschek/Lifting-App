@@ -1,0 +1,56 @@
+# Apple Watch: Vorlagen für die Uhr, Übernahme von Trainings/Cardio/Wasser/Supplementen – alles nur einmal, nichts geht verloren
+import asyncio, os, subprocess, sys, time
+from playwright.async_api import async_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+srv = subprocess.Popen([sys.executable,'-m','http.server','8850','-d',ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
+ok = True
+def check(c, msg):
+    global ok
+    print(('OK  ' if c else 'FEHLER ') + str(msg)[:400]); ok = ok and bool(c)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={'width':390,'height':844}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.goto('http://localhost:8850/')
+        D = lambda: pg.evaluate("async()=>(await import('/js/watch.js')).watchData()")
+        AP = lambda r: pg.evaluate("async r=>(await import('/js/watch.js')).applyWatch(r)", r)
+        S = lambda js: pg.evaluate("async()=>{const m=await import('/js/store.js'),S=m.S,u=await import('/js/util.js'),e=await import('/js/energy.js');return (" + js + ")}")
+        d = await D(); P = d['plans'][0]; now = await pg.evaluate('Date.now()')
+        check(len(d['plans']) == await S('S.plans.length') and P['queue'] and all({'ei','si','ex','name','label','kg','reps','rest','step'} <= set(q) for q in P['queue']) and await S('S.active') is None, 'Vorlagen für alle Pläne, ohne ein Training zu starten')
+        check(len(d['week']) <= 7 and d['today']['kcalGoal'] > 0 and len(d['today']['supps']) == 5, 'Tagesstand und Wochenplan')
+        check(len(__import__('json').dumps(d)) < 200000, f"Datenmenge {len(__import__('json').dumps(d))} Zeichen")
+        q = P['queue']; w1 = [x for x in q if not x['w']]
+        op = lambda wid, x, seq, kg, reps, **k: {'seq': seq, 'wid': wid, 'ei': x['ei'], 'si': x['si'], 'ex': x['ex'], 'kg': kg, 'reps': reps, 'done': True, 'at': now - 60000, **k}
+        ses = lambda wid, ops, fin=None, **k: {'wid': wid, 'foreign': True, 'planId': P['id'], 'start': now - 3000000, 'entries': P['entries'], 'ops': ops, 'finish': fin, **k}
+        # 1) Komplett auf der Uhr trainiert
+        F = {'at': now - 1000, 'kcal': 312.4, 'hr': 121.7, 'hrMax': 158, 'saved': True}
+        r = await AP({'sessions': [ses('wA', [op('wA', w1[0], 1, 60, 10, rir=2), op('wA', w1[1], 2, 62.5, 9)], F)]}); w = await S("S.workouts.find(w=>w.id==='wA')")
+        check(r['wids'] == ['wA'] and r['health'] == ['wA'] and w['kcal'] == 312 and w['hr'] == 122 and w['planId'] == P['id'] and w['end'] == now - 1000, 'Training der Uhr gespeichert, mit Puls und gemessenen Kalorien')
+        sets = [s for e in w['entries'] for s in e['sets']]; check(len(sets) == 2 and sets[0]['kg'] == 60 and sets[0]['rir'] == 2 and sets[1]['kg'] == 62.5, f'Nur erledigte Sätze, RIR übernommen {sets}')
+        check(await S("e.workoutKcal(S.workouts.find(w=>w.id==='wA'))") == 312, 'Gemessene Kalorien gehen vor Schätzung')
+        r = await AP({'sessions': [ses('wA', [], F)]}); check(r['wids'] == ['wA'] and await S("S.workouts.filter(w=>w.id==='wA').length") == 1, 'Zweimal übertragen zählt einmal')
+        t = await pg.locator('#main details.card').first.inner_text(); check('Ø 122 Puls' in t and '312 kcal' in t and '≈ 312' not in t, f'Verlauf zeigt den Puls {t}')
+        # 2) Auf der Uhr gestartet, noch nicht fertig → läuft auf dem iPhone weiter
+        r = await AP({'sessions': [ses('wB', [op('wB', q[0], 1, 40, 8)])]}); check(r['wids'] == [] and await S("S.active?.id") == 'wB' and await S("S.active.entries.flatMap(e=>e.sets).filter(s=>s.done).length") == 1 and await pg.locator('.livebar').count() == 1, 'Laufendes Training der Uhr erscheint in Lift')
+        # 3) Zweites Training der Uhr wartet bzw. wird fertig daneben gespeichert
+        r = await AP({'sessions': [ses('wC', [op('wC', w1[0], 1, 50, 5)])]}); check(r['wids'] == [] and await S("S.active.id") == 'wB', 'Laufendes Training wird nicht verdrängt')
+        r = await AP({'sessions': [ses('wC', [op('wC', w1[0], 1, 50, 5)], {'at': now})]}); check(r['wids'] == ['wC'] and await S("S.active.id") == 'wB' and await S("!!S.workouts.find(w=>w.id==='wC')"), 'Fertiges wird daneben gespeichert')
+        # 4) Beenden von der Uhr aus (Training läuft in Lift)
+        own = {'wid': 'wB', 'foreign': False, 'start': now - 3000000, 'ops': [op('wB', w1[0], 2, 70, 6)], 'finish': {'at': now, 'kcal': 100, 'hr': 110}}
+        r = await AP({'sessions': [own]}); check(await S("S.active") is None and r['wids'] == ['wB'] and r['health'] == [] and await S("S.workouts.find(w=>w.id==='wB').hr") == 110 and await pg.locator('#rest').is_hidden(), 'Von der Uhr beendet')
+        # 5) Verwerfen, leeres Training, kaputte Daten
+        n = await S('S.workouts.length'); r = await AP({'sessions': [ses('wD', [op('wD', w1[0], 1, 70, 6)], {'at': now, 'discard': True}), ses('wE', [], {'at': now}), ses('wF', [], None, entries='kaputt'), ses('wG', [], None, entries='{"entries":[{"exId":"gibtsnicht","sets":[]}]}')]})
+        check(sorted(r['wids']) == ['wD', 'wE', 'wF', 'wG'] and await S('S.workouts.length') == n and await S('S.active') is None, 'Verworfenes, Leeres und Kaputtes hinterlässt nichts')
+        # 6) Cardio, Wasser, Supplemente – je einmal
+        day = d['today']['day']; items = [{'id': 'c-1', 'kind': 'cardio', 'type': 'run', 'start': now - 1800000, 'min': 29.6, 'kcal': 310, 'km': 5.012, 'hr': 150, 'saved': True}, {'id': 'c-2', 'kind': 'cardio', 'type': 'bike', 'start': now - 1800000, 'min': 20}, {'id': 'c-3', 'kind': 'cardio', 'type': 'treadmill', 'start': now - 1800000, 'min': 30, 'km': 3, 'kcal': 0},
+                 {'id': 'i-1', 'kind': 'water', 'day': day, 'ml': 250}, {'id': 'i-2', 'kind': 'supp', 'day': day, 'sid': 'zinc', 'on': True}, {'id': 'i-3', 'kind': 'stats', 'wid': 'wC', 'hr': 99, 'kcal': 200}, {'id': 'i-4', 'kind': 'water', 'day': '../x', 'ml': 9}]
+        r = await AP({'items': items}); r2 = await AP({'items': items}); c = await S("S.cardio.filter(c=>c.id.startsWith('c-'))")
+        check(len(r['items']) == 7 and r2['items'] == r['items'] and r2['n'] == 0 and len(c) == 3 and await S(f"S.food.water['{day}']") == 250, 'Einträge zählen nur einmal')
+        check(c[0]['km'] == 5.01 and c[0]['kmh'] == 10.2 and c[0]['kcal'] == 310 and c[1]['kcal'] > 0 and c[2]['kmh'] == 6 and c[2]['kcal'] > 0 and r['health'] == ['c-1'], f'Cardio mit Strecke; ohne Messung geschätzt {c}')
+        check(await S(f"S.food.supp['{day}'].zinc") is True and await S("S.workouts.find(w=>w.id==='wC').hr") == 99, 'Supplement abgehakt, Messwerte nachgetragen')
+        await pg.wait_for_timeout(500); await pg.reload(); check(await S("S.watchSeen.length") == 7 and await S("S.cardio.length") == 3, 'Übersteht den Neustart')
+        for t in ('train', 'stats'): await pg.click(f'nav [data-tab={t}]')
+        await pg.click('nav [data-tab=train]'); await pg.click('[data-act=cardioEdit][data-id=c-1]'); await pg.click('[data-act=cdSave]'); check(await S("S.cardio.find(c=>c.id==='c-1').kcal") == 310 and await S("S.cardio.find(c=>c.id==='c-1').hr") == 150, 'Bearbeiten behält die Messwerte')
+        if not ok: errs.append('Prüfung fehlgeschlagen')
+        print('ERR', errs); await b.close()
+asyncio.run(main()); srv.terminate()
+sys.exit(0 if ok else 1)

@@ -316,6 +316,7 @@ function normalize(d) {
   if (!d || typeof d !== 'object') d = {};
   d.exercises = Array.isArray(d.exercises) ? d.exercises : [];
   d.workouts = Array.isArray(d.workouts) ? d.workouts : [];
+  d.watchSeen = Array.isArray(d.watchSeen) ? d.watchSeen.filter(x => typeof x === 'string').slice(-200) : [];   // schon übernommene Einträge der Uhr
   d.bw = Array.isArray(d.bw) ? d.bw : [];
   d.settings = Object.assign({ rest: 90 }, d.settings);
   // Backup ohne Versionsangabe, aber mit Daten ab v2 (Ernährung/Pläne/Ziele): nicht als Altbestand behandeln

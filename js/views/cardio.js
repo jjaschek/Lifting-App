@@ -92,6 +92,7 @@ A.cdSave = () => {
   const r = anyCardioCalc(c, bwOn(dk(new Date(c.start))));
   const base = { id: editId || uid(), type: c.type, start: c.start, min: c.min, kcal: r.kcal };
   const rec = c.type === 'kickbox' ? { ...base, level: c.level, km: 0 } : c.type === 'run' ? { ...base, kmh: c.kmh, km: r.km } : ACT[c.type] ? { ...base, level: c.level, km: 0, ...(c.dist > 0 ? { dist: c.dist } : {}) } : { ...base, kmh: c.kmh, incline: c.incline, km: r.km };
+  const old = S.cardio.find(x => x.id === editId); if (old?.hr) { rec.hr = old.hr; if (old.hrMax) rec.hrMax = old.hrMax; if (old.type === rec.type && old.min === rec.min) rec.kcal = old.kcal; }   // Messwerte der Uhr behalten
   if (editId) S.cardio = S.cardio.map(x => x.id === editId ? rec : x); else S.cardio.push(rec);
   save(); closeSheet(); render(); toast(`${CARDIO_TYPES[c.type]} gespeichert · ≈ ${fk(r.kcal, 0)} kcal`);
 };
@@ -107,7 +108,7 @@ export function cardioSection() {
   return `<div class="sec">Cardio ${list.length > 3 ? `<button data-act="toggleAllC">${showAllC ? 'Weniger' : 'Alle anzeigen'}</button>` : ''}</div>
     ${shown.length ? `<div class="card list" style="padding:2px 14px">${shown.map(x => `<button class="li" data-act="cardioEdit" data-id="${x.id}">
       <span class="exvis sm cdthumb">${thumb(x.type, 40)}</span>
-      <div class="t"><b>${esc(cardioLabel(x))}</b><span>${longDate(new Date(x.start))} · ${esc(cardioDetail(x))}</span></div>
+      <div class="t"><b>${esc(cardioLabel(x))}</b><span>${longDate(new Date(x.start))} · ${esc(cardioDetail(x))}${x.hr ? ` · Ø ${x.hr} Puls` : ''}</span></div>
       <span class="v" style="color:${CARDIO_COLOR}">${fk(x.kcal, 0)} kcal</span></button>`).join('')}</div>`
       : '<div class="card empty small ill-cardio">Noch keine Cardio-Einheiten. Trag Laufen, Radfahren, Schwimmen und mehr über „Cardio“ ein.</div>'}`;
 }

@@ -15,6 +15,7 @@ Sprache der Oberfläche und der Commits: **Deutsch**.
 - `js/store.js` Datenmodell, Übungsliste `EX`, Migrationen `ADDED`, Satz-Helfer (`setE1`, `setVol`, `setTxt`, einseitige Sätze mit `kgR`/`repsR`)
 - `js/views/*.js` Tabs: train, plan, food, stats, more, cardio, gameui, insightsui, review
 - `js/foods.js` Produktdatenbank (Open Food Facts, Zweig `food-data`, IndexedDB `lift-foods`) und BLS-Grundnahrungsmittel (`data/bls.json`), Suche mit Tippfehlern · `js/label.js` liest Nährwerttabellen aus Text · beide Datenquellen getrennt halten (ODbL/CC BY), erzeugt von `tools/foods/build.py` über `.github/workflows/foods.yml`
+- `js/watch.js` Daten für die Apple Watch und Übernahme ihrer Einträge (nur iOS-App ruft es auf; jede Kennung zählt einmal, `S.watchSeen`)
 - `js/supps.js` Supplement-Katalog (IDs nie ändern); Auswahl mit Verlauf in `S.food.suppHist`, eigene in `S.food.suppOwn`, Zugriff über `suppList(tag)`
 - Laufendes Training (`js/views/train.js`): immer genau eine Übung offen (`S.active.cur`), Reihenfolge nur über `nextOpen()`; `liveQueue()`/`applyLive()` versorgen die Live-Anzeige der iOS-App (Eingaben mit fortlaufender Nummer `S.active.liveSeq`)
 - `js/plates.js` Scheibenrechner · `js/views/ready.js` Tagesform · `js/views/plangen.js` Plan-Generator (feste Regeln) · `js/views/photos.js` Fortschrittsfotos (nur lokal, nie an Freunde)

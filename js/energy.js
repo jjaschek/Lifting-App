@@ -150,7 +150,7 @@ export function strengthDetail(entries, bodyKg, actualMin) {
 /** Krafttraining → Aktivkalorien. entries: [{exId, sets:[{kg, reps, w?}]}], actualMin: echte Dauer */
 export const strengthCalc = (entries, bodyKg, actualMin) => strengthDetail(entries, bodyKg, actualMin).kcal;
 /** Gespeichertes Training → kcal (immer mit der aktuellen Formel berechnet) */
-export const workoutDetail = w => strengthDetail(w.entries, bwOn(dk(new Date(w.start))), (w.end - w.start) / 60000);
+export const workoutDetail = w => { const d = strengthDetail(w.entries, bwOn(dk(new Date(w.start))), (w.end - w.start) / 60000); return w.kcal > 0 ? { ...d, kcal: w.kcal, measured: true } : d; };   // gemessen von der Uhr geht vor
 export const workoutKcal = w => workoutDetail(w).kcal;
 
 /** Aktivkalorien eines Tages: Kraft + Cardio */
