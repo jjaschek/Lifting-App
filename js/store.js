@@ -380,6 +380,9 @@ function normalize(d) {
   d.steps = d.steps && typeof d.steps === 'object' ? d.steps : {};
   d.measures = Array.isArray(d.measures) ? d.measures : [];
   d.templates = Array.isArray(d.templates) ? d.templates : [];
+  // ab v2.62: Gerichte aus Zutaten, eingetragen nach Portionen { id, name, portions, items: [{ key, name, brand, g, n }] }
+  d.dishes = (Array.isArray(d.dishes) ? d.dishes : []).filter(x => x && Array.isArray(x.items));
+  for (const x of d.dishes) if (!(x.portions > 0)) x.portions = 1;
   d.deloads = Array.isArray(d.deloads) ? d.deloads : [];
   // Freunde (v2.43): was Freunde sehen dürfen (Zugangsdaten liegen NICHT in S, sondern nur auf dem Gerät)
   d.share = Object.assign({ train: true, pr: true, body: true, food: true }, d.share && typeof d.share === 'object' ? d.share : {});

@@ -12,7 +12,7 @@ import { friendsCard } from './friends.js';
 import { linkPush } from '../social.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.61';
+export const VERSION = '2.62';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -234,6 +234,7 @@ export function sanitizeImport(data) {
   data.bw = keep(data.bw, b => isObj(b) && typeof b.d === 'string' && fin(b.kg) && (b.kg = +b.kg, true));
   data.cardio = keep(data.cardio, c => isObj(c) && fin(c.start));
   data.templates = keep(data.templates, t => isObj(t) && Array.isArray(t.items) && (t.items = t.items.filter(it => isObj(it) && isObj(it.n) && (it.n = cleanN(it.n), true)), t.name = String(t.name ?? 'Vorlage'), true));
+  data.dishes = keep(data.dishes, t => isObj(t) && okId(t.id) && Array.isArray(t.items) && (t.items = t.items.filter(it => isObj(it) && isObj(it.n) && (it.n = cleanN(it.n), it.name = String(it.name ?? 'Zutat'), it.g = fin(it.g) && +it.g > 0 ? +it.g : 100, true)), t.name = String(t.name ?? 'Gericht'), t.portions = fin(t.portions) && +t.portions > 0 ? +t.portions : 1, true));
   if (data.active != null && (!isObj(data.active) || !Array.isArray(data.active.entries))) { bad++; data.active = null; }
   return { data, bad };
 }

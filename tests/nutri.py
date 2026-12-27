@@ -185,7 +185,7 @@ async def main():
         await pg.screenshot(path='nu_offline.png')
         await ctx.set_offline(False)
         await pg.click('[data-act=foodClear]'); await pg.wait_for_timeout(100)
-        assert await pg.input_value('#foodQ') == '' and await pg.locator('#foodBody [data-act=foodTab]').count() == 4
+        assert await pg.input_value('#foodQ') == '' and await pg.locator('#foodBody [data-act=foodTab]').count() == 5
         await pg.click('#sheet [data-act=closeSheet]')
 
         # Hellmodus-Ansicht

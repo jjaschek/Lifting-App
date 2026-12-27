@@ -81,8 +81,8 @@ export function view() {
     ${MEALS.map(([m, name]) => {
       const list = es.filter(e => e.meal === m), k = list.reduce((a, e) => a + e.n.kcal, 0);
       return `<div class="card meal"><div class="mhd"><div><b>${name}</b><span>${fk(Math.round(k), 0)} kcal</span></div><button class="addbtn" data-act="foodAdd" data-m="${m}" aria-label="${name} hinzufügen">${icon('plus')}</button></div>
-        ${list.length ? `<button class="plainlink tplbtn" data-act="tplSave" data-m="${m}">Als Vorlage speichern</button>` : ''}
-        ${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.portions > 1 ? fk(e.portions) + ' Portionen · ' : ''}${e.quick ? 'Schnelleintrag' : fk(e.g, 0) + ' g'}${e.brand ? ' · ' + esc(e.brand) : ''} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>` : ''}
+        ${list.length ? `<div class="tplbtns"><button class="plainlink tplbtn" data-act="tplSave" data-m="${m}">Als Vorlage speichern</button><button class="plainlink tplbtn" data-act="dishFromMeal" data-m="${m}">Als Gericht speichern</button></div>` : ''}
+        ${list.length ? `<div class="list">${list.map(e => `<button class="li" data-act="entryEdit" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${e.dish ? portTxt(e.portions || 1) : `${e.portions > 1 ? fk(e.portions) + ' Portionen · ' : ''}${e.quick ? 'Schnelleintrag' : fk(e.g, 0) + ' g'}${e.brand ? ' · ' + esc(e.brand) : ''}`} · P ${fk(Math.round(e.n.p), 0)} · K ${fk(Math.round(e.n.c), 0)} · F ${fk(Math.round(e.n.f), 0)}</span></div><span class="v">${fk(Math.round(e.n.kcal), 0)}</span></button>`).join('')}</div>` : ''}
       </div>`;
     }).join('')}
     ${es.length ? '' : `<button class="btn ghost" data-act="copyDay">Mahlzeiten vom Vortag übernehmen</button>`}
@@ -198,7 +198,7 @@ A.tplEdName = v => { tplEd.name = v; };
 A.tplItemG = d => {
   const it = tplEd.items[+d.i]; if (!it) return;
   numpad({ title: it.name + ' · Menge', value: it.g, unit: 'g', steps: [-10, 10], onOk: v => {
-    if (v != null && v > 0 && v <= 5000) { const f = v / it.g; for (const k in it.n) if (typeof it.n[k] === 'number') it.n[k] *= f; it.g = Math.round(v * 10) / 10; delete it.portions; }
+    if (v != null && v > 0 && v <= 5000) { const f = v / it.g; for (const k in it.n) if (typeof it.n[k] === 'number') it.n[k] *= f; it.g = Math.round(v * 10) / 10; if (it.dish) it.portions = r2((it.portions || 1) * f); else delete it.portions; }
     else if (v != null) toast('Bitte eine Menge zwischen 0 und 5000 g eingeben');
     refreshSheet();
   } });
@@ -213,6 +213,95 @@ A.tplEdSave = () => {
 A.tplEdDel = async () => {
   const tp = S.templates.find(x => x.id === tplEd.id); if (!tp) return;
   if (await ask(`Vorlage „${tp.name}“ löschen?`, 'Löschen', true)) { S.templates = S.templates.filter(x => x !== tp); save(); closeSheet(); refreshSheet(); toast('Vorlage gelöscht'); }
+};
+
+// ---------- Gerichte: aus Zutaten zusammengestellt, eingetragen nach Portionen ----------
+// dishEd = Entwurf im Editor. Ein neues Gericht bleibt beim Schließen als Entwurf erhalten, bis es gespeichert oder verworfen wird.
+let dishEd = null, dishPick = false;   // dishPick: Die Lebensmittelsuche sucht gerade eine Zutat
+const nSum = items => { const o = {}; for (const it of items) for (const k in it.n) if (typeof it.n[k] === 'number') o[k] = (o[k] || 0) + it.n[k]; return o; };
+const nMul = (n, f) => { const o = {}; for (const k in n) if (typeof n[k] === 'number') o[k] = n[k] * f; return o; };
+const gSum = items => items.reduce((a, it) => a + (it.quick ? 0 : +it.g || 0), 0);
+const portTxt = p => `${fk(p, 2)} ${p === 1 ? 'Portion' : 'Portionen'}`;
+const nutGrid = n => `<div class="nutgrid"><div><b>${fk(Math.round(n.kcal || 0), 0)}</b><span>kcal</span></div><div><b style="color:var(--prot)">${fk(n.p || 0, 1)}</b><span>Protein</span></div><div><b style="color:var(--carb)">${fk(n.c || 0, 1)}</b><span>Kohlenh.</span></div><div><b style="color:var(--fat)">${fk(n.f || 0, 1)}</b><span>Fett</span></div></div>`;
+const dishRow = (x, local) => { const n = nMul(nSum(x.items), 1 / x.portions);
+  return `<div class="li"><button class="plainbtn t" style="text-align:left" data-act="dishUse" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><span>${local ? 'Gericht · ' : ''}je Portion ${fk(Math.round(n.kcal || 0), 0)} kcal · P ${fk(Math.round(n.p || 0), 0)} g</span></button>${local ? '' : `<button class="ic plain" data-act="dishEdit" data-id="${esc(x.id)}" aria-label="Gericht ${esc(x.name)} bearbeiten">${icon('edit')}</button>`}<button class="ic" data-act="dishUse" data-id="${esc(x.id)}" aria-label="${esc(x.name)} eintragen">${icon('plus')}</button></div>`; };
+const toItem = ({ id, meal: _m, portions, dish, ...rest }) => ({ ...rest, n: { ...rest.n } });
+
+function openDishEd() {
+  openSheet(() => {
+    const its = dishEd.items, p = dishEd.portions, n = nMul(nSum(its), 1 / p);
+    return `${sheetHead(dishEd.id ? 'Gericht bearbeiten' : 'Neues Gericht')}
+      <input class="field mb" data-in="dishName" value="${esc(dishEd.name)}" placeholder="Name, z. B. Chili con Carne" autocomplete="off" aria-label="Name des Gerichts">
+      ${its.length ? listCard(its.map((it, i) => `<div class="li"><div class="t"><b>${esc(it.name)}</b><span>${fk(Math.round(it.n.kcal || 0), 0)} kcal · P ${fk(Math.round(it.n.p || 0), 0)} g</span></div>
+        ${it.quick || !(it.g > 0) ? '<span class="mute tiny">Schnelleintrag</span>' : `<button class="valbtn" data-act="dishItemG" data-i="${i}" aria-label="Menge ${esc(it.name)}">${fk(it.g, 1)} g</button>`}
+        <button class="ic plain" data-act="dishItemDel" data-i="${i}" aria-label="${esc(it.name)} entfernen">${icon('x')}</button></div>`).join(''))
+        : '<div class="card empty small">Füge die Zutaten mit der Menge für das ganze Gericht hinzu.</div>'}
+      <button class="btn sm mb" data-act="dishItemAdd">${icon('plus')} Zutat hinzufügen</button>
+      <div class="card" style="padding:2px 16px"><div class="cfgrow"><span>Das Gericht ergibt</span><button class="valbtn" data-act="dishPortions">${portTxt(p)}</button></div></div>
+      ${its.length ? `<div class="mute small" style="font-weight:700;margin:4px 4px 0">Eine Portion</div>${nutGrid(n)}` : ''}
+      <button class="btn primary" data-act="dishSave">Gericht speichern</button>
+      ${dishEd.id ? `<button class="btn danger" data-act="dishDel">${icon('trash')} Gericht löschen</button><div class="mute tiny">Bereits Eingetragenes bleibt beim Bearbeiten und Löschen unverändert.</div>`
+        : its.length ? '<button class="btn ghost" data-act="dishDrop">Entwurf verwerfen</button>' : ''}`;
+  }, { dishEd: true });
+}
+const draftOk = async () => !(dishEd && !dishEd.id && dishEd.items.length) || ask(`Du hast noch einen Entwurf${dishEd.name.trim() ? ` „${dishEd.name.trim()}“` : ''} offen. Verwerfen und weiter?`, 'Verwerfen', true);
+A.dishNew = () => { if (!dishEd || dishEd.id) dishEd = { id: '', name: '', portions: 1, items: [] }; openDishEd(); };
+A.dishFromMeal = async d => {
+  const items = dayEntries(day).filter(e => e.meal === d.m).map(toItem); if (!items.length || !(await draftOk())) return;
+  dishEd = { id: '', name: '', portions: 1, items }; openDishEd();
+};
+A.dishEdit = async d => {
+  const x = S.dishes.find(x => x.id === d.id); if (!x || !(await draftOk())) return;
+  dishEd = { id: x.id, name: x.name, portions: x.portions, items: x.items.map(it => ({ ...it, n: { ...it.n } })) }; openDishEd();
+};
+A.dishName = v => { dishEd.name = v; };
+A.dishPortions = () => numpad({ title: 'Wie viele Portionen ergibt es?', value: dishEd.portions, steps: [-1, 1], max: 3, onOk: v => { if (v > 0 && v <= 100) dishEd.portions = v; else if (v != null) toast('Bitte zwischen 0 und 100 Portionen'); refreshSheet(); } });
+A.dishItemAdd = () => { A.foodAdd({ m: meal, dish: true }); };
+A.dishItemG = d => {
+  const it = dishEd.items[+d.i]; if (!it) return;
+  numpad({ title: it.name + ' · Menge', value: it.g, unit: 'g', steps: [-10, 10], onOk: v => {
+    if (v > 0 && v <= 20000) { it.n = nMul(it.n, v / it.g); it.g = Math.round(v * 10) / 10; } else if (v != null) toast('Bitte eine Menge zwischen 0 und 20.000 g eingeben');
+    refreshSheet();
+  } });
+};
+A.dishItemDel = d => { dishEd.items.splice(+d.i, 1); refreshSheet(); };
+A.dishDrop = async () => { if (await ask('Diesen Entwurf verwerfen?', 'Verwerfen', true)) { dishEd = null; closeSheet(); refreshSheet(); } };
+A.dishSave = () => {
+  const name = dishEd.name.trim();
+  if (!name) { toast('Bitte einen Namen eingeben'); return; }
+  if (!dishEd.items.length) { toast('Bitte mindestens eine Zutat hinzufügen'); return; }
+  const x = S.dishes.find(x => x.id === dishEd.id), v = { name, portions: dishEd.portions, items: dishEd.items };
+  if (x) Object.assign(x, v); else S.dishes.unshift({ id: uid(), ...v });
+  dishEd = null; tab = 'dish'; save(); closeSheet(); refreshSheet(); toast(`Gericht „${name}“ gespeichert`);
+};
+A.dishDel = async () => {
+  const x = S.dishes.find(x => x.id === dishEd.id); if (!x) return;
+  if (await ask(`Gericht „${x.name}“ löschen? Bereits Eingetragenes bleibt erhalten.`, 'Löschen', true)) { S.dishes = S.dishes.filter(y => y !== x); dishEd = null; save(); closeSheet(); refreshSheet(); toast('Gericht gelöscht'); }
+};
+// Eintragen: Portionen wählen. per = Nährwerte einer Portion; beim Bearbeiten aus dem Eintrag, damit spätere Änderungen am Gericht nichts Altes ändern
+let du = null;
+function openDishUse(x, entry) {
+  if (entry) { const p = entry.portions > 0 ? entry.portions : 1; du = { id: entry.dish, name: entry.name, entry, p, per: nMul(entry.n, 1 / p), g: entry.g / p, all: 0 }; meal = entry.meal; }
+  else du = { id: x.id, name: x.name, entry: null, p: 1, per: nMul(nSum(x.items), 1 / x.portions), g: gSum(x.items) / x.portions, all: x.portions };
+  openSheet(() => {
+    const opts = [...new Set([.5, 1, 1.5, 2, 3, ...(du.all ? [du.all] : [])])].sort((a, b) => a - b);
+    return `${sheetHead(du.entry ? 'Eintrag bearbeiten' : 'Portionen')}
+      <div style="font-size:18px;font-weight:750">${esc(du.name)}</div><div class="mute small">1 Portion · ${fk(Math.round(du.per.kcal || 0), 0)} kcal${du.g > 0 ? ` · ${fk(Math.round(du.g), 0)} g Zutaten` : ''}</div>
+      <button class="bigamt amtfield" data-act="dishP" aria-label="Eigene Portionszahl eingeben"><span>${fk(du.p, 2)} <small>${du.p === 1 ? 'Portion' : 'Portionen'}</small></span>${icon('edit')}</button>
+      <div class="chips">${opts.map(v => `<button class="chip ${v === du.p ? 'on' : ''}" data-act="dishPSet" data-v="${v}">${v === du.all && v !== 1 ? `Alles (${fk(v, 2)})` : fk(v, 2)}</button>`).join('')}</div>
+      ${nutGrid(nMul(du.per, du.p))}
+      <div class="seg">${MEALS.map(([m, l]) => `<button class="${meal === m ? 'on' : ''}" data-act="mealSet" data-v="${m}">${l.replace('essen', '')}</button>`).join('')}</div>
+      <button class="btn primary" data-act="dishAdd">${du.entry ? 'Speichern' : 'Hinzufügen'}</button>
+      ${du.entry ? `<button class="btn danger" data-act="entryDel">${icon('trash')} Eintrag löschen</button>` : ''}`;
+  });
+}
+A.dishUse = d => { const x = S.dishes.find(x => x.id === d.id); if (x) openDishUse(x); };
+A.dishPSet = d => { du.p = +d.v; refreshSheet(); };
+A.dishP = () => numpad({ title: 'Wie viele Portionen?', value: du.p, steps: [-.5, .5], max: 3, onOk: v => { if (v > 0 && v <= 100) du.p = v; else if (v != null) toast('Bitte zwischen 0 und 100 Portionen'); refreshSheet(); } });
+A.dishAdd = () => {
+  const v = { meal, g: Math.round(du.g * du.p * 10) / 10 || 100, portions: du.p, n: nMul(du.per, du.p) };
+  if (du.entry) Object.assign(du.entry, v); else (S.food.log[day] = S.food.log[day] || []).push({ id: uid(), dish: du.id, name: du.name, brand: '', ...v });
+  save(); closeAllSheets(); render(); toast(du.entry ? 'Gespeichert' : `${du.name} · ${portTxt(du.p)} hinzugefügt`);
 };
 
 // ---------- Schnelleintrag: nur kcal & Makros, ohne Lebensmittel ----------
@@ -323,19 +412,20 @@ const listCard = rows => `<div class="card list" style="padding:2px 14px">${rows
 
 // ---------- Offline-Suche: Zuletzt, Favoriten, eigene Lebensmittel und Vorlagen lokal filtern ----------
 export function localHits(term) {
-  const toks = fold(term).split(/\s+/).filter(Boolean); if (!toks.length) return { foods: [], tpls: [] };
+  const toks = fold(term).split(/\s+/).filter(Boolean); if (!toks.length) return { foods: [], tpls: [], dishes: [] };
   const hit = s => { const h = fold(s); return toks.every(t => h.includes(t)); };
   const keys = [...new Set([...S.food.fav, ...S.food.recent, ...ownList().map(f => f.key)])];
   const foods = keys.map(k => S.food.foods[k]).filter(f => f && f.n && hit(f.name + ' ' + (f.brand || ''))).slice(0, 25);
-  return { foods, tpls: S.templates.filter(tp => hit(tp.name + ' ' + tp.items.map(it => it.name).join(' '))).slice(0, 10) };
+  if (dishPick) return { foods, tpls: [], dishes: [] };
+  return { foods, dishes: S.dishes.filter(x => hit(x.name)).slice(0, 10), tpls: S.templates.filter(tp => hit(tp.name + ' ' + tp.items.map(it => it.name).join(' '))).slice(0, 10) };
 }
 const offline = () => navigator.onLine === false;
 function localBlock(term, compact, quiet = false) {
-  const h = localHits(term), n = h.foods.length + h.tpls.length;
+  const h = localHits(term), n = h.foods.length + h.tpls.length + h.dishes.length;
   const tip = quiet ? '' : offline() ? '<div class="mute tiny" style="margin:-4px 4px 10px">Offline – durchsucht werden nur deine gespeicherten Lebensmittel und Vorlagen.</div>'
     : compact ? '' : '<div class="mute tiny" style="margin:-4px 4px 10px">Tippe auf die Lupe, um zusätzlich online zu suchen.</div>';
   if (!n) return compact ? tip : `<div class="card empty small">Nichts Gespeichertes zu „${esc(term)}“.</div>${tip}`;
-  return `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Bei dir gespeichert</div>${listCard(h.foods.map(foodItem).join('') + h.tpls.map(tp => tplRow(tp, true)).join(''))}${tip}`;
+  return `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Bei dir gespeichert</div>${listCard(h.dishes.map(x => dishRow(x, true)).join('') + h.foods.map(foodItem).join('') + h.tpls.map(tp => tplRow(tp, true)).join(''))}${tip}`;
 }
 // ---------- Datenbank auf dem Gerät: Treffer schon beim Tippen ----------
 let dbRes = null, dbT = null;   // { term, basics, list, fix }
@@ -388,31 +478,34 @@ function addBody() {
     ? `<div class="mute small" style="font-weight:700;margin:2px 4px 6px">Open Food Facts${known ? ' (online)' : ''}</div>${listCard(more.map(foodItem).join(''))}${webCard(false)}` : webCard(!known));
   if (term) { const has = dbHas(term); return localBlock(term, has, has) + dbBlock(term) + (has && !offline() ? '<div class="mute tiny" style="margin:-4px 4px 10px">Nicht dabei? Tippe auf die Lupe, um zusätzlich online zu suchen.</div>' : '') + foodsCard(); }
   const x = (k, l) => `<button class="ic plain" data-act="foodUnlist" data-key="${esc(k)}" data-l="${l}" aria-label="Aus ${l === 'fav' ? 'Favoriten' : 'Zuletzt'} entfernen">${icon('x')}</button>`;
-  const seg = [['recent', 'Zuletzt'], ['fav', 'Favoriten'], ['own', 'Eigene'], ['tpl', 'Vorlagen']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="foodTab" data-v="${k}">${l}</button>`).join('');
+  const seg = [['recent', 'Zuletzt'], ['fav', 'Favoriten'], ['own', 'Eigene'], ...(dishPick ? [] : [['dish', 'Gerichte'], ['tpl', 'Vorlagen']])].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="foodTab" data-v="${k}">${l}</button>`).join('');
   let list;
-  if (tab === 'tpl') list = S.templates.length ? listCard(S.templates.map(tp => tplRow(tp)).join(''))
+  if (tab === 'dish') list = `${S.dishes.length ? listCard(S.dishes.map(x => dishRow(x)).join('')) : '<div class="card empty small">Stell ein Gericht aus Zutaten zusammen und leg fest, wie viele Portionen es ergibt. Beim Eintragen wählst du nur noch die Portionen.</div>'}<button class="btn sm mb" data-act="dishNew">${icon('plus')} ${dishEd && !dishEd.id && dishEd.items.length ? 'Entwurf fortsetzen' : 'Neues Gericht'}</button>`;
+  else if (tab === 'tpl') list = S.templates.length ? listCard(S.templates.map(tp => tplRow(tp)).join(''))
     : '<div class="card empty small">Noch keine Vorlagen. Trag eine Mahlzeit ein und tippe in der Mahlzeit auf „Als Vorlage speichern“ – danach kannst du sie hier mit einem Tipp eintragen.</div>';
   else if (tab === 'own') { const l = ownList(); list = l.length ? listCard(l.map(f => foodRow(f, `<button class="ic plain" data-act="ownEdit" data-key="${esc(f.key)}" aria-label="${esc(f.name)} bearbeiten">${icon('edit')}</button>`)).join(''))
     : '<div class="card empty small">Hier erscheinen Lebensmittel, die du selbst angelegt hast. Du kannst sie bearbeiten oder löschen.</div>'; }
   else { const keys = (tab === 'recent' ? S.food.recent : S.food.fav).filter(k => S.food.foods[k]);
     list = keys.length ? listCard(keys.map(k => foodRow(S.food.foods[k], x(k, tab))).join(''))
       : `<div class="card empty small">${tab === 'recent' ? 'Hier erscheinen deine zuletzt gegessenen Lebensmittel.' : 'Markiere Lebensmittel mit dem Stern, um sie hier zu sammeln.'}</div>`; }
-  return `<div class="seg">${seg}</div>${list}${foodsCard()}`;
+  return `<div class="seg foodseg">${seg}</div>${list}${foodsCard()}`;
 }
 /** Nur den Inhaltsbereich neu zeichnen – das Suchfeld behält Fokus und Cursor */
 function updateBody() { const el = document.getElementById('foodBody'); if (el) el.innerHTML = addBody(); else refreshSheet(); }
 const found = {};
 A.foodAdd = d => {
-  meal = d.m || mealOfNow(); q = ''; results = null; err = ''; loading = false; dbRes = null; prepFoods();
+  const prev = d.dish ? { q, tab, results, err, dbRes } : null;   // Zutatensuche: danach die Liste darunter wie vorher
+  meal = d.m || mealOfNow(); q = ''; results = null; err = ''; loading = false; dbRes = null; prepFoods(); dishPick = !!d.dish;
+  if (dishPick && (tab === 'tpl' || tab === 'dish')) tab = 'recent';
   openSheet(() => {
     const name = (MEALS.find(m => m[0] === meal) || [])[1];
-    return `${sheetHead(name + ' hinzufügen')}
+    return `${sheetHead(dishPick ? 'Zutat hinzufügen' : name + ' hinzufügen')}
       <div class="searchrow"><input id="foodQ" class="field" data-in="foodQ" data-enter="foodSearch" placeholder="Lebensmittel suchen, z. B. Skyr" value="${esc(q)}" autocomplete="off" enterkeyhint="search"><button class="btn primary" data-act="foodSearch" aria-label="Suchen">${icon('search')}</button></div>
       <div class="grid2 mb"><button class="btn sm" data-act="scanStart">${icon('barcode')} Barcode scannen</button><button class="btn sm" data-act="ownFood">${icon('plus')} Selbst anlegen</button></div>
-      <button class="btn sm quickbtn" style="margin-bottom:12px" data-act="quickAdd">${icon('bolt')} Nur kcal & Makros</button>
+      ${dishPick ? '' : `<button class="btn sm quickbtn" style="margin-bottom:12px" data-act="quickAdd">${icon('bolt')} Nur kcal & Makros</button>`}
       <div id="foodBody">${addBody()}</div>
       <div class="mute tiny mt">Nährwerte: <b>Open Food Facts</b> (freie Datenbank, ODbL) und <b>Bundeslebensmittelschlüssel 4.0</b>, Max Rubner-Institut (CC BY 4.0). Angaben können unvollständig sein.</div>`;
-  });
+  }, { onClose: () => { dishPick = false; if (prev) ({ q, tab, results, err, dbRes } = prev); } });
 };
 A.foodUnlist = d => {
   const l = d.l === 'fav' ? 'fav' : 'recent', f = S.food.foods[d.key];
@@ -476,8 +569,8 @@ function openAmount(prod, entry) {
       <div class="card list" style="padding:2px 14px">
         ${[['davon Zucker', 'sug'], ['Ungesättigte Fette', 'good'], ['Gesättigte Fette', 'bad'], ['Ballaststoffe', 'fib']].map(([l, k]) => `<div class="li"><div class="t"><b style="font-weight:500">${l}</b></div><span class="v">${cur.n[k] == null ? '<span class="mute">k. A.</span>' : fk(n[k], 1) + ' g'}</span></div>`).join('')}
       </div>
-      <div class="seg">${MEALS.map(([m, l]) => `<button class="${meal === m ? 'on' : ''}" data-act="mealSet" data-v="${m}">${l.replace('essen', '')}</button>`).join('')}</div>
-      <button class="btn primary" data-act="amountSave">${editEntry ? 'Speichern' : 'Hinzufügen'}</button>
+      ${dishPick ? '' : `<div class="seg">${MEALS.map(([m, l]) => `<button class="${meal === m ? 'on' : ''}" data-act="mealSet" data-v="${m}">${l.replace('essen', '')}</button>`).join('')}</div>`}
+      <button class="btn primary" data-act="amountSave">${editEntry ? 'Speichern' : dishPick ? 'Zum Gericht hinzufügen' : 'Hinzufügen'}</button>
       ${!editEntry && cur.own && cur.code ? `<a class="btn ghost" style="text-decoration:none" href="https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add&action=process&code=${encodeURIComponent(cur.code)}" target="_blank" rel="noopener">Für alle bei Open Food Facts eintragen ↗</a>` : ''}
       ${editEntry ? `<button class="btn danger" data-act="entryDel">${icon('trash')} Eintrag löschen</button>` : ''}`;
   });
@@ -508,6 +601,11 @@ A.amountSave = () => {
   const k = keepFood();
   S.food.recent = [k, ...S.food.recent.filter(x => x !== k)].slice(0, 40);
   const n = scaleN(cur.n, grams);
+  if (dishPick) {   // Zutat: zurück in den Gericht-Editor
+    dishEd.items.push({ key: k, name: cur.name, brand: cur.brand, g: grams, n }); save();
+    while (topSheet() && !topSheet().dishEd) closeSheet();
+    refreshSheet(); return;
+  }
   if (editEntry) { Object.assign(editEntry, { key: k, g: grams, meal, n }); if (pc) editEntry.portions = pc; else delete editEntry.portions; }
   else (S.food.log[day] = S.food.log[day] || []).push({ id: uid(), meal, key: k, name: cur.name, brand: cur.brand, g: grams, n, ...(pc ? { portions: pc } : {}) });
   save(); closeAllSheets(); render();
@@ -516,6 +614,7 @@ A.amountSave = () => {
 A.entryEdit = d => {
   const e = dayEntries(day).find(x => x.id === d.id); if (!e) return;
   if (e.quick) return openQuick(e);
+  if (e.dish) { editEntry = e; return openDishUse(null, e); }
   const per100 = Object.fromEntries(Object.entries(e.n).map(([k, v]) => [k, v * 100 / e.g])), f = S.food.foods[e.key];
   // Nährwerte immer aus dem Eintrag: ein später bearbeitetes Lebensmittel ändert alte Einträge nicht
   const prod = f ? { ...f, name: e.name, brand: e.brand, n: Object.fromEntries(Object.keys({ ...f.n, ...per100 }).map(k => [k, f.n[k] == null && !per100[k] ? null : per100[k] ?? 0])), _entry: true }
