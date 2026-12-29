@@ -3,7 +3,7 @@ import { SUPP_ALL, SUPP_DEF } from './supps.js';
 import { uid, dk, fromKey, wdIdx, addDays } from './util.js';
 
 const KEY = 'lift.v1';
-export const GROUPS = ['Brust', 'Rücken', 'Schultern', 'Bizeps', 'Trizeps', 'Beine', 'Core', 'Sonstige'];
+export const GROUPS = ['Brust', 'Rücken', 'Schultern', 'Bizeps', 'Trizeps', 'Unterarme', 'Beine', 'Core', 'Sonstige'];
 export const COLORS = ['#fb923c', '#60a5fa', '#c084fc', '#f472b6', '#34d399', '#facc15', '#f87171', '#22d3ee'];
 
 // Name, Gruppe, Aufwärmsätze, Wdh. min, Wdh. max, Steigerung (kg)
@@ -106,7 +106,7 @@ const EX = [
   ['Außenrotation (Kabel)', 'Schultern', 0, 12, 20, 1.25],
   ['Schrägbank-Curls (Kurzhantel)', 'Bizeps', 0, 8, 12, 1],
   ['Spider Curls', 'Bizeps', 0, 10, 15, 1],
-  ['Reverse Curls', 'Bizeps', 0, 10, 15, 2.5],
+  ['Reverse Curls', 'Unterarme', 0, 10, 15, 2.5],
   ['Bizepsmaschine', 'Bizeps', 0, 10, 15, 2.5],
   ['Bank-Dips', 'Trizeps', 0, 10, 15, 2.5, 1],
   ['Enge Liegestütze', 'Trizeps', 0, 8, 15, 2.5, 1],
@@ -138,10 +138,21 @@ const EX = [
   ['Hollow Hold', 'Core', 0, 20, 45, 5, 1],
   ['Pallof Press', 'Core', 0, 10, 15, 1.25],
   ['Holzhacker (Kabel)', 'Core', 0, 10, 15, 2.5],
-  ['Farmers Walk', 'Sonstige', 0, 30, 60, 4],
+  ['Farmers Walk', 'Unterarme', 0, 30, 60, 4],
   ['Schlittenschieben', 'Sonstige', 1, 15, 30, 5],
-  ['Dead Hang', 'Sonstige', 0, 30, 60, 5, 1],
-  ['Handgelenkcurls', 'Sonstige', 0, 12, 20, 1],
+  ['Dead Hang', 'Unterarme', 0, 30, 60, 5, 1],
+  ['Handgelenkcurls', 'Unterarme', 0, 12, 20, 1],
+  ['Reverse Handgelenkcurls', 'Unterarme', 0, 12, 20, 1],
+  ['Handgelenkcurls (Kabel)', 'Unterarme', 0, 12, 20, 1.25],
+  ['Handgelenkcurls hinter dem Rücken (Langhantel)', 'Unterarme', 0, 12, 20, 2.5],
+  ['Fingercurls (Langhantel)', 'Unterarme', 0, 12, 20, 2.5],
+  ['Reverse Curls (Kabel)', 'Unterarme', 0, 10, 15, 2.5],
+  ['Zottman-Curls (Kurzhantel)', 'Unterarme', 0, 8, 12, 1],
+  ['Unterarmrotation (Kurzhantel)', 'Unterarme', 0, 12, 20, 0.5],
+  ['Handgelenk seitlich heben (Kurzhantel)', 'Unterarme', 0, 12, 20, 0.5],
+  ['Wrist Roller', 'Unterarme', 0, 2, 4, 1.25],
+  ['Handtrainer (Hand Gripper)', 'Unterarme', 0, 10, 20, 2.5],
+  ['Scheiben halten (Plate Pinch)', 'Unterarme', 0, 20, 45, 1.25],
 ];
 // Später ergänzte Übungen: werden bei bestehenden Daten einmalig hinzugefügt bzw. wieder eingeblendet
 // Einseitige Varianten: links und rechts getrennt tracken
@@ -156,9 +167,21 @@ const UNI_BASE = [
 ];
 const UNI_VARIANTS = [];
 for (const [b, sfx] of UNI_BASE) { const r = EX.find(x => x[0] === b); if (r) { const n = `${b} · ${sfx}`; EX.push([n, r[1], Math.min(r[2], 1), r[3], r[4], Math.min(r[5], 2.5)]); UNI_VARIANTS.push(n); } }
-export const UNI_NAMES = new Set([...UNI_VARIANTS, 'Kurzhantelrudern einarmig', 'Reverse Cable Flys (einarmig)', 'Konzentrationscurls', 'Bulgarian Split Squats', 'Ausfallschritte', 'Step-ups', 'Außenrotation (Kabel)', 'Rückwärts-Ausfallschritte', 'Kabel-Kickbacks (Gesäß)', 'Beinbeuger stehend']);
+export const UNI_NAMES = new Set([...UNI_VARIANTS, 'Kurzhantelrudern einarmig', 'Reverse Cable Flys (einarmig)', 'Konzentrationscurls', 'Bulgarian Split Squats', 'Ausfallschritte', 'Step-ups', 'Außenrotation (Kabel)', 'Rückwärts-Ausfallschritte', 'Kabel-Kickbacks (Gesäß)', 'Beinbeuger stehend', 'Unterarmrotation (Kurzhantel)', 'Handgelenk seitlich heben (Kurzhantel)', 'Handtrainer (Hand Gripper)']);
 
 const ADDED = [
+  { id: 'ex-2026-12-forearm', keep: true, names: [
+  'Reverse Handgelenkcurls',
+  'Handgelenkcurls (Kabel)',
+  'Handgelenkcurls hinter dem Rücken (Langhantel)',
+  'Fingercurls (Langhantel)',
+  'Reverse Curls (Kabel)',
+  'Zottman-Curls (Kurzhantel)',
+  'Unterarmrotation (Kurzhantel)',
+  'Handgelenk seitlich heben (Kurzhantel)',
+  'Wrist Roller',
+  'Handtrainer (Hand Gripper)',
+  'Scheiben halten (Plate Pinch)'] },
   // keep: gleichnamige eigene Übungen bleiben unverändert
   { id: 'ex-2026-12-more', keep: true, names: [
   'Bankdrücken (Multipresse)',
@@ -412,6 +435,11 @@ function normalize(d) {
       Object.assign(e, { group, hidden: false, cfg: { ...DEF_CFG, ...(e.cfg || {}), warm, repMin, repMax, step, ...(bw && e.cfg?.kg == null ? { kg: 0 } : {}) } });
     }
     d.mig.push(m.id);
+  }
+  // v2.63: eigene Gruppe „Unterarme“; selbst umsortierte Übungen bleiben, wo sie sind
+  if (!d.mig.includes('grp-2026-12-forearm')) {
+    for (const [n, g] of [['Handgelenkcurls', 'Sonstige'], ['Dead Hang', 'Sonstige'], ['Farmers Walk', 'Sonstige'], ['Reverse Curls', 'Bizeps']]) for (const e of d.exercises) if (e.name === n && e.group === g) e.group = 'Unterarme';
+    d.mig.push('grp-2026-12-forearm');
   }
   // einseitig: links/rechts tracken – nur einmalig markieren, danach in den Übungseinstellungen abschaltbar
   if (!d.mig.includes('uni-flag-2026-12')) { for (const e of d.exercises) if (UNI_NAMES.has(e.name)) e.uni = true; d.mig.push('uni-flag-2026-12'); }

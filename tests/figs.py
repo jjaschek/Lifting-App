@@ -37,6 +37,14 @@ async def main():
         t = await pg.evaluate("""async()=>{const {S}=await import('/js/store.js');const f=n=>S.exercises.filter(e=>e.name===n);return {t:f('Thruster'),n:f('Nordic Curls').length,h:f('Hollow Hold').length,w:S.workouts.length,mig:S.mig.includes('ex-2026-12-more')}}""")
         x = t['t'][0]; check(len(t['t']) == 1 and x['id'] == 'eigene1' and x['cfg']['kg'] == 42.5 and x['cfg']['repMin'] == 4 and x['group'] == 'Schultern' and x['note'] == 'meins', 'Eigene Übung mit gleichem Namen bleibt unverändert')
         check(t['n'] == 1 and t['h'] == 1 and t['w'] == 1 and t['mig'], 'Fehlende Übungen kommen bei bestehenden Daten dazu, Verlauf bleibt')
+        # v2.63: Unterarme – neue Übungen, eigene Gruppe, selbst Umsortiertes bleibt
+        fa = {'Handgelenkcurls': 'wristcurl', 'Reverse Handgelenkcurls': 'revwrist', 'Handgelenkcurls (Kabel)': 'cablewrist', 'Handgelenkcurls hinter dem Rücken (Langhantel)': 'behindwrist', 'Fingercurls (Langhantel)': 'fingercurl', 'Reverse Curls (Kabel)': 'cablerevcurl', 'Zottman-Curls (Kurzhantel)': 'zottman', 'Unterarmrotation (Kurzhantel)': 'wristrot', 'Handgelenk seitlich heben (Kurzhantel)': 'radial', 'Wrist Roller': 'wristroller', 'Handtrainer (Hand Gripper)': 'gripper', 'Scheiben halten (Plate Pinch)': 'pinch', 'Unterarmstütz': 'plank'}
+        got = await pg.evaluate("async n=>{const a=await import('/js/anim.js');return Object.fromEntries(n.map(x=>[x,a.animFor({name:x})]))}", list(fa)); check(got == fa, f'Unterarme: richtige Animation { {k: v for k, v in got.items() if v != fa[k]} }')
+        g = await pg.evaluate("""async()=>{const m=await import('/js/store.js'),mu=await import('/js/muscles.js'),d=JSON.parse(JSON.stringify(m.S));d.mig=d.mig.filter(x=>!x.endsWith('-forearm'));
+          d.exercises=d.exercises.filter(e=>!['Wrist Roller','Zottman-Curls (Kurzhantel)'].includes(e.name));const f=n=>d.exercises.find(e=>e.name===n);f('Handgelenkcurls').group='Sonstige';f('Reverse Curls').group='Bizeps';f('Farmers Walk').group='Beine';f('Handgelenkcurls').cfg.kg=17.5;
+          await m.replaceAll(d);const l=m.S.exercises.filter(e=>e.group==='Unterarme');return {n:l.map(e=>e.name),far:m.S.exercises.find(e=>e.name==='Farmers Walk').group,kg:m.S.exercises.find(e=>e.name==='Handgelenkcurls').cfg.kg,dup:l.length-new Set(l.map(e=>e.name)).size,mus:l.filter(e=>mu.musclesFor(e).forearm!==1).map(e=>e.name),uni:m.S.exercises.filter(e=>e.uni&&/rotation \\(Kurz|seitlich heben|Handtrainer/.test(e.name)).length}}""")
+        check(len(g['n']) == 14 and g['dup'] == 0 and g['mus'] == [] and 'Reverse Curls' in g['n'] and 'Wrist Roller' in g['n'], f'Gruppe Unterarme vollständig, Hauptmuskel stimmt {g}')
+        check(g['far'] == 'Beine' and g['kg'] == 17.5 and g['uni'] == 3, 'Eigene Gruppe und Gewichte bleiben, einseitige getrennt')
         if not ok: errs.append('Prüfung fehlgeschlagen')
         print('ERR', errs); await b.close()
 asyncio.run(main()); srv.terminate()

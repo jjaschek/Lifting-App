@@ -12,6 +12,8 @@ export const MKEYS = Object.keys(MUSCLES);
 
 // [Muster, Hauptmuskeln, Hilfsmuskeln] – erste passende Regel gewinnt
 const RULES = [
+  // v2.63
+  [/wrist ?roller/i, ['forearm'], ['frontdelt']], [/zottman/i, ['forearm', 'biceps'], []], [/finger-?curl|unterarmrotation|pronation|supination|gripper|handtrainer|pinch|scheiben halten/i, ['forearm'], []],
   // v2.52
   [/tibialis/i, [], ['calves']], [/wandsitz|wall sit|sissy/i, ['quads'], ['glutes']], [/box jump/i, ['quads', 'glutes'], ['calves', 'hams']],
   [/good ?morning/i, ['hams', 'lowerback'], ['glutes']], [/rack pull/i, ['lowerback', 'traps'], ['glutes', 'hams', 'forearm', 'lats']], [/power clean|umsetzen/i, ['glutes', 'hams', 'traps'], ['quads', 'frontdelt', 'lowerback', 'forearm']],
@@ -63,7 +65,7 @@ const RULES = [
   [/hammer/i, ['biceps', 'forearm'], []],
   [/curl/i, ['biceps'], ['forearm']],
 ];
-const BY_GROUP = { Brust: ['chest'], Rücken: ['lats'], Schultern: ['sidedelt'], Bizeps: ['biceps'], Trizeps: ['triceps'], Beine: ['quads'], Core: ['abs'] };
+const BY_GROUP = { Brust: ['chest'], Rücken: ['lats'], Schultern: ['sidedelt'], Bizeps: ['biceps'], Trizeps: ['triceps'], Unterarme: ['forearm'], Beine: ['quads'], Core: ['abs'] };
 
 /** Automatische Zuordnung: { muskel: 1 (Hauptmuskel) | 0.5 (Hilfsmuskel) } */
 export function autoMuscles(ex) {

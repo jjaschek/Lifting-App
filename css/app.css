@@ -452,6 +452,7 @@ details summary::-webkit-details-marker{display:none}
 .tgl i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .2s}
 .tgl.on{background:var(--acc)}.tgl.on i{transform:translateX(20px)}
 .unitag{font-style:normal;font-size:10.5px;font-weight:800;color:var(--acc);background:rgba(163,230,53,.14);border-radius:6px;padding:1px 5px;margin-right:2px}
+.li .t b.unitag{display:inline-block}
 .amtfield{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:1.5px dashed rgba(163,230,53,.45)!important;border-radius:16px;background:rgba(163,230,53,.06)!important;cursor:pointer}
 .amtfield svg{width:20px;height:20px;color:var(--acc);flex:none}
 .chip svg{width:14px;height:14px;vertical-align:-2px}

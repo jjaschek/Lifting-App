@@ -19,6 +19,7 @@ Sprache der Oberfläche und der Commits: **Deutsch**.
 - `js/watch.js` Daten für die Apple Watch und Übernahme ihrer Einträge (nur iOS-App ruft es auf; jede Kennung zählt einmal, `S.watchSeen`)
 - `js/supps.js` Supplement-Katalog (IDs nie ändern); Auswahl mit Verlauf in `S.food.suppHist`, eigene in `S.food.suppOwn`, Zugriff über `suppList(tag)`
 - Laufendes Training (`js/views/train.js`): immer genau eine Übung offen (`S.active.cur`), Reihenfolge nur über `nextOpen()`; `liveQueue()`/`applyLive()` versorgen die Live-Anzeige der iOS-App (Eingaben mit fortlaufender Nummer `S.active.liveSeq`)
+- Übungsgruppe „Unterarme“ seit v2.63 (`GROUPS`); neue Übungen brauchen Eintrag in `EX`, `ADDED`, `EX_MAP`/`EX_FIGS` und `RULES`
 - `js/plates.js` Scheibenrechner · `js/views/ready.js` Tagesform · `js/views/plangen.js` Plan-Generator (feste Regeln) · `js/views/photos.js` Fortschrittsfotos (nur lokal, nie an Freunde)
 - Satzarten im Satz: `w` Aufwärmen, `f` Failure, `d` Dropsatz, `rir`; `entry.ss` = Supersatz mit der nächsten Übung
 - `js/anim.js` Übungsanimationen (parametrische Figur im Stil der Muskelkarte), `js/cardiofigs.js` Bewegungen aller Cardio-Sportarten (Schlüssel = Sportart in `ACT`), `js/exfigs.js` Kraftübungen ab v2.52; Knie nur anatomisch (`joint()`), geprüft von `tests/figs.py`, `js/muscles.js` Muskelzuordnung + Körperkarte
