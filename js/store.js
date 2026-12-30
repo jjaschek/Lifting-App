@@ -424,6 +424,7 @@ function normalize(d) {
   if (!Array.isArray(d.settings.plates) || !d.settings.plates.length) d.settings.plates = [25, 20, 15, 10, 5, 2.5, 1.25];
   d.settings.plates = d.settings.plates.filter(x => x > 0 && x <= 50);
   d.mig = Array.isArray(d.mig) ? d.mig : [];
+  if (!obj(d.settings.foodGrp)) d.settings.foodGrp = {};   // Lebensmittel-Gruppen: 1 = offen, 0 = zu
   for (const m of ADDED) {
     if (d.mig.includes(m.id)) continue;
     for (const name of m.names) {

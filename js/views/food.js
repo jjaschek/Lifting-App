@@ -11,6 +11,7 @@ import { webNutrition, getKey, setKey } from '../websearch.js';
 import { burnedOn } from '../energy.js';
 import { syncSupps } from '../push.js';
 import { SUPP_GROUPS } from '../supps.js';
+import { FOOD_TYPES, TYPE_NAME, typeOf, autoType, groupFoods } from '../foodtypes.js';
 
 export const MEALS = [['b', 'Frühstück'], ['l', 'Mittagessen'], ['d', 'Abendessen'], ['s', 'Snacks']];
 // Angezeigter Tag. Nicht aktiv gewählt → folgt immer „heute“ (sonst landet morgens alles auf „Gestern“).
@@ -410,6 +411,28 @@ const tplSum = (tp, k) => Math.round(tp.items.reduce((a, it) => a + ((it.n && it
 const tplRow = (tp, local) => `<div class="li"><button class="plainbtn t" style="text-align:left" data-act="tplUse" data-id="${tp.id}"><b>${esc(tp.name)}</b><span>${local ? 'Vorlage · ' : ''}${tp.items.length} Lebensmittel · ${fk(tplSum(tp, 'kcal'), 0)} kcal · P ${fk(tplSum(tp, 'p'), 0)} g</span></button>${local ? '' : `<button class="ic plain" data-act="tplEdit" data-id="${tp.id}" aria-label="Vorlage ${esc(tp.name)} bearbeiten">${icon('edit')}</button>`}<button class="ic" data-act="tplUse" data-id="${tp.id}" aria-label="Eintragen">${icon('plus')}</button></div>`;
 const listCard = rows => `<div class="card list" style="padding:2px 14px">${rows}</div>`;
 
+/** Gespeicherte Lebensmittel nach Typ, jede Gruppe auf- und zuklappbar. Lange Listen beginnen zugeklappt; was du umschaltest, merkt sich Lift. */
+function typeList(foods, row) {
+  const gs = groupFoods(foods), st = S.settings.foodGrp;
+  return gs.map(([k, l, fs]) => {
+    const open = gs.length === 1 || (st[k] ?? (foods.length <= 12 ? 1 : 0)) === 1;
+    return `<div class="card list fgrp"><button class="fgrp-h" data-act="foodGrp" data-k="${k}" data-v="${open ? 0 : 1}" aria-expanded="${open}"${gs.length === 1 ? ' disabled' : ''}><span class="t"><b>${l}</b>${open ? '' : `<span>${esc(fs.map(f => f.name).join(', '))}</span>`}</span><i aria-label="${fs.length} Lebensmittel">${fs.length}</i>${gs.length === 1 ? '' : icon('chevR')}</button>${open ? fs.map(row).join('') : ''}</div>`;
+  }).join('');
+}
+A.foodGrp = d => { S.settings.foodGrp[d.k] = +d.v; save(); updateBody(); };
+/** Typ von Hand wählen; '' = wieder automatisch */
+function pickType(p, set) {
+  openSheet(() => `${sheetHead('Typ wählen')}<div class="card list" style="padding:2px 14px">
+    ${[['', `Automatisch (${TYPE_NAME[autoType(p)]})`], ...FOOD_TYPES].map(([k, l]) => `<button class="li" data-act="foodTypeSet" data-v="${k}"><div class="t"><b>${l}</b></div>${(p.type || '') === k ? icon('check') : ''}</button>`).join('')}</div>`);
+  typeSet = set;
+}
+let typeSet = null;
+A.foodTypeSet = d => { typeSet(d.v); closeSheet(); refreshSheet(); };
+const setType = (p, t) => { if (t) p.type = t; else delete p.type; };
+const curT = () => ({ ...cur, type: S.food.foods[cur.key]?.type || cur.type });   // beim Bearbeiten eines Eintrags steht der Typ am gespeicherten Lebensmittel
+A.foodType = () => pickType(curT(), t => { setType(cur, t); const f = S.food.foods[cur.key]; if (f && f !== cur) setType(f, t); if (f) save(); });
+A.ownType = () => pickType({ key: '', name: own.name, brand: own.brand, type: own.type }, t => { own.type = t; });
+
 // ---------- Offline-Suche: Zuletzt, Favoriten, eigene Lebensmittel und Vorlagen lokal filtern ----------
 export function localHits(term) {
   const toks = fold(term).split(/\s+/).filter(Boolean); if (!toks.length) return { foods: [], tpls: [], dishes: [] };
@@ -483,10 +506,11 @@ function addBody() {
   if (tab === 'dish') list = `${S.dishes.length ? listCard(S.dishes.map(x => dishRow(x)).join('')) : '<div class="card empty small">Stell ein Gericht aus Zutaten zusammen und leg fest, wie viele Portionen es ergibt. Beim Eintragen wählst du nur noch die Portionen.</div>'}<button class="btn sm mb" data-act="dishNew">${icon('plus')} ${dishEd && !dishEd.id && dishEd.items.length ? 'Entwurf fortsetzen' : 'Neues Gericht'}</button>`;
   else if (tab === 'tpl') list = S.templates.length ? listCard(S.templates.map(tp => tplRow(tp)).join(''))
     : '<div class="card empty small">Noch keine Vorlagen. Trag eine Mahlzeit ein und tippe in der Mahlzeit auf „Als Vorlage speichern“ – danach kannst du sie hier mit einem Tipp eintragen.</div>';
-  else if (tab === 'own') { const l = ownList(); list = l.length ? listCard(l.map(f => foodRow(f, `<button class="ic plain" data-act="ownEdit" data-key="${esc(f.key)}" aria-label="${esc(f.name)} bearbeiten">${icon('edit')}</button>`)).join(''))
+  else if (tab === 'own') { const l = ownList(); list = l.length ? typeList(l, f => foodRow(f, `<button class="ic plain" data-act="ownEdit" data-key="${esc(f.key)}" aria-label="${esc(f.name)} bearbeiten">${icon('edit')}</button>`))
     : '<div class="card empty small">Hier erscheinen Lebensmittel, die du selbst angelegt hast. Du kannst sie bearbeiten oder löschen.</div>'; }
   else { const keys = (tab === 'recent' ? S.food.recent : S.food.fav).filter(k => S.food.foods[k]);
-    list = keys.length ? listCard(keys.map(k => foodRow(S.food.foods[k], x(k, tab))).join(''))
+    const row = f => foodRow(f, x(f.key, tab)), fs = keys.map(k => ({ ...S.food.foods[k], key: k })), top = tab === 'recent' ? fs.splice(0, fs.length > 8 ? 5 : 8) : [];   // die letzten fünf bleiben ganz oben griffbereit
+    list = keys.length ? (top.length ? listCard(top.map(row).join('')) : '') + (fs.length ? typeList(fs, row) : '')
       : `<div class="card empty small">${tab === 'recent' ? 'Hier erscheinen deine zuletzt gegessenen Lebensmittel.' : 'Markiere Lebensmittel mit dem Stern, um sie hier zu sammeln.'}</div>`; }
   return `<div class="seg foodseg">${seg}</div>${list}${foodsCard()}`;
 }
@@ -560,6 +584,7 @@ function openAmount(prod, entry) {
     const chips = [...new Set([cur.serving, 50, 100, 150, 200, 250].filter(Boolean))];
     return `${sheetHead(editEntry ? 'Eintrag bearbeiten' : 'Menge', `<button class="ic" data-act="favToggle" aria-label="Favorit" style="color:${fav ? 'var(--carb)' : ''}">${icon('star', fav)}</button>`)}
       <div style="font-size:18px;font-weight:750">${esc(cur.name)}</div><div class="mute small">${esc(cur.brand || '')}${cur.code ? ' · ' + esc(cur.code) : ''}</div>
+      <button class="typebtn" data-act="foodType" aria-label="Typ ändern">${TYPE_NAME[typeOf(curT())]}${icon('edit')}</button>
       <button class="bigamt amtfield" data-act="gramsPad" aria-label="Eigene Grammzahl eingeben"><span>${fk(grams, 1)} <small>g</small></span>${icon('edit')}</button>
       <div class="mute tiny" style="text-align:center;margin:-4px 0 8px">Tippe auf die Zahl, um eine eigene Grammzahl einzugeben</div>
       <div class="chips">${cur.serving ? `<button class="chip ${pc ? 'on' : ''}" data-act="portionAdd">${pc > 1 ? fk(pc) + ' × ' : ''}Portion · ${fk(cur.serving)} g${pc ? ' <b>+</b>' : ''}</button>` : ''}${chips.filter(v => v !== cur.serving).map(v => `<button class="chip ${!pc && v === grams ? 'on' : ''}" data-act="gramsSet" data-v="${v}">${fk(v)} g</button>`).join('')}<button class="chip ${!pc && !chips.includes(grams) ? 'on' : ''}" data-act="gramsPad">${icon('edit')} ${!pc && !chips.includes(grams) ? fk(grams, 1) + ' g' : 'Eigene Menge'}</button></div>
@@ -591,7 +616,7 @@ A.gramsSet = d => { grams = +d.v; pc = 0; refreshSheet(); };
 A.portionAdd = () => { pc = pc + 1; grams = Math.round(pc * cur.serving * 10) / 10; refreshSheet(); };
 A.mealSet = d => { meal = d.v; refreshSheet(); };
 // Beim Bearbeiten eines Eintrags trägt cur die Nährwerte des Eintrags – das gespeicherte Lebensmittel nicht damit überschreiben
-const keepFood = () => { const k = cur.key; if (!editEntry || !S.food.foods[k]) { const { _entry, ...p } = cur; S.food.foods[k] = _entry ? p : cur; } return k; };
+const keepFood = () => { const k = cur.key; if (!editEntry || !S.food.foods[k]) { const { _entry, ...p } = cur, t = cur.type || S.food.foods[k]?.type; S.food.foods[k] = _entry ? p : cur; if (t) S.food.foods[k].type = t; } return k; };
 A.favToggle = () => {
   const k = keepFood();
   S.food.fav = S.food.fav.includes(k) ? S.food.fav.filter(x => x !== k) : [k, ...S.food.fav];
@@ -630,8 +655,8 @@ A.entryDel = async () => {
 let own = null;
 const OWN = [['kcal', 'Kalorien', 'kcal'], ['p', 'Protein', 'g'], ['c', 'Kohlenhydrate', 'g'], ['sug', 'davon Zucker', 'g'], ['f', 'Fett', 'g'], ['bad', 'davon gesättigte Fette', 'g'], ['fib', 'Ballaststoffe', 'g'], ['salt', 'Salz', 'g']];
 export function openOwn(code = '', name = '', web = null, edit = null) {
-  own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null, salt: null }, good: null, web };
-  if (edit) Object.assign(own, { name: edit.name || '', brand: edit.brand || '', code: edit.code || '', serving: edit.serving || null, good: edit.n.good ?? null, editKey: edit.key,
+  own = { name, brand: '', code, serving: null, n: { kcal: null, p: null, c: null, sug: null, f: null, bad: null, fib: null, salt: null }, good: null, web, type: '' };
+  if (edit) Object.assign(own, { name: edit.name || '', brand: edit.brand || '', code: edit.code || '', serving: edit.serving || null, good: edit.n.good ?? null, editKey: edit.key, type: edit.type || '',
     n: Object.fromEntries(OWN.map(([k]) => [k, edit.n[k] ?? null])) });
   if (web) applyCand(web.cands[web.i]);
   openSheet(() => {
@@ -648,6 +673,7 @@ export function openOwn(code = '', name = '', web = null, edit = null) {
     ${w || own.editKey ? '' : own.scan ? `<div class="card" style="border-color:${own.scan === 'ok' ? 'rgba(163,230,53,.35)' : 'var(--warn)'}"><b>${own.scan === 'ok' ? 'Vom Etikett gelesen – bitte kurz prüfen' : 'Bitte genau prüfen'}</b><div class="mute small">${own.scan === 'ok' ? 'Vergleiche die Werte mit der Packung und ergänze den Namen.' : 'Kalorien und Nährwerte passen nicht zusammen. Vielleicht wurde eine Zahl falsch gelesen.'}</div><button class="btn sm mt" data-act="labelScan">Noch einmal scannen</button></div>` : `<button class="btn sm mb" data-act="labelScan">${icon('camera')} Nährwerttabelle scannen</button>`}
     <input class="field mb" data-in="ownName" placeholder="Name, z. B. Haferflocken" value="${esc(own.name)}" autocomplete="off">
     <input class="field mb" data-in="ownBrand" placeholder="Marke (optional)" value="${esc(own.brand)}" autocomplete="off">
+    <div class="card" style="padding:2px 16px"><div class="cfgrow"><span>Typ</span><button class="valbtn" data-act="ownType">${own.type ? TYPE_NAME[own.type] : own.name ? TYPE_NAME[autoType({ key: '', name: own.name, brand: own.brand })] : 'Automatisch'}</button></div></div>
     <div class="mute small" style="font-weight:700;margin:4px 4px 6px">Nährwerte je 100 g</div>
     <div class="card" style="padding:2px 16px">${OWN.map(([k, l, u]) => `<div class="cfgrow"><span>${l}</span><button class="valbtn" data-act="ownPad" data-k="${k}">${own.n[k] == null ? '–' : fk(own.n[k], 1) + ' ' + u}</button></div>`).join('')}
       <div class="cfgrow"><span>Portionsgröße<small>optional</small></span><button class="valbtn" data-act="ownPad" data-k="serving">${own.serving ? fk(own.serving) + ' g' : '–'}</button></div></div>
@@ -696,10 +722,10 @@ A.ownSave = () => {
   const n = { ...own.n }; n.good = own.good != null && (own.web || own.editKey) ? Math.min(own.good, n.f ?? own.good) : (n.f != null && n.bad != null ? Math.max(0, n.f - n.bad) : null);
   const f = own.editKey && S.food.foods[own.editKey];
   if (f) {   // bearbeiten: Schlüssel bleibt, Tagebuch-Einträge behalten ihre gespeicherten Nährwerte
-    Object.assign(f, { name: own.name.trim(), brand: own.brand.trim(), n: { ...f.n, ...n }, serving: own.serving, own: true });
+    Object.assign(f, { name: own.name.trim(), brand: own.brand.trim(), n: { ...f.n, ...n }, serving: own.serving, own: true }); setType(f, own.type);
     save(); closeSheet(); refreshSheet(); toast('Gespeichert'); return;
   }
-  const prod = { key: own.code ? 'off:' + own.code : 'own:' + uid(), code: own.code, name: own.name.trim(), brand: own.brand.trim(), n, serving: own.serving, full: true, own: true };
+  const prod = { key: own.code ? 'off:' + own.code : 'own:' + uid(), code: own.code, name: own.name.trim(), brand: own.brand.trim(), n, serving: own.serving, full: true, own: true }; setType(prod, own.type);
   S.food.foods[prod.key] = prod; save(); closeSheet(); openAmount(prod);
 };
 A.ownDel = async () => {

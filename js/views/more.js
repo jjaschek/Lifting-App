@@ -10,9 +10,10 @@ import { applyTheme } from '../theme.js';
 import { PUSH_URL, pushSupported, isStandalone, pushId, pushHour, enablePush, disablePush, setPushHour, testPush, restPushOn, setRestPush, pushFeatures, loadFeatures } from '../push.js';
 import { friendsCard } from './friends.js';
 import { linkPush } from '../social.js';
+import { TYPE_NAME } from '../foodtypes.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.63';
+export const VERSION = '2.64';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */
@@ -225,7 +226,7 @@ export function sanitizeImport(data) {
         return true;
       });
     } else if (food.log != null) { bad++; food.log = {}; }
-    if (isObj(food.foods)) for (const k of Object.keys(food.foods)) { const f = food.foods[k]; if (!isObj(f) || !isObj(f.n)) { bad++; delete food.foods[k]; } else { f.key = k; f.name = String(f.name ?? 'Lebensmittel'); } }
+    if (isObj(food.foods)) for (const k of Object.keys(food.foods)) { const f = food.foods[k]; if (!isObj(f) || !isObj(f.n)) { bad++; delete food.foods[k]; } else { f.key = k; f.name = String(f.name ?? 'Lebensmittel'); if (f.type != null && !TYPE_NAME[f.type]) delete f.type; } }
     else if (food.foods != null) { bad++; food.foods = {}; }
     for (const k of ['recent', 'fav']) if (food[k] != null && !Array.isArray(food[k])) { bad++; food[k] = []; } else if (food[k]) food[k] = food[k].filter(x => typeof x === 'string');
   }

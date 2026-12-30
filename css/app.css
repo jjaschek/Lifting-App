@@ -1022,3 +1022,13 @@ body:has(.livebar) #rest>span:last-of-type{flex:none}
 .stage .set.head,.stage .set:not(.cur){padding-right:6px}
 [data-theme=light] body:has(.livebar) #rest:not(.over),body[data-theme=light]:has(.livebar) #rest:not(.over){background:#fff;color:#2f5207;border-color:color-mix(in srgb,var(--acc) 45%,transparent);box-shadow:0 10px 30px -12px rgba(15,23,42,.45)}
 [data-theme=light] body:has(.livebar) #rest:not(.over) button{background:rgba(15,23,42,.07)}
+/* Lebensmittel nach Typ (v2.64) */
+.fgrp{padding:2px 14px;margin-bottom:8px}
+.fgrp-h{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:6px 0;background:none;border:0;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.fgrp-h:disabled{opacity:1;cursor:default}
+.fgrp-h .t{flex:1;min-width:0}.fgrp-h .t b{display:block;font-size:14px;font-weight:750}
+.fgrp-h .t span{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fgrp-h i{font-style:normal;font-size:12px;font-weight:700;color:var(--mute);background:rgba(127,140,165,.16);border-radius:9px;padding:2px 8px}
+.fgrp-h svg{width:16px;height:16px;color:var(--mute);transition:transform .15s}.fgrp-h[aria-expanded=true] svg{transform:rotate(90deg)}
+.fgrp-h[aria-expanded=true]+.li{border-top:1px solid var(--line)}
+.typebtn{display:inline-flex;align-items:center;gap:6px;margin-top:8px;min-height:32px;padding:4px 11px;border:0;border-radius:10px;background:rgba(127,140,165,.16);color:var(--mute);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}.typebtn svg{width:13px;height:13px}
