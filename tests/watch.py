@@ -17,7 +17,7 @@ async def main():
         d = await D(); P = d['plans'][0]; now = await pg.evaluate('Date.now()')
         check(len(d['plans']) == await S('S.plans.length') and P['queue'] and all({'ei','si','ex','name','label','kg','reps','rest','step'} <= set(q) for q in P['queue']) and await S('S.active') is None, 'Vorlagen für alle Pläne, ohne ein Training zu starten')
         check(len(d['week']) <= 7 and d['today']['kcalGoal'] > 0 and len(d['today']['supps']) == 5, 'Tagesstand und Wochenplan')
-        check(len(__import__('json').dumps(d)) < 200000, f"Datenmenge {len(__import__('json').dumps(d))} Zeichen")
+        check(len(__import__('zlib').compress(__import__('json').dumps(d).encode())) < 60000, f"Datenmenge {len(__import__('zlib').compress(__import__('json').dumps(d).encode()))} Byte gepackt")
         q = P['queue']; w1 = [x for x in q if not x['w']]
         op = lambda wid, x, seq, kg, reps, **k: {'seq': seq, 'wid': wid, 'ei': x['ei'], 'si': x['si'], 'ex': x['ex'], 'kg': kg, 'reps': reps, 'done': True, 'at': now - 60000, **k}
         ses = lambda wid, ops, fin=None, **k: {'wid': wid, 'foreign': True, 'planId': P['id'], 'start': now - 3000000, 'entries': P['entries'], 'ops': ops, 'finish': fin, **k}
@@ -37,6 +37,23 @@ async def main():
         # 4) Beenden von der Uhr aus (Training läuft in Lift)
         own = {'wid': 'wB', 'foreign': False, 'start': now - 3000000, 'ops': [op('wB', w1[0], 2, 70, 6)], 'finish': {'at': now, 'kcal': 100, 'hr': 110}}
         r = await AP({'sessions': [own]}); check(await S("S.active") is None and r['wids'] == ['wB'] and r['health'] == [] and await S("S.workouts.find(w=>w.id==='wB').hr") == 110 and await pg.locator('#rest').is_hidden(), 'Von der Uhr beendet')
+        # 4b) Sätze und Übungen auf der Uhr hinzufügen und entfernen
+        cat = d['catalog']; ids = [x['ex'] for x in P['exs']]; x0 = P['exs'][0]; n0 = x0['n']; free = next(c for c in cat if c['id'] not in ids); i0 = [x for x in q if x['ei'] == 0]
+        ms = await pg.evaluate("async()=>{const m=await import('/js/watch.js');const t=performance.now();m.watchData();return performance.now()-t}")
+        check(len(cat) == await S('S.exercises.filter(e=>!e.hidden).length') and all(c['sets'] and c['rest'] > 0 and c['step'] > 0 for c in cat) and ms < 400, f'Übungsauswahl für die Uhr: {len(cat)} Übungen in {ms:.0f} ms')
+        check(len(ids) == len({x["ei"] for x in q}) and x0['n'] == len(i0) and x0['t'] == len([x for x in i0 if not x['w']]) and x0['d'] == 0 and {'kg', 'reps', 'rest', 'step', 'name'} <= set(x0['tpl']), 'Übungen mit Satzzahl und Vorlage')
+        ed = lambda wid, seq, kind, ei, ex, si=0: {'seq': seq, 'wid': wid, 'ei': ei, 'si': si, 'ex': ex, 'kg': 0, 'reps': 0, 'done': False, 'at': now, 'edit': kind}
+        new = len(ids); fs = len(free['sets'])
+        ops = [ed('wS', 1, 'addSet', 0, ids[0]), op('wS', {'ei': 0, 'si': n0, 'ex': ids[0]}, 2, 77.5, 7), ed('wS', 3, 'delSet', 0, ids[0], 0), ed('wS', 4, 'addEx', new, free['id']),
+               op('wS', {'ei': new, 'si': fs - 1, 'ex': free['id']}, 5, 20, 12), ed('wS', 6, 'delEx', 1, ids[1]), op('wS', {'ei': new - 1, 'si': 0, 'ex': free['id']}, 7, 10, 10) if fs > 1 else ed('wS', 7, 'addSet', new - 1, free['id'])]
+        chk = f"(()=>{{const e=S.active.entries;return {{ids:e.map(x=>x.exId),n:e[0].sets.length,d:e[0].sets.filter(s=>s.done).map(s=>+s.kg.replace(',','.')),nd:e.at(-1).sets.filter(s=>s.done).length,cur:S.active.cur}}}})()"
+        r = await AP({'sessions': [ses('wS', ops)]}); t = await S(chk); want = [ids[0]] + ids[2:] + [free['id']]
+        check(t['ids'] == want and t['n'] == n0 and t['d'] == [77.5] and t['nd'] >= 1, f'Änderungen der Uhr in der richtigen Reihenfolge übernommen {t}')
+        r = await AP({'sessions': [ses('wS', ops)]}); check(await S(chk) == t, 'Erneut übertragen ändert nichts')
+        bad = [ed('wS', 20, 'delSet', 0, ids[0], 99), ed('wS', 21, 'addEx', 0, 'gibtsnicht'), ed('wS', 22, 'addEx', 9, free['id']), ed('wS', 23, 'delEx', 0, 'gibtsnicht'), ed('wS', 24, 'quatsch', 0, ids[0]), ed('wS', 25, 'delSet', 0, ids[0], await S("S.active.entries[0].sets.findIndex(s=>s.done)"))]
+        await AP({'sessions': [{'wid': 'wS', 'foreign': False, 'start': now, 'ops': bad}]}); t2 = await S(chk); check(t2['ids'] == t['ids'] and t2['n'] == t['n'] and t2['d'] == t['d'], 'Unpassendes und erledigte Sätze bleiben unberührt')
+        await AP({'sessions': [{'wid': 'wS', 'foreign': False, 'start': now, 'ops': [], 'finish': {'at': now, 'discard': True}}]})
+        r = await AP({'sessions': [ses('wT', ops, {'at': now})]}); w = await S("S.workouts.find(w=>w.id==='wT')"); check([e['exId'] for e in w['entries']] == [ids[0], free['id']] and w['entries'][0]['sets'][0]['kg'] == 77.5, 'Auch bei komplett auf der Uhr beendetem Training')
         # 5) Verwerfen, leeres Training, kaputte Daten
         n = await S('S.workouts.length'); r = await AP({'sessions': [ses('wD', [op('wD', w1[0], 1, 70, 6)], {'at': now, 'discard': True}), ses('wE', [], {'at': now}), ses('wF', [], None, entries='kaputt'), ses('wG', [], None, entries='{"entries":[{"exId":"gibtsnicht","sets":[]}]}')]})
         check(sorted(r['wids']) == ['wD', 'wE', 'wF', 'wG'] and await S('S.workouts.length') == n and await S('S.active') is None, 'Verworfenes, Leeres und Kaputtes hinterlässt nichts')

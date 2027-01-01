@@ -13,7 +13,7 @@ import { linkPush } from '../social.js';
 import { TYPE_NAME } from '../foodtypes.js';
 import { exportImages, importImages, restoreImageBackup, clearImageBackup } from '../media.js';
 
-export const VERSION = '2.64';
+export const VERSION = '2.66';
 export const title = () => 'Mehr';
 
 /** Körpergewicht über den eigenen Zahlenblock eintragen (vorbelegt mit dem letzten Wert) */

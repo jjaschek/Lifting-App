@@ -55,8 +55,9 @@ async def main():
         check(a['liveSeq'] == 4 and abs(a['rest']['end'] - (now - 20000 + 90000)) < 50, 'Pause läuft ab dem Zeitpunkt des Abhakens')
         check(await ap([op(3, 0, 1, 99, 1, True), op(4, 0, 2, 99, 1, True)]) == 0 and (await A())['entries'][0]['sets'][1]['kg'] == '72,5', 'Nichts wird doppelt übernommen')
         bad = op(5, 1, 0, 50, 8, True); bad['ex'] = 'falsch'; other = op(6, 1, 0, 50, 8, True); other['wid'] = 'anderes'
-        await ap([bad, other, op(7, 9, 9, 50, 8, True, ex='x') if False else {**op(7, 1, 0, 50, 8, True), 'ei': 9}, op(8, 1, 0, -5, 0, True)]); check(not (await A())['entries'][1]['sets'][0]['done'], 'Unpassende Eingaben werden verworfen')
-        await ap([op(9, 2, 0, 25, 12, True, -600000, kgR=22.5, repsR=11)]); s = (await A())['entries'][2]['sets'][0]; check([s['kg'], s['kgR'], s['reps'], s['repsR']] == ['25', '22,5', '12', '11'], 'Einseitige Übung mit beiden Seiten')
+        await ap([bad, other, {**op(7, 1, 0, 50, 8, True), 'ei': 9, 'ex': 'x'}, {**op(8, 1, 0, 50, 8, True), 'si': 99}, op(9, 1, 0, -5, 0, True)]); check(not (await A())['entries'][1]['sets'][0]['done'], 'Unpassende Eingaben werden verworfen')
+        await ap([{**op(10, 1, 0, 51, 8, False), 'ei': 9}]); check((await A())['entries'][1]['sets'][0]['kg'] == '51', 'Verschobene Übung wird wiedergefunden')
+        await ap([op(11, 2, 0, 25, 12, True, -600000, kgR=22.5, repsR=11)]); s = (await A())['entries'][2]['sets'][0]; check([s['kg'], s['kgR'], s['reps'], s['repsR']] == ['25', '22,5', '12', '11'], 'Einseitige Übung mit beiden Seiten')
         await pg.wait_for_timeout(1300); check(await pg.locator('#rest').is_hidden(), 'Längst abgelaufene Pause erscheint nicht mehr')
         if not ok: errs.append('Prüfung fehlgeschlagen')
         print('ERR', errs); await b.close()

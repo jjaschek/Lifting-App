@@ -1,6 +1,6 @@
 // Tab „Training“: heutiger Plan, laufendes Training, letzte Einheiten
 import { esc, fk, fs, num, uid, dk, dur, longDate, addDays, monday, WD, icon, mmss } from '../util.js';
-import { S, save, safeColor, beatsPR, exById, exName, planById, planFor, workoutsOn, isSick, setSick, SICK_COLOR, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt, rirTxt, setKg, setType } from '../store.js';
+import { S, save, GROUPS, safeColor, beatsPR, exById, exName, planById, planFor, workoutsOn, isSick, setSick, SICK_COLOR, sortedW, lastSets, suggestion, work, volume, workSetCount, setE1, setTxt, rirTxt, setKg, setType } from '../store.js';
 import { A, render, openSheet, closeSheet, sheetHead, numpad, ask, toast, beep } from '../ui.js';
 import { openExPicker, openExCfg, openExInfo, exVisual } from '../exsheets.js';
 import { cardioSection, cardioOn, CARDIO_COLOR } from './cardio.js';
@@ -250,9 +250,13 @@ A.addEx = () => openExPicker(id => { S.active.cur = S.active.entries.push(makeEn
 A.rmEx = async d => {
   const en = S.active.entries[+d.ei];
   if (en.sets.some(s => s.done) && !(await ask(`${exName(en.exId)} mit erledigten Sätzen entfernen?`, 'Entfernen', true))) return;
-  if (+d.ei > 0 && !en.ss) delete S.active.entries[+d.ei - 1].ss;   // Ende eines Supersatzes: Verbindung zur Übung davor lösen
-  const c = curEi(); S.active.entries.splice(+d.ei, 1); S.active.cur = Math.max(0, Math.min(+d.ei < c ? c - 1 : c, S.active.entries.length - 1)); save(); render();
+  dropEntry(S.active, +d.ei); save(); render();
 };
+function dropEntry(a, ei) {
+  const c = Number.isInteger(a.cur) ? a.cur : Math.max(0, a.entries.findIndex(e => openSi(e) >= 0));
+  if (ei > 0 && !a.entries[ei].ss) delete a.entries[ei - 1].ss;   // Ende eines Supersatzes: Verbindung zur Übung davor lösen
+  a.entries.splice(ei, 1); a.cur = Math.max(0, Math.min(ei < c ? c - 1 : c, a.entries.length - 1));
+}
 // ---------- Menü einer Übung: Notiz, Supersatz, Reihenfolge, Entfernen ----------
 A.exMenu = d => {
   const i = +d.ei;
@@ -282,7 +286,9 @@ A.exDown = d => moveEx(+d.ei, 1);
 A.noteEx = d => { const e = exById(d.id); if (!e) return; if (document.querySelector('#sheet [data-act=ssTgl], #sheet [data-act=rmExM]')) closeSheet(); openNote(`Dauerhafte Notiz · ${e.name}`, e.note, v => { if (v) e.note = v; else delete e.note; save(); render(); }); };
 A.noteEn = d => { const en = S.active?.entries[+d.ei]; if (en) openNote(`Notiz · ${exName(en.exId)}`, en.note, v => { if (!S.active?.entries.includes(en)) return; if (v) en.note = v; else delete en.note; save(); render(); }); };
 A.noteW = () => openNote('Notiz zum Training', S.active?.note, v => { if (!S.active) return; if (v) S.active.note = v; else delete S.active.note; save(); render(); });
-A.addSet = d => { const sets = S.active.entries[+d.ei].sets, p = work(sets).pop(); const uni = exById(S.active.entries[+d.ei].exId)?.uni; sets.push({ kg: p && !p.w ? p.kg : '', reps: p && !p.w ? p.reps : '', ...(uni ? { kgR: p && !p.w ? (p.kgR ?? '') : '', repsR: p && !p.w ? (p.repsR ?? '') : '' } : {}), done: false }); save(); render(); };
+A.addSet = d => { pushSet(S.active.entries[+d.ei]); save(); render(); };
+/** Neuer Arbeitssatz mit den Werten des letzten */
+function pushSet(en) { const sets = en.sets, p = work(sets).pop(), uni = exById(en.exId)?.uni; sets.push({ kg: p && !p.w ? p.kg : '', reps: p && !p.w ? p.reps : '', ...(uni ? { kgR: p && !p.w ? (p.kgR ?? '') : '', repsR: p && !p.w ? (p.repsR ?? '') : '' } : {}), done: false }); }
 function dropSet(en, s) {
   const k = en.sets.indexOf(s); if (k < 0 || !S.active) return;
   en.sets.splice(k, 1); resetPR(en); save(); render();
@@ -412,19 +418,55 @@ export function liveQueue() {
   if (!a.entries.length) return out;
   let ei = curEi(), si = openSi(a.entries[ei]); if (si < 0) { ei = a.entries.findIndex(e => openSi(e) >= 0); si = ei < 0 ? -1 : openSi(a.entries[ei]); }
   while (si >= 0 && out.length < 80) {
-    const en = a.entries[ei], s = en.sets[si], e = exById(en.exId), c = e?.cfg || {}, ph = setPh(en, si), same = en.sets.filter(x => !!x.w === !!s.w), uni = !s.w && !!e?.uni;
-    const val = (f, alt) => s[f] !== '' && s[f] != null ? num(s[f]) : ph[f] ?? alt, kg = val('kg', 0), reps = Math.round(val('reps', c.repMin || 10));
+    const en = a.entries[ei], s = en.sets[si], same = en.sets.filter(x => !!x.w === !!s.w);
     sim.add(ei + '.' + si); const n = nextOpen(ei, si, isD);
-    out.push({ ei, si, ex: en.exId, name: exName(en.exId), label: `${s.w ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : 'Satz'} ${same.indexOf(s) + 1} von ${same.length}`, w: !!s.w, kg, reps, step: c.step || 2.5, rest: n.rest || 0,
-      ...(uni ? { kgR: s.kgR !== '' && s.kgR != null ? num(s.kgR) : s.kg !== '' ? kg : ph.kgR ?? kg, repsR: Math.round(s.repsR !== '' && s.repsR != null ? num(s.repsR) : s.reps !== '' ? reps : ph.repsR ?? reps) } : {}),
+    out.push({ ei, si, ex: en.exId, name: exName(en.exId), label: `${s.w ? 'Aufwärmsatz' : s.d ? 'Dropsatz' : 'Satz'} ${same.indexOf(s) + 1} von ${same.length}`, w: !!s.w, ...liveVals(en, si), rest: n.rest || 0,
       carry: !s.w && !s.d && s.kg === '' && !lastSets(en.exId) });   // ohne Vorgeschichte gilt das Gewicht des Satzes davor
     ei = n.ei; si = n.ei == null ? -1 : n.si;
   }
   return out;
 }
+/** Gewicht und Wiederholungen eines Satzes, leere Felder mit dem Vorschlag gefüllt */
+function liveVals(en, si) {
+  const s = en.sets[si], e = exById(en.exId), c = e?.cfg || {}, ph = setPh(en, si), uni = !s.w && !!e?.uni;
+  const val = (f, alt) => s[f] !== '' && s[f] != null ? num(s[f]) : ph[f] ?? alt, kg = val('kg', 0), reps = Math.round(val('reps', c.repMin || 10));
+  return { kg, reps, step: c.step || 2.5, ...(uni ? { kgR: s.kgR !== '' && s.kgR != null ? num(s.kgR) : s.kg !== '' ? kg : ph.kgR ?? kg, repsR: Math.round(s.repsR !== '' && s.repsR != null ? num(s.repsR) : s.reps !== '' ? reps : ph.repsR ?? reps) } : {}) };
+}
+/** Alle Übungen des laufenden Trainings für die Uhr: Sätze gesamt (n), Arbeitssätze (t), davon erledigt (d) und die Vorlage für einen weiteren Satz */
+export function liveExs() {
+  return S.active.entries.map((en, ei) => {
+    const w = work(en.sets), e = exById(en.exId), x = { exId: en.exId, fac: en.fac, sets: en.sets.slice() }; if (!w.length) pushSet(x);
+    return { ex: en.exId, name: exName(en.exId), n: en.sets.length, t: w.length, d: w.filter(s => s.done).length,
+      tpl: { ei, si: 0, ex: en.exId, name: exName(en.exId), label: 'Satz', w: false, ...liveVals(x, x.sets.indexOf(work(x.sets).at(-1))), rest: e?.cfg?.rest || S.settings.rest, carry: false } };
+  });
+}
+/** Auswahl zum Hinzufügen auf der Uhr: jede sichtbare Übung mit den Sätzen, die Lift dafür anlegen würde */
+export function liveCatalog() {
+  const keep = S.active, out = [];
+  try {
+    for (const e of S.exercises) if (!e.hidden) {
+      const en = makeEntry(e.id); S.active = { entries: [en], deload: !!deloadActive() };   // Vorschläge beziehen sich immer auf das laufende Training
+      out.push({ id: e.id, name: e.name, group: e.group, step: e.cfg?.step || 2.5, rest: e.cfg?.rest || S.settings.rest, carry: !lastSets(e.id),
+        sets: en.sets.map((s, si) => { const { step, ...v } = liveVals(en, si); return { ...(s.w ? { w: true } : {}), ...v }; }) });
+    }
+  } finally { S.active = keep; }
+  return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.name.localeCompare(b.name, 'de'));
+}
+/** Stelle der Übung; hat sich die Reihenfolge inzwischen geändert, zählt die Übung selbst */
+const exAt = (a, o) => a.entries[o.ei]?.exId === o.ex ? o.ei : a.entries.findIndex(e => e.exId === o.ex);
+/** Satz oder Übung von der Uhr aus hinzufügen oder entfernen; false, wenn es nicht (mehr) passt */
+function putEdit(a, o) {
+  const ei = exAt(a, o), en = a.entries[ei];
+  if (o.edit === 'addEx') { if (en || !exById(o.ex)) return false; a.cur = a.entries.push(makeEntry(o.ex)) - 1; return true; }
+  if (!en) return false;
+  if (o.edit === 'addSet') { pushSet(en); a.cur = ei; return true; }
+  if (o.edit === 'delEx') { dropEntry(a, ei); return true; }
+  if (o.edit !== 'delSet' || !en.sets[o.si] || en.sets[o.si].done) return false;
+  en.sets.splice(o.si, 1); if (a === S.active) resetPR(en); return true;
+}
 /** Werte einer Eingabe in den Satz schreiben; false, wenn sie nicht (mehr) passt */
 function putOp(a, o) {
-  const en = a.entries[o.ei], s = en?.exId === o.ex ? en.sets[o.si] : null; if (!s || s.done || !(o.kg >= 0) || !(o.reps > 0)) return false;
+  const en = a.entries[exAt(a, o)], s = en?.sets[o.si]; if (!s || s.done || !(o.kg >= 0) || !(o.reps > 0)) return false;
   s.kg = fs(o.kg); s.reps = String(o.reps); delete s.auto;
   if (!s.w && exById(en.exId)?.uni) { s.kgR = fs(o.kgR ?? o.kg); s.repsR = String(o.repsR ?? o.reps); }
   if (!s.w && o.rir >= 0) s.rir = Math.min(5, Math.round(o.rir));
@@ -438,7 +480,7 @@ export function workoutFrom(a, end = Date.now(), m = {}) {
 /** Nur plausible Messwerte: Aktivkalorien und Puls der Apple Watch */
 export const measured = m => ({ ...(m.kcal > 0 && m.kcal < 5000 ? { kcal: Math.round(m.kcal) } : {}), ...(m.hr > 30 && m.hr < 240 ? { hr: Math.round(m.hr) } : {}), ...(m.hrMax > 30 && m.hrMax < 250 ? { hrMax: Math.round(m.hrMax) } : {}) });
 /** Komplett auf der Uhr absolviertes Training, ohne das laufende auf dem iPhone anzufassen */
-export function workoutFromOps(a, ops, end, m) { for (const o of ops.slice().sort((x, y) => x.seq - y.seq)) if (putOp(a, o) && o.done) a.entries[o.ei].sets[o.si].done = true; return workoutFrom(a, end, m); }
+export function workoutFromOps(a, ops, end, m) { for (const o of ops.slice().sort((x, y) => x.seq - y.seq)) if (o.edit) putEdit(a, o); else if (putOp(a, o) && o.done) a.entries[exAt(a, o)].sets[o.si].done = true; return workoutFrom(a, end, m); }
 /** Laufendes Training ohne Rückfrage beenden (von der Uhr aus) */
 export function endActive(end, m, discard) { const w = discard ? null : workoutFrom(S.active, end, m); if (w) S.workouts.push(w); S.active = null; stopRest(); return w; }
 /** Eingaben vom Sperrbildschirm übernehmen; jede nur einmal (fortlaufende Nummer) und nur, wenn der Satz noch passt */
@@ -447,7 +489,7 @@ export function applyLive(ops) {
   for (const o of ops.slice().sort((x, y) => x.seq - y.seq)) {
     if (S.active !== a || o.wid !== a.id || !(o.seq > (a.liveSeq || 0))) continue;
     a.liveSeq = o.seq; n++;
-    if (putOp(a, o) && o.done) A.done({ ei: o.ei, si: o.si, at: Math.min(Date.now(), +o.at || Date.now()) });
+    if (o.edit) putEdit(a, o); else if (putOp(a, o) && o.done) A.done({ ei: exAt(a, o), si: o.si, at: Math.min(Date.now(), +o.at || Date.now()) });
   }
   if (n) { save(); render(); }
   return n;

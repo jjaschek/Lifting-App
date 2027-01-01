@@ -3,7 +3,7 @@
 import { S, save, exById, planFor, dayTotals, goalsFor, suppShown, suppOn, waterOn } from './store.js';
 import { dk, addDays } from './util.js';
 import { render } from './ui.js';
-import { buildActive, liveQueue, applyLive, workoutFromOps, endActive, measured } from './views/train.js';
+import { buildActive, liveQueue, liveExs, liveCatalog, applyLive, workoutFromOps, endActive, measured } from './views/train.js';
 import { ACT, anyCardioCalc, bwOn } from './energy.js';
 
 /** Pläne mit fertigen Satzvorschlägen und der heutige Stand */
@@ -14,11 +14,11 @@ export function watchData() {
     for (const p of S.plans) {
       const a = buildActive(p.id); if (!a.entries.length) continue;
       S.active = a;   // liveQueue() arbeitet immer am laufenden Training
-      plans.push({ id: p.id, name: p.name, color: p.color || '#a3e635', queue: liveQueue(), entries: JSON.stringify({ entries: a.entries, deload: !!a.deload }) });
+      plans.push({ id: p.id, name: p.name, color: p.color || '#a3e635', queue: liveQueue(), exs: liveExs(), entries: JSON.stringify({ entries: a.entries, deload: !!a.deload }) });
     }
   } finally { S.active = keep; }
   const t = dayTotals(day), g = goalsFor(day), on = suppOn(day), r = x => Math.round(x || 0);
-  return { plans, week, today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
+  return { plans, week, catalog: liveCatalog(), today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
 }
 
 const okTime = t => t > 1.5e12 && t < Date.now() + 6e5;
