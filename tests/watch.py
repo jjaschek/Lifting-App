@@ -65,7 +65,13 @@ async def main():
         check([e['id'] for e in L] == ['f-1', 'f-2', 'f-3'] and len(r['items']) == 9 and L2 == {day: L}, 'Essen eingetragen, zurückgenommen, Unsinn verworfen, nichts doppelt')
         check(abs(L[0]['n']['kcal'] - 189) < .01 and L[0]['portions'] == 2 and L[0]['meal'] == 'l' and L[0]['name'] == 'Mein Skyr' and abs(L[1]['n']['p'] - 13.5) < .01, 'Nährwerte aus dem Lebensmittel berechnet')
         check(L[2]['quick'] and L[2]['n']['kcal'] == 99 and L[2]['name'] == 'Von der Uhr', 'Gelöschtes Lebensmittel bleibt als Schnelleintrag'); check(t['kcal'] >= 468 and await S('S.food.recent[0]') == 'own:a', 'Tagesstand und „Zuletzt“ stimmen')
-        await pg.evaluate("async()=>{const u=await import('/js/ui.js');u.render()}"); await pg.click('nav [data-tab=food]'); check('Mein Skyr' in await pg.inner_text('#main'), 'Steht im Tagebuch')
+        # Gerichte nach Portionen, gleiche Werte wie beim Eintragen auf dem iPhone
+        await S("(S.dishes=[{id:'d1',name:'Chili',portions:4,items:[{key:'own:a',name:'Skyr',brand:'',g:400,n:{kcal:252,p:44,c:16,f:.8}},{key:'x',name:'Bohnen',brand:'',g:600,n:{kcal:600,p:40,c:80,f:4}}]},{id:'d2',name:'Leer',portions:1,items:[]}],1)")
+        ds = [f for f in (await D())['foods'] if f.get('dish')]; check(len(ds) == 1 and ds[0]['key'] == 'd1' and abs(ds[0]['kcal'] - 213) < .01 and abs(ds[0]['p'] - 21) < .01, f'Gerichte mit Werten je Portion {ds}')
+        di = lambda i, sid, por: {'id': i, 'kind': 'dish', 'day': day, 'sid': sid, 'portions': por, 'meal': 'd', 'name': 'Altes Gericht', 'kcal': 500, 'p': 30}
+        dd = [di('g-1', 'd1', 1.5), di('g-2', 'weg', 1), di('g-3', 'd1', 0), di('g-4', 'd1', 2), {'id': 'g-5', 'kind': 'foodDel', 'day': day, 'sid': 'g-4'}]; await AP({'items': dd}); await AP({'items': dd}); L = [e for e in await S("S.food.log[u.dk()]") if e['id'][0] == 'g']
+        check([e['id'] for e in L] == ['g-1', 'g-2'] and L[0]['dish'] == 'd1' and L[0]['portions'] == 1.5 and abs(L[0]['n']['kcal'] - 319.5) < .01 and L[0]['g'] == 375 and L[1]['quick'] and L[1]['n']['kcal'] == 500, 'Gericht eingetragen, zurückgenommen, gelöschtes bleibt als Schnelleintrag')
+        await pg.evaluate("async()=>{const u=await import('/js/ui.js');u.render()}"); await pg.click('nav [data-tab=food]'); m = await pg.inner_text('#main'); check('Mein Skyr' in m and 'Chili' in m, 'Steht im Tagebuch')
         # 5) Verwerfen, leeres Training, kaputte Daten
         n = await S('S.workouts.length'); r = await AP({'sessions': [ses('wD', [op('wD', w1[0], 1, 70, 6)], {'at': now, 'discard': True}), ses('wE', [], {'at': now}), ses('wF', [], None, entries='kaputt'), ses('wG', [], None, entries='{"entries":[{"exId":"gibtsnicht","sets":[]}]}')]})
         check(sorted(r['wids']) == ['wD', 'wE', 'wF', 'wG'] and await S('S.workouts.length') == n and await S('S.active') is None, 'Verworfenes, Leeres und Kaputtes hinterlässt nichts')
@@ -76,7 +82,7 @@ async def main():
         check(len(r['items']) == 7 and r2['items'] == r['items'] and r2['n'] == 0 and len(c) == 3 and await S(f"S.food.water['{day}']") == 250, 'Einträge zählen nur einmal')
         check(c[0]['km'] == 5.01 and c[0]['kmh'] == 10.2 and c[0]['kcal'] == 310 and c[1]['kcal'] > 0 and c[2]['kmh'] == 6 and c[2]['kcal'] > 0 and r['health'] == ['c-1'], f'Cardio mit Strecke; ohne Messung geschätzt {c}')
         check(await S(f"S.food.supp['{day}'].zinc") is True and await S("S.workouts.find(w=>w.id==='wC').hr") == 99, 'Supplement abgehakt, Messwerte nachgetragen')
-        await pg.wait_for_timeout(500); await pg.reload(); check(await S("S.watchSeen.length") == 16 and await S("S.cardio.length") == 3, 'Übersteht den Neustart')
+        await pg.wait_for_timeout(500); await pg.reload(); check(await S("S.watchSeen.length") == 21 and await S("S.cardio.length") == 3, 'Übersteht den Neustart')
         for t in ('train', 'stats'): await pg.click(f'nav [data-tab={t}]')
         await pg.click('nav [data-tab=train]'); await pg.click('[data-act=cardioEdit][data-id=c-1]'); await pg.click('[data-act=cdSave]'); check(await S("S.cardio.find(c=>c.id==='c-1').kcal") == 310 and await S("S.cardio.find(c=>c.id==='c-1').hr") == 150, 'Bearbeiten behält die Messwerte')
         if not ok: errs.append('Prüfung fehlgeschlagen')

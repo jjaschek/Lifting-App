@@ -19,7 +19,7 @@ Sprache der Oberfläche und der Commits: **Deutsch**.
 - `js/foodtypes.js` ordnet Lebensmittel nach Typ (Regeln auf den Namen, BLS-Schlüssel; von Hand: `food.type`), geprüft von `tests/ftype.py`; offene Gruppen in `S.settings.foodGrp`
 - `js/watch.js` Daten für die Apple Watch und Übernahme ihrer Einträge (nur iOS-App ruft es auf; jede Kennung zählt einmal, `S.watchSeen`)
   Sätze und Übungen von der Uhr ändern: Eingaben mit `edit` (addSet, delSet, addEx, delEx) laufen in derselben Reihenfolge wie Sätze durch `putEdit()`; `liveExs()`/`liveCatalog()` liefern Übungsliste und Auswahl
-  Essen von der Uhr: `watchFoods()` liefert nur selbst angelegte Lebensmittel, `kind: food/foodDel` landen mit ihrer Kennung im Tagebuch
+  Essen von der Uhr: `watchFoods()` liefert nur selbst angelegte Lebensmittel, `watchDishes()` die Gerichte; `kind: food/dish/foodDel` landen mit ihrer Kennung im Tagebuch
 - `js/supps.js` Supplement-Katalog (IDs nie ändern); Auswahl mit Verlauf in `S.food.suppHist`, eigene in `S.food.suppOwn`, Zugriff über `suppList(tag)`
 - Laufendes Training (`js/views/train.js`): immer genau eine Übung offen (`S.active.cur`), Reihenfolge nur über `nextOpen()`; `liveQueue()`/`applyLive()` versorgen die Live-Anzeige der iOS-App (Eingaben mit fortlaufender Nummer `S.active.liveSeq`)
 - Übungsgruppe „Unterarme“ seit v2.63 (`GROUPS`); neue Übungen brauchen Eintrag in `EX`, `ADDED`, `EX_MAP`/`EX_FIGS` und `RULES`

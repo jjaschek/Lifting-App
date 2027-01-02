@@ -296,11 +296,14 @@ function openDishUse(x, entry) {
       ${du.entry ? `<button class="btn danger" data-act="entryDel">${icon('trash')} Eintrag löschen</button>` : ''}`;
   });
 }
+/** Tagebuch-Werte für p Portionen eines Gerichts (gleich für iPhone und Uhr) */
+const dishVals = (per, g, p) => ({ g: Math.round(g * p * 10) / 10 || 100, portions: p, n: nMul(per, p) });
+export const dishEntry = (x, p) => ({ dish: x.id, name: x.name, brand: '', ...dishVals(nMul(nSum(x.items), 1 / x.portions), gSum(x.items) / x.portions, p) });
 A.dishUse = d => { const x = S.dishes.find(x => x.id === d.id); if (x) openDishUse(x); };
 A.dishPSet = d => { du.p = +d.v; refreshSheet(); };
 A.dishP = () => numpad({ title: 'Wie viele Portionen?', value: du.p, steps: [-.5, .5], max: 3, onOk: v => { if (v > 0 && v <= 100) du.p = v; else if (v != null) toast('Bitte zwischen 0 und 100 Portionen'); refreshSheet(); } });
 A.dishAdd = () => {
-  const v = { meal, g: Math.round(du.g * du.p * 10) / 10 || 100, portions: du.p, n: nMul(du.per, du.p) };
+  const v = { meal, ...dishVals(du.per, du.g, du.p) };
   if (du.entry) Object.assign(du.entry, v); else (S.food.log[day] = S.food.log[day] || []).push({ id: uid(), dish: du.id, name: du.name, brand: '', ...v });
   save(); closeAllSheets(); render(); toast(du.entry ? 'Gespeichert' : `${du.name} · ${portTxt(du.p)} hinzugefügt`);
 };
