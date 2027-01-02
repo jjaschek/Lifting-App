@@ -444,11 +444,12 @@ export function liveExs() {
 export function liveCatalog() {
   const keep = S.active, out = [];
   try {
-    for (const e of S.exercises) if (!e.hidden) {
+    for (const e of S.exercises) if (!e.hidden) try {
       const en = makeEntry(e.id); S.active = { entries: [en], deload: !!deloadActive() };   // Vorschläge beziehen sich immer auf das laufende Training
       out.push({ id: e.id, name: e.name, group: e.group, step: e.cfg?.step || 2.5, rest: e.cfg?.rest || S.settings.rest, carry: !lastSets(e.id),
         sets: en.sets.map((s, si) => { const { step, ...v } = liveVals(en, si); return { ...(s.w ? { w: true } : {}), ...v }; }) });
-    }
+      if (!out.at(-1).sets.length || out.at(-1).sets.some(v => Object.values(v).some(n => n !== true && !Number.isFinite(n)))) out.pop();
+    } catch (x) {}   // eine Übung mit unvollständigem Verlauf darf die Uhr nicht blockieren
   } finally { S.active = keep; }
   return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.name.localeCompare(b.name, 'de'));
 }

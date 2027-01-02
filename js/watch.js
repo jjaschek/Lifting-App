@@ -1,11 +1,19 @@
 // Apple Watch (nur iOS-App): Was die Uhr braucht (watchData) und was sie zurückgibt (applyWatch).
 // Die Uhr trainiert auch ohne iPhone. Alles kommt mit fester Kennung an und zählt deshalb nur einmal.
-import { S, save, exById, planFor, dayTotals, goalsFor, suppShown, suppOn, waterOn } from './store.js';
+import { S, save, exById, planFor, dayTotals, goalsFor, suppShown, suppOn, waterOn, scaleN } from './store.js';
 import { dk, addDays } from './util.js';
 import { render } from './ui.js';
 import { buildActive, liveQueue, liveExs, liveCatalog, applyLive, workoutFromOps, endActive, measured } from './views/train.js';
+import { ownList, MEALS } from './views/food.js';
+import { groupFoods } from './foodtypes.js';
 import { ACT, anyCardioCalc, bwOn } from './energy.js';
 
+/** Selbst angelegte Lebensmittel nach Typ, Nährwerte je 100 g; `last` = Rang unter den zuletzt benutzten */
+function watchFoods() {
+  const rank = new Map(S.food.recent.map((k, i) => [k, i])), ok = v => Number.isFinite(v) && v >= 0;
+  return groupFoods(ownList().filter(f => f.key && f.name && ok(f.n?.kcal))).flatMap(([, group, fs]) => fs.slice(0, 300).map(f => ({ key: f.key, name: String(f.name), group, kcal: f.n.kcal, p: ok(f.n.p) ? f.n.p : 0,
+    ...(ok(f.serving) && f.serving > 0 ? { serving: f.serving } : {}), ...(rank.has(f.key) ? { last: rank.get(f.key) } : {}) })));
+}
 /** Pläne mit fertigen Satzvorschlägen und der heutige Stand */
 export function watchData() {
   const day = dk(), week = {}, keep = S.active, plans = [];
@@ -18,9 +26,18 @@ export function watchData() {
     }
   } finally { S.active = keep; }
   const t = dayTotals(day), g = goalsFor(day), on = suppOn(day), r = x => Math.round(x || 0);
-  return { plans, week, catalog: liveCatalog(), today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
+  return { plans, week, catalog: liveCatalog(), foods: watchFoods(), today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
 }
 
+const okDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+/** Auf der Uhr eingetragenes Essen. Wurde das Lebensmittel inzwischen gelöscht, bleibt es mit den Werten der Uhr als Schnelleintrag erhalten. */
+function addFood(x) {
+  const g = Math.round(x.g * 10) / 10, f = S.food.foods[x.sid], log = S.food.log[x.day] = S.food.log[x.day] || [], meal = MEALS.some(m => m[0] === x.meal) ? x.meal : 's';
+  if (log.some(e => e.id === x.id)) return;
+  if (!f) { log.push({ id: x.id, meal, quick: true, name: x.name || 'Essen', g: 100, n: { kcal: Math.max(0, +x.kcal || 0), p: Math.max(0, +x.p || 0), c: 0, f: 0 } }); return; }
+  log.push({ id: x.id, meal, key: x.sid, name: f.name, brand: f.brand, g, n: scaleN(f.n, g), ...(x.portions > 0 ? { portions: x.portions } : {}) });
+  S.food.recent = [x.sid, ...S.food.recent.filter(k => k !== x.sid)].slice(0, 40);
+}
 const okTime = t => t > 1.5e12 && t < Date.now() + 6e5;
 /** Training, das auf der Uhr gestartet wurde → wie ein hier gestartetes; null, wenn es unbrauchbar ist */
 function fromWatch(s) {
@@ -56,8 +73,10 @@ export function applyWatch({ sessions = [], items = [] } = {}) {
       S.cardio.push(x.type === 'treadmill' ? { ...base, kmh, incline: 0, km } : x.type === 'run' ? { ...base, kmh, km } : { ...base, type: ACT[x.type] || x.type === 'kickbox' ? x.type : 'walk', level: 'normal', km: 0, ...(km && ACT[x.type]?.dist ? { dist: km } : {}) });
       const c = S.cardio.at(-1); if (!c.kcal) c.kcal = anyCardioCalc(c, bwOn(dk(new Date(c.start)))).kcal;
       if (x.saved) out.health.push(x.id);
-    } else if (x.kind === 'water' && /^\d{4}-\d{2}-\d{2}$/.test(x.day)) S.food.water[x.day] = Math.max(0, Math.min(20000, waterOn(x.day) + (+x.ml || 0)));
-    else if (x.kind === 'supp' && /^\d{4}-\d{2}-\d{2}$/.test(x.day)) { const o = S.food.supp[x.day] = S.food.supp[x.day] || {}; if (x.on) o[x.sid] = true; else delete o[x.sid]; }
+    } else if (x.kind === 'water' && okDay(x.day)) S.food.water[x.day] = Math.max(0, Math.min(20000, waterOn(x.day) + (+x.ml || 0)));
+    else if (x.kind === 'supp' && okDay(x.day)) { const o = S.food.supp[x.day] = S.food.supp[x.day] || {}; if (x.on) o[x.sid] = true; else delete o[x.sid]; }
+    else if (x.kind === 'food' && okDay(x.day) && x.g > 0 && x.g <= 5000) addFood(x);
+    else if (x.kind === 'foodDel' && S.food.log[x.day]) S.food.log[x.day] = S.food.log[x.day].filter(e => e.id !== x.sid);
     else if (x.kind === 'stats') { const w = S.workouts.find(w => w.id === x.wid); if (w) Object.assign(w, measured(x)); }
   }
   if (out.n) { save(); if (document.getElementById('modal').hidden) render(); }

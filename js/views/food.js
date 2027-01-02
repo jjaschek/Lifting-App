@@ -406,7 +406,7 @@ const foodItem = p => `<button class="li" data-act="foodPick" data-key="${esc(p.
 /** Zeile mit Zusatzknopf (Entfernen/Bearbeiten) – Antippen des Textes wählt das Lebensmittel */
 const foodRow = (p, extra) => `<div class="li"><button class="plainbtn t" style="text-align:left" data-act="foodPick" data-key="${esc(p.key)}"><b>${esc(p.name)}</b><span>${foodSub(p)}</span></button>${extra}</div>`;
 const isOwn = f => !!f && (!!f.own || String(f.key || '').startsWith('own:'));
-const ownList = () => Object.values(S.food.foods).filter(isOwn).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+export const ownList = () => Object.values(S.food.foods).filter(isOwn).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 const tplSum = (tp, k) => Math.round(tp.items.reduce((a, it) => a + ((it.n && it.n[k]) || 0), 0));
 const tplRow = (tp, local) => `<div class="li"><button class="plainbtn t" style="text-align:left" data-act="tplUse" data-id="${tp.id}"><b>${esc(tp.name)}</b><span>${local ? 'Vorlage · ' : ''}${tp.items.length} Lebensmittel · ${fk(tplSum(tp, 'kcal'), 0)} kcal · P ${fk(tplSum(tp, 'p'), 0)} g</span></button>${local ? '' : `<button class="ic plain" data-act="tplEdit" data-id="${tp.id}" aria-label="Vorlage ${esc(tp.name)} bearbeiten">${icon('edit')}</button>`}<button class="ic" data-act="tplUse" data-id="${tp.id}" aria-label="Eintragen">${icon('plus')}</button></div>`;
 const listCard = rows => `<div class="card list" style="padding:2px 14px">${rows}</div>`;

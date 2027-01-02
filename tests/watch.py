@@ -54,6 +54,18 @@ async def main():
         await AP({'sessions': [{'wid': 'wS', 'foreign': False, 'start': now, 'ops': bad}]}); t2 = await S(chk); check(t2['ids'] == t['ids'] and t2['n'] == t['n'] and t2['d'] == t['d'], 'Unpassendes und erledigte Sätze bleiben unberührt')
         await AP({'sessions': [{'wid': 'wS', 'foreign': False, 'start': now, 'ops': [], 'finish': {'at': now, 'discard': True}}]})
         r = await AP({'sessions': [ses('wT', ops, {'at': now})]}); w = await S("S.workouts.find(w=>w.id==='wT')"); check([e['exId'] for e in w['entries']] == [ids[0], free['id']] and w['entries'][0]['sets'][0]['kg'] == 77.5, 'Auch bei komplett auf der Uhr beendetem Training')
+        # 4c) Essen: nur selbst angelegte Lebensmittel, jede Eingabe zählt einmal
+        await S("""(()=>{const F=S.food,f=(key,name,n,o)=>F.foods[key]={key,name,brand:'',n:{kcal:n[0],p:n[1],c:n[2],f:n[3]},...o};
+          f('own:a','Mein Skyr',[63,11,4,.2],{own:true,serving:150});f('off:1','Eigener Riegel',[400,30,40,12],{own:true,code:'1'});f('own:x','Ohne kcal',[null,1,1,1],{own:true});f('off:2','Fremdes Produkt',[100,1,1,1],{code:'2'});f('bls:3','Apfel',[52,0,12,0],{});
+          F.recent=['off:2','own:a'];F.log={};return 1})()"""); d = await D(); day = d['today']['day']; fs = {f['key']: f for f in d['foods']}
+        check(set(fs) == {'own:a', 'off:1'} and fs['own:a']['serving'] == 150 and fs['own:a']['last'] == 1 and 'last' not in fs['off:1'] and all(f['group'] for f in d['foods']), f'Nur eigene Lebensmittel mit Kalorien {d["foods"]}')
+        fd = lambda i, sid, g, **k: {'id': i, 'kind': 'food', 'day': day, 'sid': sid, 'g': g, 'meal': 'l', 'name': 'Von der Uhr', 'kcal': 99, 'p': 9, **k}
+        its = [fd('f-1', 'own:a', 300, portions=2), fd('f-2', 'off:1', 45), fd('f-3', 'weg', 100), fd('f-4', 'own:a', 150), {'id': 'f-5', 'kind': 'foodDel', 'day': day, 'sid': 'f-4'}, fd('f-6', 'own:a', -5), fd('f-7', 'own:a', 99999), {**fd('f-8', 'own:a', 100), 'day': '../x'}, {'id': 'f-9', 'kind': 'foodDel', 'day': '2020-01-01', 'sid': 'q'}]
+        r = await AP({'items': its}); L = await S("S.food.log[u.dk()]"); await AP({'items': its}); L2 = await S("S.food.log"); t = (await D())['today']
+        check([e['id'] for e in L] == ['f-1', 'f-2', 'f-3'] and len(r['items']) == 9 and L2 == {day: L}, 'Essen eingetragen, zurückgenommen, Unsinn verworfen, nichts doppelt')
+        check(abs(L[0]['n']['kcal'] - 189) < .01 and L[0]['portions'] == 2 and L[0]['meal'] == 'l' and L[0]['name'] == 'Mein Skyr' and abs(L[1]['n']['p'] - 13.5) < .01, 'Nährwerte aus dem Lebensmittel berechnet')
+        check(L[2]['quick'] and L[2]['n']['kcal'] == 99 and L[2]['name'] == 'Von der Uhr', 'Gelöschtes Lebensmittel bleibt als Schnelleintrag'); check(t['kcal'] >= 468 and await S('S.food.recent[0]') == 'own:a', 'Tagesstand und „Zuletzt“ stimmen')
+        await pg.evaluate("async()=>{const u=await import('/js/ui.js');u.render()}"); await pg.click('nav [data-tab=food]'); check('Mein Skyr' in await pg.inner_text('#main'), 'Steht im Tagebuch')
         # 5) Verwerfen, leeres Training, kaputte Daten
         n = await S('S.workouts.length'); r = await AP({'sessions': [ses('wD', [op('wD', w1[0], 1, 70, 6)], {'at': now, 'discard': True}), ses('wE', [], {'at': now}), ses('wF', [], None, entries='kaputt'), ses('wG', [], None, entries='{"entries":[{"exId":"gibtsnicht","sets":[]}]}')]})
         check(sorted(r['wids']) == ['wD', 'wE', 'wF', 'wG'] and await S('S.workouts.length') == n and await S('S.active') is None, 'Verworfenes, Leeres und Kaputtes hinterlässt nichts')
@@ -64,7 +76,7 @@ async def main():
         check(len(r['items']) == 7 and r2['items'] == r['items'] and r2['n'] == 0 and len(c) == 3 and await S(f"S.food.water['{day}']") == 250, 'Einträge zählen nur einmal')
         check(c[0]['km'] == 5.01 and c[0]['kmh'] == 10.2 and c[0]['kcal'] == 310 and c[1]['kcal'] > 0 and c[2]['kmh'] == 6 and c[2]['kcal'] > 0 and r['health'] == ['c-1'], f'Cardio mit Strecke; ohne Messung geschätzt {c}')
         check(await S(f"S.food.supp['{day}'].zinc") is True and await S("S.workouts.find(w=>w.id==='wC').hr") == 99, 'Supplement abgehakt, Messwerte nachgetragen')
-        await pg.wait_for_timeout(500); await pg.reload(); check(await S("S.watchSeen.length") == 7 and await S("S.cardio.length") == 3, 'Übersteht den Neustart')
+        await pg.wait_for_timeout(500); await pg.reload(); check(await S("S.watchSeen.length") == 16 and await S("S.cardio.length") == 3, 'Übersteht den Neustart')
         for t in ('train', 'stats'): await pg.click(f'nav [data-tab={t}]')
         await pg.click('nav [data-tab=train]'); await pg.click('[data-act=cardioEdit][data-id=c-1]'); await pg.click('[data-act=cdSave]'); check(await S("S.cardio.find(c=>c.id==='c-1').kcal") == 310 and await S("S.cardio.find(c=>c.id==='c-1').hr") == 150, 'Bearbeiten behält die Messwerte')
         if not ok: errs.append('Prüfung fehlgeschlagen')
