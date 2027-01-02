@@ -21,6 +21,12 @@ function watchDishes() {
   return S.dishes.filter(x => x.items?.length && x.portions > 0).map(x => ({ x, n: dishEntry(x, 1).n })).filter(({ n }) => Number.isFinite(n.kcal)).slice(0, 200)
     .map(({ x, n }) => ({ key: x.id, name: String(x.name), group: 'Gerichte', kcal: n.kcal, p: Number.isFinite(n.p) ? n.p : 0, ...macros(n), dish: true })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
+/** Mahlzeiten-Vorlagen: Summe aller Lebensmittel und was drin ist */
+function watchTpls() {
+  const sum = (x, k) => x.items.reduce((a, it) => a + (Number.isFinite(it.n?.[k]) ? it.n[k] : 0), 0);
+  return S.templates.filter(x => x.items?.length).slice(0, 200).map(x => ({ key: x.id, name: String(x.name), group: 'Vorlagen', kcal: sum(x, 'kcal'), p: sum(x, 'p'), c: sum(x, 'c'), f: sum(x, 'f'), fib: sum(x, 'fib'), tpl: true,
+    parts: x.items.slice(0, 30).map(it => it.portions > 0 && it.dish ? `${it.name}, ${String(it.portions).replace('.', ',')} Port.` : it.quick || !(it.g > 0) ? String(it.name) : `${it.name}, ${Math.round(it.g)} g`) })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
 /** Pläne mit fertigen Satzvorschlägen und der heutige Stand */
 export function watchData() {
   const day = dk(), week = {}, keep = S.active, plans = [];
@@ -33,15 +39,18 @@ export function watchData() {
     }
   } finally { S.active = keep; }
   const t = dayTotals(day), g = goalsFor(day), on = suppOn(day), r = x => Math.round(x || 0);
-  return { plans, week, catalog: liveCatalog(), foods: [...watchFoods(), ...watchDishes()], today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), c: r(t.c), cGoal: r(g.c), f: r(t.f), fGoal: r(g.f), fib: r(t.fib), fibGoal: r(g.fib), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
+  return { plans, week, catalog: liveCatalog(), foods: [...watchFoods(), ...watchDishes(), ...watchTpls()], today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), c: r(t.c), cGoal: r(g.c), f: r(t.f), fGoal: r(g.f), fib: r(t.fib), fibGoal: r(g.fib), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
 }
 
+const ofEntry = (e, id) => e.id === id || String(e.id).startsWith(id + '~');
 const okDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
-/** Auf der Uhr eingetragenes Essen. Wurde das Lebensmittel oder Gericht inzwischen gelöscht, bleibt es mit den Werten der Uhr als Schnelleintrag erhalten. */
+/** Auf der Uhr eingetragenes Essen. Eine Vorlage wird wie auf dem iPhone zu einzelnen Einträgen (Kennung~Nr.).
+ *  Wurde das Lebensmittel, Gericht oder die Vorlage inzwischen gelöscht, bleibt es mit den Werten der Uhr als Schnelleintrag erhalten. */
 function addFood(x) {
-  const dish = x.kind === 'dish', g = Math.round(x.g * 10) / 10, f = dish ? S.dishes.find(d => d.id === x.sid && d.items?.length && d.portions > 0) : S.food.foods[x.sid], log = S.food.log[x.day] = S.food.log[x.day] || [], meal = MEALS.some(m => m[0] === x.meal) ? x.meal : 's';
-  if (log.some(e => e.id === x.id)) return;
+  const dish = x.kind === 'dish', tpl = x.kind === 'tpl', g = Math.round(x.g * 10) / 10, f = dish ? S.dishes.find(d => d.id === x.sid && d.items?.length && d.portions > 0) : tpl ? S.templates.find(t => t.id === x.sid && t.items?.length) : S.food.foods[x.sid], log = S.food.log[x.day] = S.food.log[x.day] || [], meal = MEALS.some(m => m[0] === x.meal) ? x.meal : 's';
+  if (log.some(e => ofEntry(e, x.id))) return;
   if (!f) { log.push({ id: x.id, meal, quick: true, name: x.name || 'Essen', g: 100, n: { kcal: Math.max(0, +x.kcal || 0), p: Math.max(0, +x.p || 0), c: Math.max(0, +x.c || 0), f: Math.max(0, +x.f || 0), fib: Math.max(0, +x.fib || 0) } }); return; }
+  if (tpl) { f.items.forEach((it, i) => log.push({ ...it, n: { ...it.n }, id: `${x.id}~${i}`, meal })); return; }
   if (dish) { log.push({ id: x.id, meal, ...dishEntry(f, x.portions) }); return; }
   log.push({ id: x.id, meal, key: x.sid, name: f.name, brand: f.brand, g, n: scaleN(f.n, g), ...(x.portions > 0 ? { portions: x.portions } : {}) });
   S.food.recent = [x.sid, ...S.food.recent.filter(k => k !== x.sid)].slice(0, 40);
@@ -85,7 +94,8 @@ export function applyWatch({ sessions = [], items = [] } = {}) {
     else if (x.kind === 'supp' && okDay(x.day)) { const o = S.food.supp[x.day] = S.food.supp[x.day] || {}; if (x.on) o[x.sid] = true; else delete o[x.sid]; }
     else if (x.kind === 'food' && okDay(x.day) && x.g > 0 && x.g <= 5000) addFood(x);
     else if (x.kind === 'dish' && okDay(x.day) && x.portions > 0 && x.portions <= 100) addFood(x);
-    else if (x.kind === 'foodDel' && S.food.log[x.day]) S.food.log[x.day] = S.food.log[x.day].filter(e => e.id !== x.sid);
+    else if (x.kind === 'tpl' && okDay(x.day)) addFood(x);
+    else if (x.kind === 'foodDel' && x.sid && S.food.log[x.day]) S.food.log[x.day] = S.food.log[x.day].filter(e => !ofEntry(e, x.sid));
     else if (x.kind === 'stats') { const w = S.workouts.find(w => w.id === x.wid); if (w) Object.assign(w, measured(x)); }
   }
   if (out.n) { save(); if (document.getElementById('modal').hidden) render(); }
