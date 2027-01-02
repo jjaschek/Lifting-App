@@ -8,16 +8,18 @@ import { ownList, dishEntry, MEALS } from './views/food.js';
 import { groupFoods } from './foodtypes.js';
 import { ACT, anyCardioCalc, bwOn } from './energy.js';
 
+/** Kohlenhydrate, Fett und Ballaststoffe, soweit bekannt */
+const macros = n => Object.fromEntries(['c', 'f', 'fib'].filter(k => Number.isFinite(n[k]) && n[k] >= 0).map(k => [k, n[k]]));
 /** Selbst angelegte Lebensmittel nach Typ, Nährwerte je 100 g; `last` = Rang unter den zuletzt benutzten */
 function watchFoods() {
   const rank = new Map(S.food.recent.map((k, i) => [k, i])), ok = v => Number.isFinite(v) && v >= 0;
-  return groupFoods(ownList().filter(f => f.key && f.name && ok(f.n?.kcal))).flatMap(([, group, fs]) => fs.slice(0, 300).map(f => ({ key: f.key, name: String(f.name), group, kcal: f.n.kcal, p: ok(f.n.p) ? f.n.p : 0,
+  return groupFoods(ownList().filter(f => f.key && f.name && ok(f.n?.kcal))).flatMap(([, group, fs]) => fs.slice(0, 300).map(f => ({ key: f.key, name: String(f.name), group, kcal: f.n.kcal, p: ok(f.n.p) ? f.n.p : 0, ...macros(f.n),
     ...(ok(f.serving) && f.serving > 0 ? { serving: f.serving } : {}), ...(rank.has(f.key) ? { last: rank.get(f.key) } : {}) })));
 }
 /** Gerichte mit Werten je Portion */
 function watchDishes() {
   return S.dishes.filter(x => x.items?.length && x.portions > 0).map(x => ({ x, n: dishEntry(x, 1).n })).filter(({ n }) => Number.isFinite(n.kcal)).slice(0, 200)
-    .map(({ x, n }) => ({ key: x.id, name: String(x.name), group: 'Gerichte', kcal: n.kcal, p: Number.isFinite(n.p) ? n.p : 0, dish: true })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .map(({ x, n }) => ({ key: x.id, name: String(x.name), group: 'Gerichte', kcal: n.kcal, p: Number.isFinite(n.p) ? n.p : 0, ...macros(n), dish: true })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 /** Pläne mit fertigen Satzvorschlägen und der heutige Stand */
 export function watchData() {
@@ -31,7 +33,7 @@ export function watchData() {
     }
   } finally { S.active = keep; }
   const t = dayTotals(day), g = goalsFor(day), on = suppOn(day), r = x => Math.round(x || 0);
-  return { plans, week, catalog: liveCatalog(), foods: [...watchFoods(), ...watchDishes()], today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
+  return { plans, week, catalog: liveCatalog(), foods: [...watchFoods(), ...watchDishes()], today: { day, kcal: r(t.kcal), kcalGoal: r(g.kcal), p: r(t.p), pGoal: r(g.p), c: r(t.c), cGoal: r(g.c), f: r(t.f), fGoal: r(g.f), fib: r(t.fib), fibGoal: r(g.fib), water: waterOn(day), waterGoal: r(S.settings.waterGoal), supps: suppShown(day).map(x => ({ id: x.id, label: x.label, on: !!on[x.id] })) } };
 }
 
 const okDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -39,7 +41,7 @@ const okDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
 function addFood(x) {
   const dish = x.kind === 'dish', g = Math.round(x.g * 10) / 10, f = dish ? S.dishes.find(d => d.id === x.sid && d.items?.length && d.portions > 0) : S.food.foods[x.sid], log = S.food.log[x.day] = S.food.log[x.day] || [], meal = MEALS.some(m => m[0] === x.meal) ? x.meal : 's';
   if (log.some(e => e.id === x.id)) return;
-  if (!f) { log.push({ id: x.id, meal, quick: true, name: x.name || 'Essen', g: 100, n: { kcal: Math.max(0, +x.kcal || 0), p: Math.max(0, +x.p || 0), c: 0, f: 0 } }); return; }
+  if (!f) { log.push({ id: x.id, meal, quick: true, name: x.name || 'Essen', g: 100, n: { kcal: Math.max(0, +x.kcal || 0), p: Math.max(0, +x.p || 0), c: Math.max(0, +x.c || 0), f: Math.max(0, +x.f || 0), fib: Math.max(0, +x.fib || 0) } }); return; }
   if (dish) { log.push({ id: x.id, meal, ...dishEntry(f, x.portions) }); return; }
   log.push({ id: x.id, meal, key: x.sid, name: f.name, brand: f.brand, g, n: scaleN(f.n, g), ...(x.portions > 0 ? { portions: x.portions } : {}) });
   S.food.recent = [x.sid, ...S.food.recent.filter(k => k !== x.sid)].slice(0, 40);
